@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://cadaatxg45cr0"
+
+[deps]
+
+files=["res://docs/phase3_offline_geometry_audit/mosin_component_inventory.triangle.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.unique.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.min.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.min.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.min.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.max.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.max.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.max.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.centroid.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.centroid.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.centroid.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.dim.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.dim.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.dim.translation"]
+
+source_file="res://docs/phase3_offline_geometry_audit/mosin_component_inventory.csv"
+dest_files=["res://docs/phase3_offline_geometry_audit/mosin_component_inventory.triangle.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.unique.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.min.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.min.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.min.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.max.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.max.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.max.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.centroid.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.centroid.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.centroid.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.dim.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.dim.translation", "res://docs/phase3_offline_geometry_audit/mosin_component_inventory.dim.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

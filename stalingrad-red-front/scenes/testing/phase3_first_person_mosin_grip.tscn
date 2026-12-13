@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://cphase3fpsmosingrip"]
+
+[ext_resource type="Script" path="res://scripts/testing/phase3_first_person_mosin_grip.gd" id="1_fps_mosin"]
+
+[node name="Phase3FirstPersonMosinGrip" type="Node3D"]
+script = ExtResource("1_fps_mosin")

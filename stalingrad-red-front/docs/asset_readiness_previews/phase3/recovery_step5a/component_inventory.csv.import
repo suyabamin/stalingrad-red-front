@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://7h24hvpvpfan"
+
+[deps]
+
+files=["res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.triangles.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.index.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.min.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.min.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.min.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.max.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.max.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.max.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.centroid.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.centroid.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.centroid.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.dim.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.dim.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.dim.translation"]
+
+source_file="res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.csv"
+dest_files=["res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.triangles.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.index.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.min.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.min.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.min.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.max.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.max.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.max.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.centroid.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.centroid.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.centroid.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.dim.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.dim.translation", "res://docs/asset_readiness_previews/phase3/recovery_step5a/component_inventory.dim.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true
