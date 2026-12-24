@@ -144,7 +144,7 @@ func _build_settings_screen() -> void:
 func _build_credits_screen() -> void:
 	var box := _screen("credits")
 	_title(box, "CREDITS", 32)
-	_title(box, "Stalingrad: Red Front\nDesign, code and original UI by the project owner and contributors.\nThird-party assets are used under their recorded licenses; see the asset license audit in the repository.\nHistorical background is factual; mission events are fictional.", 16)
+	_title(box, "Stalingrad: Red Front\n\nDesign, code, environments, viewmodels and UI:\noriginal work by the project owner and contributors.\n\nAudio: all production sounds are original synthesized\naudio generated in code (scripts/core/synth_audio.gd).\nNo recorded third-party audio is used in production.\n\nThird-party models/textures of unrecorded provenance are\ngated off and never load in production; see\ndocs/ASSET_LICENSE_AUDIT.md in the repository.\n\nBuilt with Godot Engine 4.7 (MIT License).\nHistorical background is factual; mission events,\ncharacters and dialogue are fictional.", 16)
 	_button(box, "BACK", func() -> void: show_screen("main"))
 
 func _build_campaign_complete_screen() -> void:

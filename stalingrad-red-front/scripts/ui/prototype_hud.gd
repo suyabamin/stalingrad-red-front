@@ -30,6 +30,10 @@ var objective_feedback_timer: Timer
 var pause_panel: ColorRect
 var pause_settings_panel: SettingsPanel
 var completion_menu_button: Button
+var damage_flash: ColorRect
+var fade_overlay: ColorRect
+var _last_health: int = -1
+var _damage_flash_alpha: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -102,6 +106,18 @@ func _ready() -> void:
 	interaction_bar.max_value = 1.0
 	interaction_bar.visible = false
 	root.add_child(interaction_bar)
+	damage_flash = ColorRect.new()
+	damage_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	damage_flash.color = Color(0.65, 0.05, 0.03, 0.0)
+	damage_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(damage_flash)
+	fade_overlay = ColorRect.new()
+	fade_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade_overlay.color = Color(0.02, 0.02, 0.03, 1.0)
+	fade_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(fade_overlay)
+	var fade_tween := create_tween()
+	fade_tween.tween_property(fade_overlay, "color:a", 0.0, 0.9)
 	_build_death_panel(root)
 	_build_objective_panel(root)
 	_build_briefing_panel(root)
@@ -126,6 +142,17 @@ func _ready() -> void:
 		_update_objective(MissionManager.get_current_objective(), MissionManager.current_objective_index + 1, MissionManager.get_objective_count())
 	else:
 		objective_panel.visible = false
+
+func _process(delta: float) -> void:
+	if damage_flash == null:
+		return
+	var target := 0.0
+	if _last_health > 0 and health_bar != null and health_bar.max_value > 0.0:
+		var fraction := float(_last_health) / float(health_bar.max_value)
+		if fraction <= 0.3:
+			target = 0.10 + 0.06 * sin(Time.get_ticks_msec() / 280.0)
+	_damage_flash_alpha = maxf(target, _damage_flash_alpha - delta * 1.6)
+	damage_flash.color.a = _damage_flash_alpha
 
 func _build_death_panel(root: Control) -> void:
 	death_panel = ColorRect.new()
@@ -387,7 +414,7 @@ func _on_pause_menu_pressed() -> void:
 	GameManager.return_to_main_menu()
 
 func _on_objective_completed(_objective: ObjectiveDefinition, completed_count: int, total: int) -> void:
-	objective_feedback_label.text = "OBJECTIVE COMPLETE  |  %d / %d" % [completed_count, total]
+	objective_feedback_label.text = "✓ OBJECTIVE COMPLETE  |  %d / %d" % [completed_count, total]
 	objective_feedback_label.visible = true
 	objective_feedback_timer.start()
 	# Checkpoint at the start of the next objective.
@@ -439,6 +466,9 @@ func _on_player_spawned(player: Node3D) -> void:
 		weapon_manager.publish_current_state()
 
 func _on_health_changed(current: int, maximum: int) -> void:
+	if _last_health >= 0 and current < _last_health:
+		_damage_flash_alpha = clampf(0.18 + float(_last_health - current) / 90.0, 0.18, 0.55)
+	_last_health = current
 	health_label.text = "HEALTH %d / %d" % [current, maximum]
 	health_bar.max_value = maximum
 	health_bar.value = current

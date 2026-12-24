@@ -1,5 +1,7 @@
 extends Node3D
 class_name WeaponBase
+
+const SynthAudio = preload("res://scripts/core/synth_audio.gd")
 ## Reusable weapon state and camera-centered hitscan implementation.
 
 signal state_changed(weapon_name: String, magazine_ammo: int, magazine_capacity: int, reserve_ammo: int, reloading: bool)
@@ -446,6 +448,11 @@ func _play_sound(sound_name: String) -> void:
 		"empty": stream = data.empty_sound
 		"impact": stream = data.impact_sound
 		_: return
+	# Phase 5 license gate: production weapon audio is original synthesized
+	# sound, never the downloaded recordings of unknown provenance.
+	var synth := _synth_stream(sound_name)
+	if synth != null:
+		stream = synth
 	if stream != null:
 		var player: AudioStreamPlayer3D = _audio_players[sound_name]
 		player.stream = stream
@@ -454,3 +461,13 @@ func _play_sound(sound_name: String) -> void:
 func _emit_state() -> void:
 	if data != null:
 		state_changed.emit(data.weapon_name, loaded_ammo(), loaded_capacity(), reserve_ammo, is_reloading)
+
+func _synth_stream(sound_name: String) -> AudioStream:
+	match sound_name:
+		"empty":
+			return SynthAudio.dry_click()
+		"impact":
+			return SynthAudio.impact_masonry()
+	if data != null and data.weapon_name.begins_with("PPSH"):
+		return SynthAudio.ppsh_fire() if sound_name == "fire" else SynthAudio.ppsh_reload()
+	return SynthAudio.mosin_fire() if sound_name == "fire" else SynthAudio.mosin_reload()

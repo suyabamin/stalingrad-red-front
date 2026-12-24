@@ -110,6 +110,74 @@ static func distant_battle() -> AudioStreamWAV:
 			_click(samples, 0.25 + burst * 0.42 + rng.randf_range(-0.08, 0.08), 700.0, 0.4)
 		return _encode(samples))
 
+static func mosin_fire() -> AudioStreamWAV:
+	# Deep, long bolt-rifle boom: slower decay and lower thump than German crack.
+	return _cached("mosin_fire", func() -> AudioStreamWAV:
+		var samples := _blank(0.72)
+		var rng := _rng(1201)
+		var lp := 0.0
+		for i in samples.size():
+			var t := float(i) / SAMPLE_RATE
+			var crack := rng.randf_range(-1.0, 1.0) * exp(-t * 38.0)
+			lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.07)
+			var body := lp * exp(-t * 9.0) * 1.05
+			var thump := sin(TAU * lerpf(95.0, 42.0, t / 0.72) * t) * exp(-t * 13.0) * 0.75
+			samples[i] = clampf(crack * 0.85 + body + thump, -1.0, 1.0)
+		return _encode(samples))
+
+static func mosin_reload() -> AudioStreamWAV:
+	# Bolt lift/pull, stripper-clip press, bolt close: spaced mechanical clicks.
+	return _cached("mosin_reload", func() -> AudioStreamWAV:
+		var samples := _blank(2.4)
+		_click(samples, 0.08, 1500.0, 0.55)
+		_click(samples, 0.42, 950.0, 0.65)
+		_click(samples, 0.95, 2100.0, 0.45)
+		_click(samples, 1.18, 1900.0, 0.4)
+		_click(samples, 1.72, 1250.0, 0.6)
+		_click(samples, 2.08, 2800.0, 0.7)
+		return _encode(samples))
+
+static func ppsh_fire() -> AudioStreamWAV:
+	# Short, sharp SMG snap so 10 rps fire stays distinct, not a wash.
+	return _cached("ppsh_fire", func() -> AudioStreamWAV:
+		var samples := _blank(0.16)
+		var rng := _rng(2302)
+		var lp := 0.0
+		for i in samples.size():
+			var t := float(i) / SAMPLE_RATE
+			var crack := rng.randf_range(-1.0, 1.0) * exp(-t * 85.0)
+			lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.2)
+			var thump := sin(TAU * lerpf(160.0, 80.0, t / 0.16) * t) * exp(-t * 45.0) * 0.45
+			samples[i] = clampf(crack * 0.8 + lp * exp(-t * 40.0) * 0.6 + thump, -1.0, 1.0)
+		return _encode(samples))
+
+static func ppsh_reload() -> AudioStreamWAV:
+	return _cached("ppsh_reload", func() -> AudioStreamWAV:
+		var samples := _blank(1.9)
+		_click(samples, 0.06, 1700.0, 0.6)
+		_click(samples, 0.55, 1100.0, 0.5)
+		_click(samples, 1.05, 2400.0, 0.65)
+		_click(samples, 1.55, 3100.0, 0.7)
+		return _encode(samples))
+
+static func dry_click() -> AudioStreamWAV:
+	return _cached("dry_click", func() -> AudioStreamWAV:
+		var samples := _blank(0.09)
+		_click(samples, 0.005, 3400.0, 0.65)
+		return _encode(samples))
+
+static func impact_masonry() -> AudioStreamWAV:
+	return _cached("impact_masonry", func() -> AudioStreamWAV:
+		var samples := _blank(0.22)
+		var rng := _rng(3403)
+		var lp := 0.0
+		for i in samples.size():
+			var t := float(i) / SAMPLE_RATE
+			lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.28)
+			samples[i] = clampf(lp * exp(-t * 30.0) * 0.9 + sin(TAU * 240.0 * t) * exp(-t * 55.0) * 0.25, -1.0, 1.0)
+		return _encode(samples))
+
+
 static func _cached(key: String, build: Callable) -> AudioStreamWAV:
 	if not _cache.has(key):
 		_cache[key] = build.call()
