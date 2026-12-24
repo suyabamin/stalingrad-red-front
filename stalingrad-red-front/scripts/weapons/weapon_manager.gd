@@ -3,6 +3,7 @@ class_name WeaponManager
 ## Owns the player's two weapon instances, switching, cooldown, ADS and recoil.
 
 signal weapon_state_changed(weapon_name: String, magazine_ammo: int, magazine_capacity: int, reserve_ammo: int, reloading: bool)
+signal weapon_heat_changed(heat: float, heat_limit: float, overheated: bool)
 
 const MOSIN_SCENE: PackedScene = preload("res://scenes/weapons/mosin_nagant.tscn")
 const PPSH_SCENE: PackedScene = preload("res://scenes/weapons/ppsh_41.tscn")
@@ -21,6 +22,7 @@ var _reload_timer: Timer
 var _reloading_weapon: WeaponBase
 var _sway_time: float = 0.0
 var _recoil_offset: float = 0.0
+var _recoil_offset_x: float = 0.0
 var _base_fov: float = 80.0
 var _weapons: Dictionary = {}
 
@@ -61,7 +63,9 @@ func _process(delta: float) -> void:
 	else:
 		_camera.fov = lerpf(_camera.fov, _base_fov, clampf(delta * ads_transition_speed, 0.0, 1.0))
 		_recoil_offset = move_toward(_recoil_offset, 0.0, recoil_recovery_speed * delta)
+		_recoil_offset_x = move_toward(_recoil_offset_x, 0.0, recoil_recovery_speed * delta)
 		_camera.rotation.x = _recoil_offset
+		_camera.rotation.y = _recoil_offset_x
 		current_weapon.position = current_weapon.position.lerp(WEAPON_POSITION, clampf(delta * ads_transition_speed, 0.0, 1.0))
 
 func switch_weapon(slot: int) -> void:
@@ -70,12 +74,13 @@ func switch_weapon(slot: int) -> void:
 		return
 	if current_weapon != null:
 		current_weapon.visible = false
+		current_weapon.reset_recoil_pattern()
 	current_weapon = _weapons[weapon_name] as WeaponBase
 	current_weapon.visible = true
 	current_weapon.position = WEAPON_POSITION
 	current_weapon.configure(_camera, _player)
 	current_weapon.emit_current_state()
-	_emit_weapon_state(current_weapon.data.weapon_name, current_weapon.magazine_ammo, current_weapon.data.magazine_capacity, current_weapon.reserve_ammo, current_weapon.is_reloading)
+	_emit_weapon_state(current_weapon.data.weapon_name, current_weapon.loaded_ammo(), current_weapon.loaded_capacity(), current_weapon.reserve_ammo, current_weapon.is_reloading)
 
 func _add_weapon(weapon_name: String, scene: PackedScene) -> void:
 	var instance: WeaponBase = scene.instantiate() as WeaponBase
@@ -89,10 +94,15 @@ func _add_weapon(weapon_name: String, scene: PackedScene) -> void:
 	instance.configure(_camera, _player)
 	instance.state_changed.connect(_on_weapon_state_changed)
 	instance.shot_fired.connect(_on_shot_fired)
+	instance.heat_changed.connect(_on_weapon_heat_changed)
 	_weapons[weapon_name] = instance
 
 func _fire_current_weapon() -> void:
-	if current_weapon.magazine_ammo <= 0:
+	if current_weapon.is_overheated:
+		current_weapon.play_empty_sound()
+		current_weapon.fire_cooldown = 0.25
+		return
+	if not current_weapon.can_fire():
 		current_weapon.play_empty_sound()
 		current_weapon.fire_cooldown = 0.25
 		return
@@ -119,15 +129,28 @@ func _update_aim_and_sway(delta: float) -> void:
 	var sway: Vector3 = Vector3(sin(_sway_time) * sway_amount, absf(cos(_sway_time)) * sway_amount, 0.0) if moving else Vector3.ZERO
 	current_weapon.position = current_weapon.position.lerp(target_position + sway, clampf(delta * ads_transition_speed, 0.0, 1.0))
 	_recoil_offset = move_toward(_recoil_offset, 0.0, recoil_recovery_speed * delta)
+	_recoil_offset_x = move_toward(_recoil_offset_x, 0.0, recoil_recovery_speed * delta)
 	_camera.rotation.x = _recoil_offset
+	_camera.rotation.y = _recoil_offset_x
 
-func _on_shot_fired(strength: float) -> void:
-	_recoil_offset = clampf(_recoil_offset + strength, 0.0, 0.12)
+func _on_shot_fired(strength: float, offset_x: float, offset_y: float) -> void:
+	# Pattern offsets replace the flat strength when a pattern is defined.
+	var pitch: float = offset_y if offset_y != 0.0 else strength
+	_recoil_offset = clampf(_recoil_offset + pitch, 0.0, 0.12)
+	_recoil_offset_x = clampf(_recoil_offset_x + offset_x, -0.06, 0.06)
 	_camera.rotation.x = _recoil_offset
+	_camera.rotation.y = _recoil_offset_x
+
+func _on_weapon_heat_changed(heat: float, heat_limit: float, overheated: bool) -> void:
+	weapon_heat_changed.emit(heat, heat_limit, overheated)
+
+func add_reserve_ammo(amount: int) -> void:
+	if current_weapon != null:
+		current_weapon.add_reserve_ammo(amount)
 
 func publish_current_state() -> void:
 	if current_weapon != null:
-		_emit_weapon_state(current_weapon.data.weapon_name, current_weapon.magazine_ammo, current_weapon.data.magazine_capacity, current_weapon.reserve_ammo, current_weapon.is_reloading)
+		_emit_weapon_state(current_weapon.data.weapon_name, current_weapon.loaded_ammo(), current_weapon.loaded_capacity(), current_weapon.reserve_ammo, current_weapon.is_reloading)
 
 func _on_weapon_state_changed(weapon_name: String, magazine_ammo: int, capacity: int, reserve: int, reloading: bool) -> void:
 	if current_weapon != null and weapon_name == current_weapon.data.weapon_name:

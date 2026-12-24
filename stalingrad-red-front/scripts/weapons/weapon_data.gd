@@ -13,6 +13,22 @@ class_name WeaponData
 @export_range(0.0, 0.2, 0.001) var recoil_strength: float = 0.025
 @export_range(40.0, 80.0, 0.5) var ads_fov: float = 62.0
 @export_range(1.0, 1000.0, 1.0) var maximum_range: float = 250.0
+## Bolt-action weapons chamber one round separately from the internal
+## magazine (5 in the magazine + 1 chambered for the Mosin-Nagant).
+@export var bolt_action: bool = false
+@export_range(0.1, 3.0, 0.05) var bolt_cycle_duration: float = 0.55
+## Stripper-clip reload tops the internal magazine up from reserve instead
+## of swapping a detachable magazine.
+@export var stripper_clip_reload: bool = false
+## Sustained automatic fire builds heat; at the limit the weapon locks out
+## until it cools (PPSh-41).
+@export var overheating: bool = false
+@export_range(0.01, 2.0, 0.01) var heat_per_shot: float = 0.35
+@export_range(1.0, 50.0, 0.5) var heat_limit: float = 10.0
+@export_range(0.1, 20.0, 0.1) var heat_cooldown_per_second: float = 2.5
+## Per-shot recoil offsets (x = yaw, y = pitch) cycled in order and reset
+## after a pause, reload or weapon switch. Empty uses recoil_strength only.
+@export var recoil_pattern: PackedVector2Array = PackedVector2Array()
 @export var fire_sound: AudioStream
 @export var reload_sound: AudioStream
 @export var empty_sound: AudioStream

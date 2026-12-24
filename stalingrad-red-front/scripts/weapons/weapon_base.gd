@@ -3,14 +3,26 @@ class_name WeaponBase
 ## Reusable weapon state and camera-centered hitscan implementation.
 
 signal state_changed(weapon_name: String, magazine_ammo: int, magazine_capacity: int, reserve_ammo: int, reloading: bool)
-signal shot_fired(recoil_strength: float)
+signal shot_fired(recoil_strength: float, recoil_offset_x: float, recoil_offset_y: float)
+signal bolt_cycled(chambered_rounds: int)
+signal heat_changed(heat: float, heat_limit: float, overheated: bool)
 
 @export var data: WeaponData
 
+## Rounds in the magazine. For bolt-action weapons this excludes the
+## chambered round; use loaded_ammo() for the total ready to fire.
 var magazine_ammo: int = 0
+var chambered_rounds: int = 0
 var reserve_ammo: int = 0
 var is_reloading: bool = false
 var fire_cooldown: float = 0.0
+var heat: float = 0.0
+var is_overheated: bool = false
+var _bolt_cycle_remaining: float = 0.0
+var _heat_cooldown_wait: float = 0.0
+var _pattern_index: int = 0
+var _pattern_idle_time: float = 0.0
+var _smoke: CPUParticles3D
 var _camera: Camera3D
 var _shooter: CharacterBody3D
 var _audio_players: Dictionary = {}
@@ -19,25 +31,127 @@ func _ready() -> void:
 	if data == null:
 		push_error("WeaponBase requires a WeaponData resource.")
 		return
-	magazine_ammo = mini(data.magazine_capacity, data.starting_magazine_ammo)
+	var starting_loaded: int = mini(data.magazine_capacity, data.starting_magazine_ammo)
+	if data.bolt_action and starting_loaded > 0:
+		chambered_rounds = 1
+		magazine_ammo = starting_loaded - 1
+	else:
+		magazine_ammo = starting_loaded
 	reserve_ammo = data.starting_reserve_ammo
 	_build_placeholder_model()
 	_create_audio_players()
+	_create_heat_smoke()
 
 func configure(camera: Camera3D, shooter: CharacterBody3D) -> void:
 	_camera = camera
 	_shooter = shooter
 
-func fire() -> bool:
-	if data == null or _camera == null or _shooter == null or is_reloading or magazine_ammo <= 0:
+func loaded_ammo() -> int:
+	return magazine_ammo + chambered_rounds
+
+## Display capacity: a bolt-action rifle holds magazine + chambered round.
+func loaded_capacity() -> int:
+	if data == null:
+		return 0
+	return data.magazine_capacity + (1 if data.bolt_action else 0)
+
+func can_fire() -> bool:
+	if data == null or is_reloading or is_overheated:
 		return false
-	magazine_ammo -= 1
+	if data.bolt_action:
+		return chambered_rounds > 0 and _bolt_cycle_remaining <= 0.0
+	return magazine_ammo > 0
+
+func fire() -> bool:
+	if data == null or _camera == null or _shooter == null or not can_fire():
+		return false
+	if data.bolt_action:
+		chambered_rounds -= 1
+		_bolt_cycle_remaining = data.bolt_cycle_duration
+	else:
+		magazine_ammo -= 1
+	_add_heat()
 	_play_sound("fire")
 	_perform_hitscan()
 	# Resolve the shot from the current aim before the recoil signal moves the camera.
-	shot_fired.emit(data.recoil_strength)
+	var offset := _next_recoil_offset()
+	shot_fired.emit(data.recoil_strength, offset.x, offset.y)
 	_emit_state()
 	return true
+
+func _process(delta: float) -> void:
+	advance_bolt_cycle(delta)
+	update_heat(delta)
+	if _pattern_index > 0:
+		_pattern_idle_time += delta
+		if _pattern_idle_time >= 0.35:
+			reset_recoil_pattern()
+
+## Works the bolt: after the cycle time the next magazine round is chambered.
+func advance_bolt_cycle(delta: float) -> void:
+	if _bolt_cycle_remaining <= 0.0:
+		return
+	_bolt_cycle_remaining = maxf(0.0, _bolt_cycle_remaining - delta)
+	if _bolt_cycle_remaining <= 0.0 and data != null and data.bolt_action and chambered_rounds == 0 and magazine_ammo > 0:
+		magazine_ammo -= 1
+		chambered_rounds = 1
+		bolt_cycled.emit(chambered_rounds)
+		_emit_state()
+
+func reset_recoil_pattern() -> void:
+	_pattern_index = 0
+	_pattern_idle_time = 0.0
+
+func _next_recoil_offset() -> Vector2:
+	_pattern_idle_time = 0.0
+	if data == null or data.recoil_pattern.is_empty():
+		return Vector2(0.0, data.recoil_strength if data != null else 0.0)
+	var offset: Vector2 = data.recoil_pattern[mini(_pattern_index, data.recoil_pattern.size() - 1)]
+	_pattern_index += 1
+	return offset
+
+func _add_heat() -> void:
+	if data == null or not data.overheating:
+		return
+	heat = minf(data.heat_limit, heat + data.heat_per_shot)
+	_heat_cooldown_wait = 0.4
+	if heat >= data.heat_limit:
+		is_overheated = true
+	heat_changed.emit(heat, data.heat_limit, is_overheated)
+	_update_heat_smoke()
+
+## Cools the barrel. An overheated weapon stays locked out until heat
+## falls to 30% of the limit.
+func update_heat(delta: float) -> void:
+	if data == null or not data.overheating or heat <= 0.0:
+		return
+	_heat_cooldown_wait = maxf(0.0, _heat_cooldown_wait - delta)
+	if _heat_cooldown_wait > 0.0:
+		return
+	heat = maxf(0.0, heat - data.heat_cooldown_per_second * delta)
+	if is_overheated and heat <= data.heat_limit * 0.3:
+		is_overheated = false
+	heat_changed.emit(heat, data.heat_limit, is_overheated)
+	_update_heat_smoke()
+
+func _create_heat_smoke() -> void:
+	_smoke = CPUParticles3D.new()
+	_smoke.name = "HeatSmoke"
+	_smoke.amount = 24
+	_smoke.lifetime = 0.9
+	_smoke.emitting = false
+	_smoke.direction = Vector3(0.0, 1.0, 0.0)
+	_smoke.spread = 18.0
+	_smoke.initial_velocity_min = 0.25
+	_smoke.initial_velocity_max = 0.55
+	_smoke.scale_amount_min = 0.02
+	_smoke.scale_amount_max = 0.05
+	_smoke.position = Vector3(0.0, 0.05, -0.45)
+	add_child(_smoke)
+
+func _update_heat_smoke() -> void:
+	if _smoke != null and data != null:
+		_smoke.emitting = data.overheating and heat >= data.heat_limit * 0.7
 
 func begin_reload() -> bool:
 	if data == null or is_reloading or magazine_ammo >= data.magazine_capacity or reserve_ammo <= 0:
@@ -50,11 +164,20 @@ func begin_reload() -> bool:
 func finish_reload() -> void:
 	if data == null or not is_reloading:
 		return
+	# Stripper clip and magazine swap both top the magazine up from reserve;
+	# a chambered round is never created or lost by reloading.
 	var needed: int = data.magazine_capacity - magazine_ammo
 	var transferred: int = mini(needed, reserve_ammo)
 	magazine_ammo += transferred
 	reserve_ammo -= transferred
 	is_reloading = false
+	reset_recoil_pattern()
+	_emit_state()
+
+func add_reserve_ammo(amount: int) -> void:
+	if amount <= 0:
+		return
+	reserve_ammo += amount
 	_emit_state()
 
 func play_empty_sound() -> void:
@@ -166,4 +289,4 @@ func _play_sound(sound_name: String) -> void:
 
 func _emit_state() -> void:
 	if data != null:
-		state_changed.emit(data.weapon_name, magazine_ammo, data.magazine_capacity, reserve_ammo, is_reloading)
+		state_changed.emit(data.weapon_name, loaded_ammo(), loaded_capacity(), reserve_ammo, is_reloading)
