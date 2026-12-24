@@ -726,7 +726,7 @@ The main project scene should be configured in `project.godot`.
 
 # 🎮 Controls
 
-The following are proposed default controls. Update this section if the actual input mappings differ.
+Implemented default controls (installed by `scripts/core/input_setup.gd`).
 
 | Action | Key |
 |---|---|
@@ -742,6 +742,8 @@ The following are proposed default controls. Update this section if the actual i
 | Aim | Right Mouse Button |
 | Reload | R |
 | Pause | Esc |
+| Interact | E (hold for timed actions) |
+| Switch Weapon | 1 / 2 |
 
 ---
 

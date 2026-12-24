@@ -1,3 +1,5 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+# Incomplete browser downloads are never project assets
+*.crdownload
