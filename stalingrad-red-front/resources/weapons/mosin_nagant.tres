@@ -1,21 +1,23 @@
-[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="WeaponData" format=3]
 
 [ext_resource type="Script" path="res://scripts/weapons/weapon_data.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/library/audio/weapons/dry_fire_click.tres" id="1_hnjv6"]
+[ext_resource type="AudioStream" path="res://assets/library/audio/weapons/soviet/mosin_fire.tres" id="2_y3v2w"]
+[ext_resource type="AudioStream" path="res://assets/library/audio/impacts/bullet_impact_masonry.tres" id="3_en8wt"]
+[ext_resource type="AudioStream" path="res://assets/library/audio/weapons/soviet/mosin_reload_short.tres" id="4_ooyv3"]
 
 [resource]
 script = ExtResource("1")
 weapon_name = "Mosin-Nagant"
 damage = 80
 rounds_per_second = 1.2
-magazine_capacity = 5
-starting_magazine_ammo = 5
-starting_reserve_ammo = 30
 reload_duration = 2.8
-automatic = false
-bolt_action = true
-bolt_cycle_duration = 0.55
-stripper_clip_reload = true
-recoil_pattern = PackedVector2Array(0.004, 0.055, -0.003, 0.058, 0.002, 0.052, -0.005, 0.06, 0.0, 0.055)
 recoil_strength = 0.055
 ads_fov = 58.0
-maximum_range = 250.0
+bolt_action = true
+stripper_clip_reload = true
+recoil_pattern = PackedVector2Array(0.004, 0.055, -0.003, 0.058, 0.002, 0.052, -0.005, 0.06, 0, 0.055)
+fire_sound = ExtResource("2_y3v2w")
+reload_sound = ExtResource("4_ooyv3")
+empty_sound = ExtResource("1_hnjv6")
+impact_sound = ExtResource("3_en8wt")

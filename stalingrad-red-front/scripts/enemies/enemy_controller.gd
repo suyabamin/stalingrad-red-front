@@ -3,9 +3,10 @@ class_name EnemyController
 ## Reusable infantry detection, navigation, firing and ammunition state.
 
 const SynthAudio = preload("res://scripts/core/synth_audio.gd")
-# Distinct synthesized German rifle sound (Phase 3): the enemy no longer
-# fires with the player's Mosin recording, and no unknown-license sample
-# is used.
+const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
+# Phase 6: downloaded Wehrmacht soldier model (CC-BY, see
+# docs/ASSET_LICENSE_AUDIT.md) with an STG 44 from the CC-BY weapons
+# pack, and recorded rifle audio; procedural/synthesized fallbacks stay.
 
 signal animation_state_changed(state: StringName)
 signal combat_state_changed(state: StringName)
@@ -214,7 +215,7 @@ func _fire_at_player() -> void:
 		return
 	magazine_ammunition -= 1
 	_fire_timer = fire_interval
-	_play_spatial_combat_audio(SynthAudio.german_fire(), -2.0, 8.0, 60.0)
+	_play_spatial_combat_audio(_recorded_stream("res://assets/library/audio/weapons/german/german_rifle_fire.wav", SynthAudio.german_fire()), -2.0, 8.0, 60.0)
 	_on_fired_visuals()
 	var origin := global_position + Vector3.UP * 1.35
 	var direction := (_player.global_position + Vector3.UP * 1.1 - origin).normalized()
@@ -230,8 +231,16 @@ func _fire_at_player() -> void:
 
 func _begin_reload() -> void:
 	_reload_timer = reload_duration
-	_play_spatial_combat_audio(SynthAudio.german_reload(), -4.0, 5.0, 40.0)
+	_play_spatial_combat_audio(_recorded_stream("res://assets/library/audio/weapons/soviet/mosin_reload_short.tres", SynthAudio.german_reload()), -4.0, 5.0, 40.0)
 	_set_combat_state(CombatState.RELOAD)
+
+static var _recorded_cache: Dictionary = {}
+
+func _recorded_stream(path: String, fallback: AudioStream) -> AudioStream:
+	if not _recorded_cache.has(path):
+		_recorded_cache[path] = load(path) if ResourceLoader.exists(path) else null
+	var stream: AudioStream = _recorded_cache[path]
+	return stream if stream != null else fallback
 
 func _play_spatial_combat_audio(stream: AudioStream, volume_db: float, unit_size: float, max_distance: float) -> void:
 	if stream == null:
@@ -387,11 +396,11 @@ func _on_fired_visuals() -> void:
 		_enemy_flash_light.light_energy = 1.8
 
 func _setup_procedural_visual() -> void:
-	# Original procedural soldier (Phase 3). The downloaded German soldier
-	# model's license/provenance is unresolved, so it is gated off in
-	# GLTFAssetLoader and never loaded by production code.
 	if visual_root == null:
 		return
+	if _setup_downloaded_visual():
+		return
+	# Fallback: original procedural soldier (Phase 3).
 	for child in visual_root.get_children():
 		if child is VisualInstance3D:
 			(child as VisualInstance3D).visible = false
@@ -452,6 +461,62 @@ func _setup_procedural_visual() -> void:
 	_enemy_flash_light.omni_range = 7.0
 	_enemy_flash_light.position = _enemy_flash.position
 	_rifle_group.add_child(_enemy_flash_light)
+
+func _setup_downloaded_visual() -> bool:
+	var soldier := GLTFAssetLoader.instantiate_german_soldier()
+	if soldier == null:
+		return false
+	for child in visual_root.get_children():
+		if child is VisualInstance3D:
+			(child as VisualInstance3D).visible = false
+	visual_root.add_child(soldier)
+	# STG 44 from the weapons pack, held at shoulder height. The pack
+	# part runs along +X with the muzzle at +X; turn it to -Z.
+	_rifle_group = Node3D.new()
+	_rifle_group.name = "RifleGroup"
+	_rifle_group.position = Vector3(0.16, 0.30, -0.22)
+	visual_root.add_child(_rifle_group)
+	var stg := GLTFAssetLoader.instantiate_weapons_pack_part("STG 44_28")
+	if stg != null:
+		stg.name = "DownloadedSTG44"
+		stg.rotation.y = -PI * 0.5
+		stg.scale = Vector3.ONE * 0.9
+		stg.position = Vector3(0.0, -0.05, -0.10)
+		_rifle_group.add_child(stg)
+		var mag := GLTFAssetLoader.instantiate_weapons_pack_part("STG 44 Maganize_32")
+		if mag != null:
+			mag.name = "DownloadedSTG44Magazine"
+			mag.rotation.y = -PI * 0.5
+			mag.scale = Vector3.ONE * 0.9
+			mag.position = Vector3(0.0, -0.16, -0.22)
+			_rifle_group.add_child(mag)
+	_enemy_flash = MeshInstance3D.new()
+	_enemy_flash.name = "EnemyMuzzleFlash"
+	var flash_mesh := SphereMesh.new()
+	flash_mesh.radius = 0.07
+	flash_mesh.height = 0.14
+	flash_mesh.radial_segments = 8
+	flash_mesh.rings = 4
+	_enemy_flash.mesh = flash_mesh
+	var flash_mat := StandardMaterial3D.new()
+	flash_mat.albedo_color = Color(1.0, 0.72, 0.25)
+	flash_mat.emission_enabled = true
+	flash_mat.emission = Color(1.0, 0.55, 0.12)
+	flash_mat.emission_energy_multiplier = 3.0
+	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_enemy_flash.material_override = flash_mat
+	_enemy_flash.scale = Vector3(1.0, 1.0, 2.4)
+	_enemy_flash.position = Vector3(0.0, 0.02, -0.62)
+	_enemy_flash.visible = false
+	_rifle_group.add_child(_enemy_flash)
+	_enemy_flash_light = OmniLight3D.new()
+	_enemy_flash_light.name = "EnemyMuzzleLight"
+	_enemy_flash_light.light_color = Color(1.0, 0.62, 0.22)
+	_enemy_flash_light.light_energy = 0.0
+	_enemy_flash_light.omni_range = 7.0
+	_enemy_flash_light.position = _enemy_flash.position
+	_rifle_group.add_child(_enemy_flash_light)
+	return true
 
 func _enemy_material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

@@ -16,15 +16,15 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.randomize()
-	# Original synthesized ambience (Phase 3) replaces the downloaded
-	# environment recordings whose provenance is unresolved.
+	# Phase 6: downloaded environment recordings first, synthesized
+	# ambience (Phase 3) only as fallback.
 	if is_instance_valid(wind_player):
-		wind_player.stream = SynthAudio.wind_loop()
+		wind_player.stream = _recorded("res://assets/audio/environment/wind_ambient.wav", SynthAudio.wind_loop())
 		wind_player.volume_db = -6.0
 	if is_instance_valid(artillery_player):
-		artillery_player.stream = SynthAudio.artillery_rumble()
+		artillery_player.stream = _recorded("res://assets/library/audio/ambience/environment_war_artillery.wav", SynthAudio.artillery_rumble())
 	if is_instance_valid(battlefield_player):
-		battlefield_player.stream = SynthAudio.distant_battle()
+		battlefield_player.stream = _recorded("res://assets/library/audio/weapons/soviet/mosin_battle_shots.wav", SynthAudio.distant_battle())
 	if not GameManager.pause_changed.is_connected(_on_pause_changed):
 		GameManager.pause_changed.connect(_on_pause_changed)
 	_artillery_timer = _rng.randf_range(2.0, 5.0)
@@ -40,6 +40,13 @@ func _ready() -> void:
 			wind_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		if not wind_player.playing:
 			wind_player.play()
+
+func _recorded(path: String, fallback: AudioStream) -> AudioStream:
+	if ResourceLoader.exists(path):
+		var stream := load(path) as AudioStream
+		if stream != null:
+			return stream
+	return fallback
 
 func _on_pause_changed(is_paused: bool) -> void:
 	if not is_paused and is_instance_valid(wind_player) and wind_player.stream != null and not wind_player.playing:
