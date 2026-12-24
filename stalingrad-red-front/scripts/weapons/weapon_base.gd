@@ -2,6 +2,7 @@ extends Node3D
 class_name WeaponBase
 
 const SynthAudio = preload("res://scripts/core/synth_audio.gd")
+const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
 ## Reusable weapon state and camera-centered hitscan implementation.
 
 signal state_changed(weapon_name: String, magazine_ammo: int, magazine_capacity: int, reserve_ammo: int, reloading: bool)
@@ -219,25 +220,80 @@ func _perform_hitscan() -> void:
 	_play_sound("impact")
 
 func _build_placeholder_model() -> void:
-	# Original procedural viewmodel (Phase 3). Downloaded Mosin/PPSh model
-	# provenance is unresolved, so production uses primitives with a real
-	# sight line instead of an unknown-license model.
+	# Phase 6: downloaded models first (Mosin GLB derivative, PPSh from
+	# the CC-BY weapons pack, FPS arms rig); the original procedural
+	# viewmodel remains the fallback when an asset cannot load.
 	_viewmodel = Node3D.new()
 	_viewmodel.name = "Viewmodel"
 	add_child(_viewmodel)
-	var metal := _make_material(Color(0.16, 0.17, 0.18))
-	var dark_metal := _make_material(Color(0.09, 0.09, 0.10))
-	var wood := _make_material(Color(0.32, 0.21, 0.12))
-	var wood_dark := _make_material(Color(0.24, 0.15, 0.09))
+	var downloaded := false
 	if data != null and data.automatic:
-		_build_ppsh(metal, dark_metal, wood, wood_dark)
+		downloaded = _build_downloaded_ppsh()
 	else:
-		_build_mosin(metal, dark_metal, wood, wood_dark)
+		downloaded = _build_downloaded_mosin()
+	if not downloaded:
+		var metal := _make_material(Color(0.16, 0.17, 0.18))
+		var dark_metal := _make_material(Color(0.09, 0.09, 0.10))
+		var wood := _make_material(Color(0.32, 0.21, 0.12))
+		var wood_dark := _make_material(Color(0.24, 0.15, 0.09))
+		if data != null and data.automatic:
+			_build_ppsh(metal, dark_metal, wood, wood_dark)
+		else:
+			_build_mosin(metal, dark_metal, wood, wood_dark)
+	_add_fps_arms()
 	_muzzle = Marker3D.new()
 	_muzzle.name = "Muzzle"
 	_muzzle.position = Vector3(0.0, 0.045, -0.62) if data != null and data.automatic else Vector3(0.0, 0.045, -0.72)
 	_viewmodel.add_child(_muzzle)
 	_build_muzzle_flash()
+
+func _build_downloaded_mosin() -> bool:
+	var model := GLTFAssetLoader.instantiate_mosin_viewmodel()
+	if model == null:
+		return false
+	model.name = "DownloadedMosin"
+	# Model is ~1.29 m long, muzzle toward -Z, centred on its origin.
+	model.scale = Vector3.ONE * 0.82
+	model.position = Vector3(0.0, 0.01, 0.10)
+	_viewmodel.add_child(model)
+	# Procedural bolt handle overlay keeps the bolt-cycle animation.
+	var metal := _make_material(Color(0.16, 0.17, 0.18))
+	_bolt_handle = Node3D.new()
+	_bolt_handle.name = "BoltHandle"
+	_bolt_handle.position = Vector3(0.035, 0.045, 0.04)
+	_viewmodel.add_child(_bolt_handle)
+	_add_cylinder("BoltArm", 0.008, 0.07, Vector3(0.03, -0.01, 0.0), metal, _bolt_handle, Vector3(0.0, 0.0, PI * 0.5))
+	_add_sphere("BoltKnob", 0.02, Vector3(0.07, -0.025, 0.0), metal, _bolt_handle)
+	return true
+
+func _build_downloaded_ppsh() -> bool:
+	var model := GLTFAssetLoader.instantiate_weapons_pack_part("PPSH 41_23")
+	if model == null:
+		return false
+	model.name = "DownloadedPPSH"
+	# Pack part is ~0.83 m along +X with the muzzle at +X; turn it to -Z
+	# and centre it on the viewmodel origin.
+	model.rotation.y = PI * 0.5
+	model.position = Vector3(0.0, -0.06, 0.02)
+	_viewmodel.add_child(model)
+	var magazine := GLTFAssetLoader.instantiate_weapons_pack_part("PPSH 41 Magazine_27")
+	if magazine != null:
+		magazine.name = "DownloadedPPSHMagazine"
+		magazine.rotation.y = PI * 0.5
+		magazine.position = Vector3(0.0, -0.10, -0.08)
+		_viewmodel.add_child(magazine)
+	return true
+
+func _add_fps_arms() -> void:
+	var arms := GLTFAssetLoader.instantiate_fps_arms()
+	if arms == null:
+		return
+	# Rig pose reaches forward/down; tuck it under the weapon so the
+	# hands sit near the grip and foregrip in hip and ADS views.
+	arms.scale = Vector3.ONE * 0.55
+	arms.position = Vector3(0.0, 0.10, 0.08)
+	arms.rotation_degrees = Vector3(-38.0, 0.0, 0.0)
+	_viewmodel.add_child(arms)
 
 func _build_mosin(metal: Material, dark_metal: Material, wood: Material, wood_dark: Material) -> void:
 	_add_box("Stock", Vector3(0.075, 0.11, 0.34), Vector3(0.0, -0.035, 0.20), wood)
@@ -448,11 +504,10 @@ func _play_sound(sound_name: String) -> void:
 		"empty": stream = data.empty_sound
 		"impact": stream = data.impact_sound
 		_: return
-	# Phase 5 license gate: production weapon audio is original synthesized
-	# sound, never the downloaded recordings of unknown provenance.
-	var synth := _synth_stream(sound_name)
-	if synth != null:
-		stream = synth
+	# Phase 6: downloaded recordings wired in WeaponData come first;
+	# synthesized audio is only the fallback for an empty slot.
+	if stream == null:
+		stream = _synth_stream(sound_name)
 	if stream != null:
 		var player: AudioStreamPlayer3D = _audio_players[sound_name]
 		player.stream = stream
