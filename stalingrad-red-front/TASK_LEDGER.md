@@ -200,3 +200,26 @@ procedural (fingers are segment capsules, not a rigged hand mesh);
 the soldier model has no skeletal animation, so death is a whole-body
 fall; effect visibility/balance and grip feel need manual play on the
 owner's PC (`git pull`, F5).
+
+## Phase 9 — Performance: 60 fps target on UHD 620 (2026-12-25)
+
+Owner: game not smooth, much lag, make 60 fps. Profiled headless
+(xvfb/llvmpipe software GL — absolute ms are not UHD 620 numbers;
+draw-call/node counts and before/after ratios are real).
+
+| Item | Status | Evidence |
+|---|---|---|
+| Static batching: procedural boxes/cylinders merged per material (collision untouched, originals hidden) | VERIFIED | Draw calls Mission 01 464->310, M2 295->200, M3 284->202, M4 310->199, M5 340->252, M6 331->252 (~30% fewer) |
+| Effect cleanup timer bug: `Timer.start()` before entering tree errored, effect nodes accumulated forever | VERIFIED | Benchmark timer-error spam -> 0; phase9 check spawns effects and asserts they free |
+| Textures: 34 files downscaled (2048->1024 soldier/rubble/crate/sandbag/house; 1024->512 city ruins/grenades) | VERIFIED | phase9 texture size checks; screenshot unchanged |
+| Enemy AI: detection ticks staggered, navigation avoidance + move_and_slide skipped while stationary | VERIFIED | Regressions Phase 1-8 pass |
+| Particles capped + 30 fps sim; muzzle/impact omni lights shadowless; Label3D + GLTF prop visibility ranges | VERIFIED | phase9 check; screenshots |
+| Settings: Medium (default) render scale 0.85, Low 0.65, Engine.max_fps=60; project MSAA off, shadow atlas 1024 | VERIFIED | phase9 settings checks |
+
+Tests: Phase 9 46/46; regressions Phase 1 25/25, 2 32/32, 3 39/39,
+4 63/63, 5 48/48, 6 32/32, 7 22/22, 8 37/37; script validation
+97/97 — Godot 4.8 and 4.7.2. Benchmark avg frame (llvmpipe):
+M1 195->182 ms, M2 164->158, M3 161->149, M4 170->159, M5 182->165,
+M6 173->160. Honest limit: real UHD 620 fps must be confirmed on the
+owner's PC (`git pull`, open in Godot editor once so resized textures
+reimport, then run). If still below 60, set Quality=Low in Settings.
