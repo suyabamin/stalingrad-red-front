@@ -57,7 +57,7 @@ func _run() -> void:
 		add_child(weapon)
 		await get_tree().process_frame
 		_check(scene_path.get_file() + " downloaded viewmodel", weapon.find_child("DownloadedMosin", true, false) != null or weapon.find_child("DownloadedPPSH", true, false) != null)
-		_check(scene_path.get_file() + " fps arms attached", weapon.find_child("FPSArms", true, false) != null)
+		_check(scene_path.get_file() + " grip hands attached", weapon.find_child("GripHands", true, false) != null)
 		weapon.queue_free()
 		await get_tree().process_frame
 	# --- Enemy uses downloaded soldier + STG 44 ---

@@ -377,7 +377,7 @@ func _process(delta: float) -> void:
 			target_pitch = 0.28
 		_fire_kick = move_toward(_fire_kick, 0.0, delta * 0.6)
 		_rifle_group.rotation.x = lerpf(_rifle_group.rotation.x, target_pitch - _fire_kick, clampf(delta * 9.0, 0.0, 1.0))
-		_rifle_group.position.z = -0.18 + _fire_kick * 0.35
+		_rifle_group.position.z = -0.24 + _fire_kick * 0.35
 	if _flash_time > 0.0:
 		_flash_time -= delta
 		if _flash_time <= 0.0:
@@ -471,25 +471,28 @@ func _setup_downloaded_visual() -> bool:
 			(child as VisualInstance3D).visible = false
 	visual_root.add_child(soldier)
 	# STG 44 from the weapons pack, held at shoulder height. The pack
-	# part runs along +X with the muzzle at +X; turn it to -Z.
+	# part runs along +X with the muzzle at +X; rotation.y=+PI/2 turns
+	# the muzzle to -Z (Phase 7 fix: it previously pointed backwards
+	# into the body, so the enemy looked unarmed).
 	_rifle_group = Node3D.new()
 	_rifle_group.name = "RifleGroup"
-	_rifle_group.position = Vector3(0.16, 0.30, -0.22)
+	_rifle_group.position = Vector3(0.20, 0.34, -0.24)
 	visual_root.add_child(_rifle_group)
 	var stg := GLTFAssetLoader.instantiate_weapons_pack_part("STG 44_28")
 	if stg != null:
 		stg.name = "DownloadedSTG44"
-		stg.rotation.y = -PI * 0.5
-		stg.scale = Vector3.ONE * 0.9
-		stg.position = Vector3(0.0, -0.05, -0.10)
+		stg.rotation.y = PI * 0.5
+		stg.scale = Vector3.ONE * 1.18
+		stg.position = Vector3(0.0, 0.0, -0.18)
 		_rifle_group.add_child(stg)
 		var mag := GLTFAssetLoader.instantiate_weapons_pack_part("STG 44 Maganize_32")
 		if mag != null:
 			mag.name = "DownloadedSTG44Magazine"
-			mag.rotation.y = -PI * 0.5
-			mag.scale = Vector3.ONE * 0.9
-			mag.position = Vector3(0.0, -0.16, -0.22)
+			mag.rotation.y = PI * 0.5
+			mag.scale = Vector3.ONE * 1.18
+			mag.position = Vector3(0.0, -0.13, -0.30)
 			_rifle_group.add_child(mag)
+	_add_holding_arms()
 	_enemy_flash = MeshInstance3D.new()
 	_enemy_flash.name = "EnemyMuzzleFlash"
 	var flash_mesh := SphereMesh.new()
@@ -506,7 +509,7 @@ func _setup_downloaded_visual() -> bool:
 	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_enemy_flash.material_override = flash_mat
 	_enemy_flash.scale = Vector3(1.0, 1.0, 2.4)
-	_enemy_flash.position = Vector3(0.0, 0.02, -0.62)
+	_enemy_flash.position = Vector3(0.0, 0.03, -0.72)
 	_enemy_flash.visible = false
 	_rifle_group.add_child(_enemy_flash)
 	_enemy_flash_light = OmniLight3D.new()
@@ -517,6 +520,48 @@ func _setup_downloaded_visual() -> bool:
 	_enemy_flash_light.position = _enemy_flash.position
 	_rifle_group.add_child(_enemy_flash_light)
 	return true
+
+
+## Phase 7: the downloaded soldier is a static mesh with arms at its
+## sides, so add uniform sleeves + hands that visibly hold the rifle:
+## right hand on the pistol grip, left hand under the foregrip. The
+## arms live in the rifle group so aim/reload/fire poses move together.
+func _add_holding_arms() -> void:
+	var uniform := _enemy_material(Color(0.30, 0.34, 0.26))
+	var skin := _enemy_material(Color(0.72, 0.55, 0.42))
+	_enemy_limb("RightHoldingArm", Vector3(0.20, 0.10, 0.28), Vector3(0.02, -0.10, 0.02), 0.055, uniform)
+	_enemy_limb("RightHoldingForearm", Vector3(0.02, -0.10, 0.02), Vector3(0.0, -0.07, -0.10), 0.045, uniform)
+	_enemy_limb("LeftHoldingArm", Vector3(-0.42, 0.08, 0.24), Vector3(-0.16, -0.16, -0.18), 0.055, uniform)
+	_enemy_limb("LeftHoldingForearm", Vector3(-0.16, -0.16, -0.18), Vector3(-0.01, -0.06, -0.42), 0.045, uniform)
+	for entry in [["RightGripHand", Vector3(0.0, -0.07, -0.12)], ["LeftForegripHand", Vector3(0.0, -0.05, -0.44)]]:
+		var hand := MeshInstance3D.new()
+		hand.name = entry[0]
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.055
+		sphere.height = 0.11
+		sphere.radial_segments = 10
+		sphere.rings = 6
+		hand.mesh = sphere
+		hand.material_override = skin
+		hand.scale = Vector3(0.85, 0.75, 1.25)
+		hand.position = entry[1]
+		_rifle_group.add_child(hand)
+
+func _enemy_limb(label: String, from: Vector3, to: Vector3, radius: float, material: Material) -> void:
+	var limb := MeshInstance3D.new()
+	limb.name = label
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius * 1.12
+	cyl.height = from.distance_to(to)
+	cyl.radial_segments = 10
+	limb.mesh = cyl
+	limb.material_override = material
+	limb.position = (from + to) * 0.5
+	var direction := (to - from).normalized()
+	if direction.length() > 0.001:
+		limb.transform.basis = Basis(Quaternion(Vector3.UP, direction))
+	_rifle_group.add_child(limb)
 
 func _enemy_material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

@@ -163,3 +163,18 @@ procedural bob/tilt + rifle pose still drive it); Mosin/arms/grenades
 and recorded audio provenance is not recorded (see audit doc) — verify
 licenses before any commercial release; audible mix and balance need
 manual play on the owner's PC.
+
+## Phase 7 — Owner screenshot feedback fixes (2026-12-25)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Player hands/fingers visibly grip Mosin + PPSh, uniform sleeves (downloaded arms rig replaced: rig units put hands off-screen) | VERIFIED | `phase7_feedback_check`; grip screenshots |
+| Smooth weapon switch (lower/swap/raise, fire blocked while switching) | VERIFIED | Switch checks: animating, lowered, settled |
+| Enemy STG 44 muzzle forward (was backwards into body), holding arms + hands on grip/foregrip, flash at barrel | VERIFIED | Enemy checks; close-up screenshot |
+| Yellow objective gate frames removed, subtle ground ring + small label | VERIFIED | Marker check (no tall mesh); road screenshot |
+| German party flag (procedural, historical dressing) Mission 01 x2 + Missions 2-6 far end | VERIFIED | Flag checks; flag screenshot |
+
+Tests: Phase 7 22/22; regressions Phase 1 25/25, 2 32/32, 3 39/39,
+4 63/63, 5 48/48, 6 32/32; script validation 89/89 — Godot 4.8 and
+4.7.2 headless. Manual check pending on owner's PC: grip feel in ADS,
+switch timing, flag placement.

@@ -47,18 +47,30 @@ func _try_complete() -> void:
 	_consumed = MissionManager.report_objective_location(objective_id, _mission_run_id)
 
 func _build_marker() -> void:
+	# Phase 7: the tall yellow gate frames are gone (owner feedback).
+	# Only a subtle flat ground ring and a small label mark the objective.
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.58, 0.45, 0.24)
+	material.albedo_color = Color(0.75, 0.62, 0.35, 0.55)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.roughness = 1.0
-	for side in [-1.0, 1.0]:
-		_add_marker_box(Vector3(0.18, 2.25, 0.18), Vector3(side * 4.6, 1.125, 0.0), material)
-	_add_marker_box(Vector3(9.38, 0.18, 0.18), Vector3(0.0, 2.34, 0.0), material)
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var ring := MeshInstance3D.new()
+	ring.name = "ObjectiveGroundRing"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 2.6
+	torus.outer_radius = 2.85
+	torus.rings = 40
+	torus.ring_segments = 6
+	ring.mesh = torus
+	ring.material_override = material
+	ring.position = Vector3(0.0, 0.06, 0.0)
+	add_child(ring)
 	var label := Label3D.new()
 	label.text = marker_label
-	label.position = Vector3(0.0, 2.75, -0.1)
+	label.position = Vector3(0.0, 1.15, -0.1)
 	label.font_size = 32
-	label.pixel_size = 0.006
-	label.modulate = Color(0.92, 0.79, 0.56)
+	label.pixel_size = 0.004
+	label.modulate = Color(0.92, 0.79, 0.56, 0.85)
 	label.outline_size = 6
 	add_child(label)
 

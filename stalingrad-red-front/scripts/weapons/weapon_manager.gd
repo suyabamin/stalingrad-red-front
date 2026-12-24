@@ -26,6 +26,13 @@ var _recoil_offset: float = 0.0
 var _recoil_offset_x: float = 0.0
 var _base_fov: float = 80.0
 var _weapons: Dictionary = {}
+var _switching: bool = false
+var _switch_target: String = ""
+var _switch_phase: float = 0.0
+var _switch_from := Vector3.ZERO
+const SWITCH_LOWER_TIME := 0.16
+const SWITCH_RAISE_TIME := 0.20
+const SWITCH_DROP := Vector3(0.06, -0.34, 0.10)
 
 func _ready() -> void:
 	_player = get_parent() as PlayerController
@@ -56,7 +63,10 @@ func _process(delta: float) -> void:
 	if current_weapon == null or _player == null:
 		return
 	current_weapon.fire_cooldown = maxf(0.0, current_weapon.fire_cooldown - delta)
-	if not _player.is_dead and not current_weapon.is_reloading and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if _switching:
+		_update_switch(delta)
+		return
+	if not _switching and not _player.is_dead and not current_weapon.is_reloading and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var trigger_down: bool = Input.is_action_pressed("fire") if current_weapon.data.automatic else Input.is_action_just_pressed("fire")
 		if trigger_down and current_weapon.fire_cooldown <= 0.0:
 			_fire_current_weapon()
@@ -73,15 +83,55 @@ func switch_weapon(slot: int) -> void:
 	var weapon_name: String = "Mosin-Nagant" if slot == 1 else "PPSH-41" if slot == 2 else ""
 	if weapon_name.is_empty() or not _weapons.has(weapon_name):
 		return
+	if current_weapon == null:
+		_equip(weapon_name)
+		return
+	if current_weapon.data.weapon_name == weapon_name and not _switching:
+		return
+	if _switching:
+		_switch_target = weapon_name
+		return
+	# Phase 7: smooth lower -> swap -> raise instead of an instant pop.
+	_switching = true
+	_switch_target = weapon_name
+	_switch_phase = 0.0
+	_switch_from = current_weapon.position
+	current_weapon.reset_recoil_pattern()
+
+func _equip(weapon_name: String) -> void:
 	if current_weapon != null:
 		current_weapon.visible = false
-		current_weapon.reset_recoil_pattern()
 	current_weapon = _weapons[weapon_name] as WeaponBase
 	current_weapon.visible = true
-	current_weapon.position = WEAPON_POSITION
 	current_weapon.configure(_camera, _player)
 	current_weapon.emit_current_state()
 	_emit_weapon_state(current_weapon.data.weapon_name, current_weapon.loaded_ammo(), current_weapon.loaded_capacity(), current_weapon.reserve_ammo, current_weapon.is_reloading)
+
+func _update_switch(delta: float) -> void:
+	_switch_phase += delta
+	if _switch_phase < SWITCH_LOWER_TIME:
+		var t := _switch_phase / SWITCH_LOWER_TIME
+		var eased := t * t * (3.0 - 2.0 * t)
+		current_weapon.position = _switch_from.lerp(WEAPON_POSITION + SWITCH_DROP, eased)
+		current_weapon.rotation.x = 0.55 * eased
+		return
+	if current_weapon.data.weapon_name != _switch_target:
+		var dropped := current_weapon
+		dropped.rotation.x = 0.0
+		_equip(_switch_target)
+		current_weapon.position = WEAPON_POSITION + SWITCH_DROP
+		current_weapon.rotation.x = 0.55
+	var raise_t := clampf((_switch_phase - SWITCH_LOWER_TIME) / SWITCH_RAISE_TIME, 0.0, 1.0)
+	var raise_eased := 1.0 - pow(1.0 - raise_t, 3.0)
+	current_weapon.position = WEAPON_POSITION + SWITCH_DROP * (1.0 - raise_eased)
+	current_weapon.rotation.x = 0.55 * (1.0 - raise_eased)
+	if raise_t >= 1.0:
+		_switching = false
+		current_weapon.position = WEAPON_POSITION
+		current_weapon.rotation.x = 0.0
+
+func is_switching() -> bool:
+	return _switching
 
 func _add_weapon(weapon_name: String, scene: PackedScene) -> void:
 	var instance: WeaponBase = scene.instantiate() as WeaponBase

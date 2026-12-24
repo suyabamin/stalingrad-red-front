@@ -6,6 +6,7 @@ const OBJECTIVE_TRIGGER: PackedScene = preload("res://scenes/missions/objective_
 const MATERIAL_LIBRARY = preload("res://scripts/environment/environment_material_library.gd")
 const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
 const AMMO_PICKUP_SCRIPT = preload("res://scripts/interaction/ammo_pickup.gd")
+const FLAG_BUILDER = preload("res://scripts/environment/flag_builder.gd")
 const PHASE_05B1_HOUSE: PackedScene = preload("res://assets/models/phase_5b/ruined_house_low_poly/scene.gltf")
 const PHASE_05B1_RUBBLE: PackedScene = preload("res://assets/models/phase_5b/rubble_pile_game_ready__2k_pbr/scene.gltf")
 const PHASE_05B1_SANDBAG: PackedScene = preload("res://assets/models/phase_5b/sandbag-wall-segment.glb")
@@ -29,6 +30,16 @@ func _ready() -> void:
 	_add_phase_05b1_pilot_visuals()
 	_build_phase_05c_story_dressing()
 	_build_integrated_battlefield_assets()
+	# Phase 7: German party flag over the ruined-street strongpoint
+	# (historical enemy-position dressing, owner request).
+	var flag := FLAG_BUILDER.build_party_flag(3.0, 1.9)
+	flag.position = Vector3(-10.5, 3.4, -58.0)
+	flag.rotation.y = 0.35
+	add_child(flag)
+	var flag2 := FLAG_BUILDER.build_party_flag(2.4, 1.5)
+	flag2.position = Vector3(10.5, 3.0, -86.0)
+	flag2.rotation.y = -0.3
+	add_child(flag2)
 	_add_ammo_pickups()
 	MissionManager.prepare_mission(MISSION_01)
 

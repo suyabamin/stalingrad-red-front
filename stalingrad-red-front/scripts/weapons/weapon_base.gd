@@ -240,7 +240,7 @@ func _build_placeholder_model() -> void:
 			_build_ppsh(metal, dark_metal, wood, wood_dark)
 		else:
 			_build_mosin(metal, dark_metal, wood, wood_dark)
-	_add_fps_arms()
+	_add_grip_hands()
 	_muzzle = Marker3D.new()
 	_muzzle.name = "Muzzle"
 	_muzzle.position = Vector3(0.0, 0.045, -0.62) if data != null and data.automatic else Vector3(0.0, 0.045, -0.72)
@@ -284,16 +284,96 @@ func _build_downloaded_ppsh() -> bool:
 		_viewmodel.add_child(magazine)
 	return true
 
-func _add_fps_arms() -> void:
-	var arms := GLTFAssetLoader.instantiate_fps_arms()
-	if arms == null:
-		return
-	# Rig pose reaches forward/down; tuck it under the weapon so the
-	# hands sit near the grip and foregrip in hip and ADS views.
-	arms.scale = Vector3.ONE * 0.55
-	arms.position = Vector3(0.0, 0.10, 0.08)
-	arms.rotation_degrees = Vector3(-38.0, 0.0, 0.0)
-	_viewmodel.add_child(arms)
+## Phase 7: hands that visibly grip the weapon. The downloaded FPS
+## arms rig is ~11 m in rig units with hands metres apart, so at any
+## sane scale the hands sat off-screen and only forearms showed
+## (owner screenshot). These original hands wrap fingers around the
+## pistol grip and foregrip of each weapon, with uniform sleeves.
+func _add_grip_hands() -> void:
+	var automatic: bool = data != null and data.automatic
+	var skin := _make_material(Color(0.76, 0.57, 0.43))
+	var sleeve := _make_material(Color(0.32, 0.36, 0.27))
+	var cuff := _make_material(Color(0.24, 0.27, 0.20))
+	var hands := Node3D.new()
+	hands.name = "GripHands"
+	_viewmodel.add_child(hands)
+	# Right hand on the pistol grip / stock wrist, index toward trigger.
+	var grip := Vector3(0.0, -0.055, 0.03) if not automatic else Vector3(0.0, -0.06, 0.02)
+	_build_hand(hands, "RightHand", grip, 1.0, skin)
+	_add_limb(hands, "RightSleeve", grip + Vector3(0.05, -0.03, 0.05), Vector3(0.26, -0.32, 0.28), 0.052, sleeve)
+	_add_limb(hands, "RightCuff", grip + Vector3(0.035, -0.02, 0.035), grip + Vector3(0.09, -0.07, 0.10), 0.062, cuff)
+	# Left hand under the foregrip (Mosin) / drum and shroud (PPSh).
+	var fore := Vector3(0.0, -0.045, -0.30) if not automatic else Vector3(0.0, -0.075, -0.26)
+	_build_hand(hands, "LeftHand", fore, -1.0, skin)
+	_add_limb(hands, "LeftSleeve", fore + Vector3(-0.04, -0.03, 0.04), Vector3(-0.28, -0.35, 0.12), 0.052, sleeve)
+	_add_limb(hands, "LeftCuff", fore + Vector3(-0.03, -0.02, 0.03), fore + Vector3(-0.08, -0.08, 0.09), 0.062, cuff)
+
+## One hand wrapped around a grip running along Z. Fingers curl in the
+## X-Y plane at four stations along the grip; thumb crosses the top.
+func _build_hand(parent: Node3D, label: String, centre: Vector3, side: float, skin: Material) -> void:
+	var hand := Node3D.new()
+	hand.name = label
+	hand.position = centre
+	parent.add_child(hand)
+	# Palm on the outer side of the grip.
+	var palm := MeshInstance3D.new()
+	palm.name = "Palm"
+	var palm_mesh := SphereMesh.new()
+	palm_mesh.radius = 0.042
+	palm_mesh.height = 0.084
+	palm_mesh.radial_segments = 12
+	palm_mesh.rings = 8
+	palm.mesh = palm_mesh
+	palm.material_override = skin
+	palm.scale = Vector3(0.75, 1.05, 1.55)
+	palm.position = Vector3(side * 0.038, -0.012, 0.0)
+	hand.add_child(palm)
+	# Four fingers, three segments each, curling around the grip.
+	for f in 4:
+		var z := -0.033 + float(f) * 0.022
+		var radius := 0.040 - float(f) * 0.002
+		var prev := Vector3(side * radius, 0.018, z)
+		for seg in 3:
+			var angle := deg_to_rad(35.0 + float(seg + 1) * 62.0)
+			var point := Vector3(side * cos(angle) * radius, sin(angle) * radius - 0.012, z)
+			# Curl from the palm side, over the top, down the far side.
+			point = Vector3(side * radius * cos(angle), radius * sin(angle) - 0.014, z)
+			_add_limb(hand, "Finger%d_%d" % [f, seg], prev, point, 0.0095 - float(seg) * 0.0012, skin)
+			prev = point
+	# Thumb across the near side toward the trigger / receiver.
+	var thumb_base := Vector3(side * 0.040, -0.030, 0.045)
+	var thumb_mid := Vector3(side * 0.048, 0.012, 0.020)
+	var thumb_tip := Vector3(side * 0.020, 0.038, -0.012)
+	_add_limb(hand, "Thumb0", thumb_base, thumb_mid, 0.011, skin)
+	_add_limb(hand, "Thumb1", thumb_mid, thumb_tip, 0.0095, skin)
+
+func _add_limb(parent: Node3D, label: String, from: Vector3, to: Vector3, radius: float, material: Material) -> void:
+	var limb := MeshInstance3D.new()
+	limb.name = label
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius * 0.92
+	cyl.bottom_radius = radius
+	cyl.height = from.distance_to(to)
+	cyl.radial_segments = 10
+	limb.mesh = cyl
+	limb.material_override = material
+	limb.position = (from + to) * 0.5
+	var direction := (to - from).normalized()
+	if direction.length() > 0.001:
+		limb.transform.basis = Basis(Quaternion(Vector3.UP, direction))
+	parent.add_child(limb)
+	# Rounded joint so segments read as one finger/arm.
+	var joint := MeshInstance3D.new()
+	joint.name = label + "Joint"
+	var sphere := SphereMesh.new()
+	sphere.radius = radius
+	sphere.height = radius * 2.0
+	sphere.radial_segments = 8
+	sphere.rings = 5
+	joint.mesh = sphere
+	joint.material_override = material
+	joint.position = to
+	parent.add_child(joint)
 
 func _build_mosin(metal: Material, dark_metal: Material, wood: Material, wood_dark: Material) -> void:
 	_add_box("Stock", Vector3(0.075, 0.11, 0.34), Vector3(0.0, -0.035, 0.20), wood)

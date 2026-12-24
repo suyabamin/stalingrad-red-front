@@ -9,6 +9,7 @@ class_name MissionEnvironment
 const OBJECTIVE_TRIGGER: PackedScene = preload("res://scenes/missions/objective_trigger.tscn")
 const MATERIAL_LIBRARY = preload("res://scripts/environment/environment_material_library.gd")
 const AMMO_PICKUP_SCRIPT = preload("res://scripts/interaction/ammo_pickup.gd")
+const FLAG_BUILDER = preload("res://scripts/environment/flag_builder.gd")
 
 # Route geometry per mission: half-width of the playable corridor and the
 # far end of the route. Objective trigger positions live in the mission
@@ -48,6 +49,11 @@ static func build(root: Node3D, definition: MissionDefinition) -> MissionEnviron
 			env._build_final_stand()
 		_:
 			env._build_ruined_streets()
+	# Phase 7: German party flag at the far (German-held) end.
+	var flag := FLAG_BUILDER.build_party_flag(2.8, 1.75)
+	flag.position = Vector3(-env._half_width + 2.2, 3.2, env._end_z + 14.0)
+	flag.rotation.y = 0.3
+	root.add_child(flag)
 	env._build_perimeter()
 	env._build_navigation()
 	env._build_objective_triggers()
