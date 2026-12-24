@@ -1,9 +1,18 @@
 class_name GLTFAssetLoader
 extends RefCounted
+## Downloaded GLTF assets whose license/provenance is unresolved are gated
+## OFF for production (Phase 3 license audit: docs/ASSET_LICENSE_AUDIT.md).
+## Production code must use original/procedural replacements. Flip this only
+## for an asset whose source, author and license have been recorded in the
+## audit doc; testing scenes may still inspect files directly.
+
+const UNVERIFIED_ASSETS_ENABLED := false
 
 static var _cached_states: Dictionary = {}
 
 static func instantiate_gltf(gltf_res_path: String) -> Node3D:
+	if not UNVERIFIED_ASSETS_ENABLED:
+		return null
 	if not _cached_states.has(gltf_res_path):
 		var doc := GLTFDocument.new()
 		var state := GLTFState.new()
@@ -29,7 +38,8 @@ static func instantiate_german_soldier() -> Node3D:
 		# Ground offset so feet rest at local ground level y=0 when child of Visual (y=0.85)
 		raw.position = Vector3(0, 0.05, 0)
 		root.add_child(raw)
-	return root
+		return root
+	return null
 
 static func instantiate_panzer_i() -> Node3D:
 	var root := Node3D.new()
@@ -40,7 +50,8 @@ static func instantiate_panzer_i() -> Node3D:
 		# Scale down to historical ~4.2m length
 		raw.scale = Vector3(0.08, 0.08, 0.08)
 		root.add_child(raw)
-	return root
+		return root
+	return null
 
 static func instantiate_crashed_hs129() -> Node3D:
 	var root := Node3D.new()
@@ -53,7 +64,8 @@ static func instantiate_crashed_hs129() -> Node3D:
 		# Tilted crash angle
 		raw.rotation_degrees = Vector3(-12, 45, 18)
 		root.add_child(raw)
-	return root
+		return root
+	return null
 
 static func instantiate_city_ruins() -> Node3D:
 	var root := Node3D.new()
@@ -63,7 +75,8 @@ static func instantiate_city_ruins() -> Node3D:
 		raw.name = "Model"
 		raw.scale = Vector3(0.12, 0.12, 0.12)
 		root.add_child(raw)
-	return root
+		return root
+	return null
 
 static func instantiate_stick_grenades() -> Node3D:
 	var root := Node3D.new()
@@ -73,4 +86,5 @@ static func instantiate_stick_grenades() -> Node3D:
 		raw.name = "Model"
 		raw.scale = Vector3(0.04, 0.04, 0.04)
 		root.add_child(raw)
-	return root
+		return root
+	return null

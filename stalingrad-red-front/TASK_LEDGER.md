@@ -63,3 +63,28 @@ godot --headless --path . res://scenes/testing/phase2_menu_save_check.tscn
 # SCRIPT VALIDATION: 76 scripts, 0 failed
 # PHASE1 FOUNDATION CHECK: 25 passed, 0 failed (regression)
 ```
+
+## Phase 3 — Viewmodels, enemy animation/audio, license audit (2026-12-25)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Procedural Mosin/PPSh viewmodels (original, no downloaded model) | VERIFIED | `phase3_viewmodel_audio_check` viewmodel/muzzle checks; Xvfb screenshots |
+| ADS sight alignment (sight line = camera centre) | VERIFIED | Sight-line checks pass; ADS screenshot shows post on crosshair |
+| Muzzle flash + light, shell ejection, viewmodel kick | VERIFIED | Fire/flash-decay/shell checks pass |
+| Bolt handle travel, reload tilt | DONE | Animated in `_update_viewmodel`; manual play check pending |
+| Procedural German soldier (replaces unknown-license model) | VERIFIED | Rifle group/helmet checks; visible in screenshot |
+| Enemy aim/reload animation states, fire kick + muzzle flash | VERIFIED | State checks pass |
+| Distinct synthesized German fire/reload sound | VERIFIED | Synth peak/length checks; no Mosin recording for enemy |
+| Footstep (3 variants) + landing synthesized audio | DONE | Wired to player signals; audible checks pass, manual listen pending |
+| Synthesized wind/artillery/distant-battle ambience | VERIFIED | Soundscape stream checks pass |
+| Unknown-license GLTF assets gated off | VERIFIED | `UNVERIFIED_ASSETS_ENABLED=false`; gate checks return null |
+| License audit doc | DONE | `docs/ASSET_LICENSE_AUDIT.md`; Soviet weapon sound provenance still open (Phase 5 release gate) |
+
+Test command:
+
+```
+godot --headless --path . res://scenes/testing/phase3_viewmodel_audio_check.tscn
+# PHASE3 VIEWMODEL AUDIO CHECK: 39 passed, 0 failed
+# SCRIPT VALIDATION: 79 scripts, 0 failed
+# PHASE1 25/25, PHASE2 32/32 (regressions)
+```
