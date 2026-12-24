@@ -108,7 +108,7 @@ static func instantiate_german_soldier() -> Node3D:
 		raw.position = Vector3(0, 0.05, 0)
 		raw.rotation.y = PI
 		root.add_child(raw)
-		_apply_visibility_range(root, 65.0)
+		_apply_visibility_range(root, 58.0)
 		return root
 	root.free()
 	return null
@@ -128,7 +128,7 @@ static func instantiate_soviet_teammate() -> Node3D:
 		raw.position = Vector3(0, 0.90, 0)
 		raw.rotation.y = PI
 		root.add_child(raw)
-		_apply_visibility_range(root, 65.0)
+		_apply_visibility_range(root, 58.0)
 		return root
 	root.free()
 	return null
@@ -169,7 +169,7 @@ static func instantiate_panzer_i() -> Node3D:
 		# Raw model spans ~40 m; scale to the historical ~4.2 m length.
 		raw.scale = Vector3(0.105, 0.105, 0.105)
 		root.add_child(raw)
-		_apply_visibility_range(root, 85.0)
+		_apply_visibility_range(root, 68.0)
 		return root
 	root.free()
 	return null
@@ -185,7 +185,7 @@ static func instantiate_crashed_hs129() -> Node3D:
 		raw.scale = Vector3(6.0, 6.0, 6.0)
 		raw.rotation_degrees = Vector3(-6, 0, 10)
 		root.add_child(raw)
-		_apply_visibility_range(root, 85.0)
+		_apply_visibility_range(root, 68.0)
 		return root
 	root.free()
 	return null
@@ -199,7 +199,7 @@ static func instantiate_city_ruins() -> Node3D:
 		# Raw environment spans ~300 m; scale down to a street facade.
 		raw.scale = Vector3(0.035, 0.035, 0.035)
 		root.add_child(raw)
-		_apply_visibility_range(root, 85.0)
+		_apply_visibility_range(root, 68.0)
 		return root
 	root.free()
 	return null
@@ -212,7 +212,7 @@ static func instantiate_stick_grenades() -> Node3D:
 		raw.name = "Model"
 		raw.scale = Vector3(0.04, 0.04, 0.04)
 		root.add_child(raw)
-		_apply_visibility_range(root, 85.0)
+		_apply_visibility_range(root, 68.0)
 		return root
 	root.free()
 	return null

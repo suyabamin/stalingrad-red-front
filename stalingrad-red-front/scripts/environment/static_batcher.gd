@@ -21,26 +21,41 @@ static func batch(root: Node3D) -> int:
 		return 0
 	var root_inverse := root.global_transform.affine_inverse()
 	var batches := 0
+	# Phase 13: chunk merged geometry into 40 m cells per material so
+	# frustum + visibility-range culling can skip whole street
+	# sections. Before, one mesh per material spanned the whole route
+	# with extra_cull_margin=16384 (always drawn: ~580k prims/frame
+	# at spawn in the headless benchmark).
+	const CELL := 40.0
 	for material in by_material.keys():
 		var entries: Array = by_material[material]
 		if entries.size() < 2:
 			continue
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		tool.set_material(material)
+		var cells: Dictionary = {}
 		for entry in entries:
 			var mi: MeshInstance3D = entry
-			tool.append_from(mi.mesh, 0, root_inverse * mi.global_transform)
-			mi.visible = false
-		var merged := MeshInstance3D.new()
-		merged.name = "StaticBatch_%d" % batches
-		merged.mesh = tool.commit()
-		merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# One merged mesh spans the whole route; keep it always drawn
-		# instead of paying per-instance culling for hundreds of boxes.
-		merged.extra_cull_margin = 16384.0
-		root.add_child(merged)
-		batches += 1
+			var gp := mi.global_position
+			var key := Vector2i(floori(gp.x / CELL), floori(gp.z / CELL))
+			if not cells.has(key):
+				cells[key] = []
+			cells[key].append(mi)
+		for key in cells.keys():
+			var cell_entries: Array = cells[key]
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tool.set_material(material)
+			for entry in cell_entries:
+				var mi: MeshInstance3D = entry
+				tool.append_from(mi.mesh, 0, root_inverse * mi.global_transform)
+				mi.visible = false
+			var merged := MeshInstance3D.new()
+			merged.name = "StaticBatch_%d" % batches
+			merged.mesh = tool.commit()
+			merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			merged.visibility_range_end = 78.0
+			merged.visibility_range_end_margin = 10.0
+			root.add_child(merged)
+			batches += 1
 	return batches
 
 static func _collect(node: Node, root: Node3D, by_material: Dictionary, originals: Array[MeshInstance3D]) -> void:

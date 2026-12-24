@@ -74,10 +74,11 @@ func apply_all() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 		if not fullscreen:
 			DisplayServer.window_set_size(RESOLUTIONS[resolution_index])
-	# Quality: render scale keeps UHD 620 playable on Low.
-	# Phase 9: UHD 620 targets. Medium (default) renders at 0.85 scale
-	# (~1088x612 internal at 720p) for a stable 60 fps; High is native.
-	var scale: float = [0.65, 0.85, 1.0][quality_index]
+	# Phase 13 UHD 620 defaults: Medium (default) renders at 0.75
+	# scale (960x540 internal at 720p, upscaled) and Low at 0.55 —
+	# Phase 9's 0.85 still stuttered on the owner's PC with planes,
+	# teammate and denser encounters added since. High is native.
+	var scale: float = [0.55, 0.75, 1.0][quality_index]
 	Engine.max_fps = 60
 	get_viewport().scaling_3d_scale = scale
 	settings_changed.emit()
