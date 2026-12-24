@@ -4,6 +4,7 @@ class_name WeaponManager
 
 signal weapon_state_changed(weapon_name: String, magazine_ammo: int, magazine_capacity: int, reserve_ammo: int, reloading: bool)
 signal weapon_heat_changed(heat: float, heat_limit: float, overheated: bool)
+signal hit_confirmed(killed: bool)
 
 const MOSIN_SCENE: PackedScene = preload("res://scenes/weapons/mosin_nagant.tscn")
 const PPSH_SCENE: PackedScene = preload("res://scenes/weapons/ppsh_41.tscn")
@@ -146,6 +147,7 @@ func _add_weapon(weapon_name: String, scene: PackedScene) -> void:
 	instance.state_changed.connect(_on_weapon_state_changed)
 	instance.shot_fired.connect(_on_shot_fired)
 	instance.heat_changed.connect(_on_weapon_heat_changed)
+	instance.hit_confirmed.connect(func(killed: bool) -> void: hit_confirmed.emit(killed))
 	_weapons[weapon_name] = instance
 
 func _fire_current_weapon() -> void:

@@ -3,12 +3,14 @@ class_name WeaponBase
 
 const SynthAudio = preload("res://scripts/core/synth_audio.gd")
 const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
+const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
 ## Reusable weapon state and camera-centered hitscan implementation.
 
 signal state_changed(weapon_name: String, magazine_ammo: int, magazine_capacity: int, reserve_ammo: int, reloading: bool)
 signal shot_fired(recoil_strength: float, recoil_offset_x: float, recoil_offset_y: float)
 signal bolt_cycled(chambered_rounds: int)
 signal heat_changed(heat: float, heat_limit: float, overheated: bool)
+signal hit_confirmed(killed: bool)
 
 @export var data: WeaponData
 
@@ -31,6 +33,7 @@ var _muzzle: Marker3D
 var _muzzle_flash: MeshInstance3D
 var _muzzle_light: OmniLight3D
 var _bolt_handle: Node3D
+var _downloaded_model: bool = false
 var _flash_time: float = 0.0
 var _kick: float = 0.0
 var _shells: Array = []
@@ -205,19 +208,35 @@ func emit_current_state() -> void:
 func _perform_hitscan() -> void:
 	var origin: Vector3 = _camera.global_position
 	var direction: Vector3 = -_camera.global_transform.basis.z
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * data.maximum_range)
+	var end: Vector3 = origin + direction * data.maximum_range
+	var query := PhysicsRayQueryParameters3D.create(origin, end)
 	query.exclude = [_shooter.get_rid()]
 	query.collision_mask = 0xFFFFFFFF
 	var hit: Dictionary = _camera.get_world_3d().direct_space_state.intersect_ray(query)
+	var scene_root := get_tree().current_scene
 	if hit.is_empty():
+		CombatEffects.spawn_tracer(scene_root, _muzzle_global(), end)
 		return
 	var collider: Object = hit.get("collider") as Object
 	if collider == null or collider == _shooter:
 		return
-	if collider.has_method("apply_damage"):
+	var hit_position: Vector3 = hit.get("position", end)
+	var hit_normal: Vector3 = hit.get("normal", -direction)
+	var hit_enemy := collider.has_method("apply_damage")
+	if hit_enemy:
 		collider.call("apply_damage", data.damage)
-	_spawn_impact(hit.get("position", Vector3.ZERO))
+	CombatEffects.spawn_tracer(scene_root, _muzzle_global(), hit_position)
+	_spawn_impact(hit_position, hit_normal, hit_enemy)
+	if hit_enemy:
+		var killed := false
+		if collider is Node:
+			var health := (collider as Node).get_node_or_null("Health")
+			killed = health != null and bool(health.get("is_dead"))
+		hit_confirmed.emit(killed)
 	_play_sound("impact")
+
+func _muzzle_global() -> Vector3:
+	return _muzzle.global_position if _muzzle != null else global_position
 
 func _build_placeholder_model() -> void:
 	# Phase 6: downloaded models first (Mosin GLB derivative, PPSh from
@@ -240,10 +259,16 @@ func _build_placeholder_model() -> void:
 			_build_ppsh(metal, dark_metal, wood, wood_dark)
 		else:
 			_build_mosin(metal, dark_metal, wood, wood_dark)
-	_add_grip_hands()
+	_downloaded_model = downloaded
+	_add_grip_hands(downloaded)
 	_muzzle = Marker3D.new()
 	_muzzle.name = "Muzzle"
-	_muzzle.position = Vector3(0.0, 0.045, -0.62) if data != null and data.automatic else Vector3(0.0, 0.045, -0.72)
+	# Phase 8: marker on the real barrel tip (was 0.07 m below it, so
+	# the flash floated under the barrel).
+	if downloaded:
+		_muzzle.position = Vector3(0.0, 0.15, -0.53) if data != null and data.automatic else Vector3(0.002, 0.125, -0.66)
+	else:
+		_muzzle.position = Vector3(0.0, 0.045, -0.62) if data != null and data.automatic else Vector3(0.0, 0.045, -0.72)
 	_viewmodel.add_child(_muzzle)
 	_build_muzzle_flash()
 
@@ -252,18 +277,16 @@ func _build_downloaded_mosin() -> bool:
 	if model == null:
 		return false
 	model.name = "DownloadedMosin"
-	# Model is ~1.29 m long, muzzle toward -Z, centred on its origin.
+	# Model is ~1.29 m long, muzzle toward -Z. Phase 8: shifted forward
+	# so the stock wrist/trigger (measured z 0.30..0.40 in model space)
+	# sits in front of the camera where the right hand can grip it;
+	# before, the wrist was behind the camera plane and the hand hung
+	# under the magazine, touching nothing.
 	model.scale = Vector3.ONE * 0.82
-	model.position = Vector3(0.0, 0.01, 0.10)
+	model.position = Vector3(0.008, 0.02, -0.16)
 	_viewmodel.add_child(model)
-	# Procedural bolt handle overlay keeps the bolt-cycle animation.
-	var metal := _make_material(Color(0.16, 0.17, 0.18))
-	_bolt_handle = Node3D.new()
-	_bolt_handle.name = "BoltHandle"
-	_bolt_handle.position = Vector3(0.035, 0.045, 0.04)
-	_viewmodel.add_child(_bolt_handle)
-	_add_cylinder("BoltArm", 0.008, 0.07, Vector3(0.03, -0.01, 0.0), metal, _bolt_handle, Vector3(0.0, 0.0, PI * 0.5))
-	_add_sphere("BoltKnob", 0.02, Vector3(0.07, -0.025, 0.0), metal, _bolt_handle)
+	# The downloaded model carries its own bolt; a procedural overlay
+	# knob read as a huge floating ball in ADS, so none is added.
 	return true
 
 func _build_downloaded_ppsh() -> bool:
@@ -274,50 +297,81 @@ func _build_downloaded_ppsh() -> bool:
 	# Pack part is ~0.83 m along +X with the muzzle at +X; turn it to -Z
 	# and centre it on the viewmodel origin.
 	model.rotation.y = PI * 0.5
-	model.position = Vector3(0.0, -0.06, 0.02)
+	# Phase 8: shifted forward so stock wrist + drum are in frame.
+	model.position = Vector3(0.0, -0.04, -0.16)
 	_viewmodel.add_child(model)
 	var magazine := GLTFAssetLoader.instantiate_weapons_pack_part("PPSH 41 Magazine_27")
 	if magazine != null:
 		magazine.name = "DownloadedPPSHMagazine"
 		magazine.rotation.y = PI * 0.5
-		magazine.position = Vector3(0.0, -0.10, -0.08)
+		magazine.position = Vector3(0.0, -0.08, -0.26)
 		_viewmodel.add_child(magazine)
 	return true
 
-## Phase 7: hands that visibly grip the weapon. The downloaded FPS
-## arms rig is ~11 m in rig units with hands metres apart, so at any
-## sane scale the hands sat off-screen and only forearms showed
-## (owner screenshot). These original hands wrap fingers around the
-## pistol grip and foregrip of each weapon, with uniform sleeves.
-func _add_grip_hands() -> void:
+## Phase 8: hands placed on MEASURED grip points of the downloaded
+## meshes (vertex-slice probe of the actual models), not guessed
+## offsets. Mosin (model shifted z-0.10): stock wrist centre
+## (-0.006, -0.01, 0.20), forestock centre (-0.006, 0.055, -0.33).
+## PPSh (shifted z-0.08): stock wrist (0, 0.045, 0.15), drum centre
+## (0, -0.10, -0.18) radius ~0.07. Before this the right hand hung
+## under the magazine and the PPSh left hand floated below the shroud.
+func _add_grip_hands(downloaded: bool) -> void:
 	var automatic: bool = data != null and data.automatic
 	var skin := _make_material(Color(0.76, 0.57, 0.43))
-	var sleeve := _make_material(Color(0.32, 0.36, 0.27))
-	var cuff := _make_material(Color(0.24, 0.27, 0.20))
+	var sleeve := _make_material(Color(0.30, 0.34, 0.25))
+	var cuff := _make_material(Color(0.22, 0.25, 0.18))
 	var hands := Node3D.new()
 	hands.name = "GripHands"
 	_viewmodel.add_child(hands)
-	# Right hand on the pistol grip / stock wrist, index toward trigger.
-	var grip := Vector3(0.0, -0.055, 0.03) if not automatic else Vector3(0.0, -0.06, 0.02)
-	_build_hand(hands, "RightHand", grip, 1.0, skin)
-	_add_limb(hands, "RightSleeve", grip + Vector3(0.05, -0.03, 0.05), Vector3(0.26, -0.32, 0.28), 0.052, sleeve)
-	_add_limb(hands, "RightCuff", grip + Vector3(0.035, -0.02, 0.035), grip + Vector3(0.09, -0.07, 0.10), 0.062, cuff)
-	# Left hand wrapped on the forestock/barrel (Mosin) / drum (PPSh).
-	# Phase 7.1: raised until palm+fingers visibly touch the wood/drum
-	# (owner: hand was floating below the barrel).
-	var fore := Vector3(0.018, 0.014, -0.24) if not automatic else Vector3(0.012, -0.012, -0.20)
-	_build_hand(hands, "LeftHand", fore, -1.0, skin)
-	_add_limb(hands, "LeftSleeve", fore + Vector3(-0.04, -0.03, 0.04), Vector3(-0.28, -0.35, 0.12), 0.052, sleeve)
-	_add_limb(hands, "LeftCuff", fore + Vector3(-0.03, -0.02, 0.03), fore + Vector3(-0.08, -0.08, 0.09), 0.062, cuff)
+	if automatic:
+		var grip := Vector3(0.0, 0.065, 0.07) if downloaded else Vector3(0.0, -0.02, 0.14)
+		_build_hand(hands, "RightHand", grip, 1.0, skin, 0.030, 0.052, false)
+		_add_sleeve(hands, "Right", grip + Vector3(0.045, -0.045, 0.045),
+			Vector3(0.30, -0.36, 0.36), skin, sleeve, cuff)
+		var drum := Vector3(0.0, -0.08, -0.26) if downloaded else Vector3(0.0, -0.10, -0.08)
+		_build_drum_hand(hands, drum, skin)
+		_add_sleeve(hands, "Left", drum + Vector3(-0.03, -0.085, 0.02),
+			Vector3(-0.30, -0.40, 0.10), skin, sleeve, cuff)
+	else:
+		var grip := Vector3(0.002, 0.0, 0.14) if downloaded else Vector3(0.0, -0.03, 0.16)
+		_build_hand(hands, "RightHand", grip, 1.0, skin, 0.028, 0.058, false)
+		_add_sleeve(hands, "Right", grip + Vector3(0.045, -0.05, 0.045),
+			Vector3(0.30, -0.36, 0.38), skin, sleeve, cuff)
+		var fore := Vector3(0.002, 0.065, -0.39) if downloaded else Vector3(0.0, -0.01, -0.30)
+		_build_hand(hands, "LeftHand", fore, -1.0, skin, 0.030, 0.042, true)
+		_add_sleeve(hands, "Left", fore + Vector3(-0.045, -0.045, 0.04),
+			Vector3(-0.30, -0.40, 0.08), skin, sleeve, cuff)
 
-## One hand wrapped around a grip running along Z. Fingers curl in the
-## X-Y plane at four stations along the grip; thumb crosses the top.
-func _build_hand(parent: Node3D, label: String, centre: Vector3, side: float, skin: Material) -> void:
+## Cuff + sleeve from the wrist out of frame; the wrist sphere overlaps
+## the palm so there is no floating gap between hand and sleeve.
+func _add_sleeve(parent: Node3D, label: String, wrist: Vector3, end: Vector3,
+		skin: Material, sleeve: Material, cuff: Material) -> void:
+	var wrist_ball := MeshInstance3D.new()
+	wrist_ball.name = label + "Wrist"
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.034
+	sphere.height = 0.068
+	sphere.radial_segments = 10
+	sphere.rings = 6
+	wrist_ball.mesh = sphere
+	wrist_ball.material_override = skin
+	wrist_ball.position = wrist
+	parent.add_child(wrist_ball)
+	var cuff_end := wrist.lerp(end, 0.22)
+	_add_limb(parent, label + "Cuff", wrist, cuff_end, 0.058, cuff)
+	_add_limb(parent, label + "Sleeve", cuff_end, end, 0.052, sleeve)
+
+## One hand wrapped around a grip running along Z. The grip cross-section
+## is an ellipse (rx, ry) centred on `centre`. over_top=false: palm on
+## the `side` face, fingers curl UNDER the grip to the far side, thumb
+## crosses the top (stock wrist). over_top=true: palm under the far
+## side, fingers curl OVER the top (forestock).
+func _build_hand(parent: Node3D, label: String, centre: Vector3, side: float,
+		skin: Material, rx: float, ry: float, over_top: bool) -> void:
 	var hand := Node3D.new()
 	hand.name = label
 	hand.position = centre
 	parent.add_child(hand)
-	# Palm on the outer side of the grip.
 	var palm := MeshInstance3D.new()
 	palm.name = "Palm"
 	var palm_mesh := SphereMesh.new()
@@ -327,25 +381,78 @@ func _build_hand(parent: Node3D, label: String, centre: Vector3, side: float, sk
 	palm_mesh.rings = 8
 	palm.mesh = palm_mesh
 	palm.material_override = skin
-	palm.scale = Vector3(0.75, 1.05, 1.55)
-	palm.position = Vector3(side * 0.038, -0.012, 0.0)
+	palm.scale = Vector3(0.72, 1.1, 1.5)
+	if over_top:
+		palm.position = Vector3(side * (rx + 0.010), -ry * 0.55, 0.0)
+	else:
+		palm.position = Vector3(side * (rx + 0.012), -ry * 0.25, 0.0)
 	hand.add_child(palm)
-	# Four fingers, three segments each, curling around the grip.
+	# Four fingers following the ellipse from the palm side, around the
+	# bottom (or top), to the far side. Segment joints sit ON the grip
+	# surface, so fingers visibly touch wood all the way around.
 	for f in 4:
-		var z := -0.033 + float(f) * 0.022
-		var radius := 0.040 - float(f) * 0.002
-		var prev := Vector3(side * radius, 0.018, z)
-		for seg in 3:
-			var angle := deg_to_rad(35.0 + float(seg + 1) * 62.0)
-			var point := Vector3(side * cos(angle) * radius, sin(angle) * radius - 0.012, z)
-			# Curl from the palm side, over the top, down the far side.
-			point = Vector3(side * radius * cos(angle), radius * sin(angle) - 0.014, z)
-			_add_limb(hand, "Finger%d_%d" % [f, seg], prev, point, 0.0095 - float(seg) * 0.0012, skin)
+		var z := -0.034 + float(f) * 0.0225
+		var prev := Vector3.ZERO
+		for seg in 5:
+			var t := float(seg) / 4.0
+			var angle: float
+			if over_top:
+				angle = lerpf(PI * 1.08, PI * -0.08, t) if side < 0.0 else lerpf(PI * -0.08, PI * 1.08, t)
+			else:
+				angle = lerpf(-PI * 0.08, -PI * 1.08, t) if side > 0.0 else lerpf(PI * 1.08, PI * 2.08, t)
+			var point := Vector3(cos(angle) * (rx + 0.004), sin(angle) * (ry + 0.004), z)
+			if seg > 0:
+				_add_limb(hand, "Finger%d_%d" % [f, seg - 1], prev, point,
+					0.0120 - float(seg) * 0.0012, skin)
 			prev = point
-	# Thumb across the near side toward the trigger / receiver.
-	var thumb_base := Vector3(side * 0.040, -0.030, 0.045)
-	var thumb_mid := Vector3(side * 0.048, 0.012, 0.020)
-	var thumb_tip := Vector3(side * 0.020, 0.038, -0.012)
+	# Thumb: across the top for a stock grip; along the near side,
+	# pointing forward, for the forestock.
+	if over_top:
+		var thumb_base := Vector3(side * (rx + 0.014), -ry * 0.4, 0.045)
+		var thumb_mid := Vector3(side * (rx + 0.016), ry * 0.25, 0.005)
+		var thumb_tip := Vector3(side * (rx + 0.010), ry * 0.55, -0.045)
+		_add_limb(hand, "Thumb0", thumb_base, thumb_mid, 0.011, skin)
+		_add_limb(hand, "Thumb1", thumb_mid, thumb_tip, 0.0095, skin)
+	else:
+		var thumb_base := Vector3(side * (rx + 0.014), -ry * 0.55, 0.048)
+		var thumb_mid := Vector3(side * rx * 0.6, ry + 0.010, 0.018)
+		var thumb_tip := Vector3(-side * rx * 0.45, ry + 0.006, -0.014)
+		_add_limb(hand, "Thumb0", thumb_base, thumb_mid, 0.011, skin)
+		_add_limb(hand, "Thumb1", thumb_mid, thumb_tip, 0.0095, skin)
+
+## Left hand cupping the PPSh drum magazine: palm under the drum,
+## fingers curled up its front face, thumb up the near side.
+func _build_drum_hand(parent: Node3D, drum_centre: Vector3, skin: Material) -> void:
+	var hand := Node3D.new()
+	hand.name = "LeftHand"
+	hand.position = drum_centre
+	parent.add_child(hand)
+	var palm := MeshInstance3D.new()
+	palm.name = "Palm"
+	var palm_mesh := SphereMesh.new()
+	palm_mesh.radius = 0.042
+	palm_mesh.height = 0.084
+	palm_mesh.radial_segments = 12
+	palm_mesh.rings = 8
+	palm.mesh = palm_mesh
+	palm.material_override = skin
+	palm.scale = Vector3(0.85, 0.62, 1.45)
+	palm.position = Vector3(-0.012, -0.072, 0.0)
+	hand.add_child(palm)
+	# Fingers wrap the drum rim: from under the drum, up the front face.
+	for f in 4:
+		var x := -0.027 + float(f) * 0.018
+		var prev := Vector3(x, -0.078, -0.018)
+		for seg in 4:
+			var t := float(seg + 1) / 4.0
+			var angle := lerpf(-PI * 0.42, PI * 0.30, t)
+			var point := Vector3(x, sin(angle) * 0.078, -cos(angle) * 0.078)
+			_add_limb(hand, "Finger%d_%d" % [f, seg], prev, point,
+				0.0115 - float(seg) * 0.0012, skin)
+			prev = point
+	var thumb_base := Vector3(-0.042, -0.070, 0.030)
+	var thumb_mid := Vector3(-0.048, -0.020, 0.045)
+	var thumb_tip := Vector3(-0.040, 0.028, 0.038)
 	_add_limb(hand, "Thumb0", thumb_base, thumb_mid, 0.011, skin)
 	_add_limb(hand, "Thumb1", thumb_mid, thumb_tip, 0.0095, skin)
 
@@ -454,6 +561,9 @@ func _on_fired_visuals() -> void:
 		_muzzle_flash.rotation.z = randf() * TAU
 	if _muzzle_light != null:
 		_muzzle_light.light_energy = 2.2
+	if _camera != null:
+		CombatEffects.spawn_muzzle_smoke(get_tree().current_scene, _muzzle_global(),
+			-_camera.global_transform.basis.z)
 	_eject_shell()
 
 func _eject_shell() -> void:
@@ -462,14 +572,14 @@ func _eject_shell() -> void:
 	var shell := MeshInstance3D.new()
 	shell.name = "EjectedShell"
 	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.006
-	mesh.bottom_radius = 0.007
-	mesh.height = 0.045
+	mesh.top_radius = 0.0035
+	mesh.bottom_radius = 0.004
+	mesh.height = 0.032
 	shell.mesh = mesh
 	shell.material_override = _make_material(Color(0.72, 0.55, 0.22))
 	shell.position = Vector3(0.05, 0.06, 0.0)
 	_viewmodel.add_child(shell)
-	_shells.append({"node": shell, "velocity": Vector3(randf_range(0.7, 1.0), randf_range(1.1, 1.5), randf_range(-0.1, 0.25)), "spin": randf_range(9.0, 15.0), "life": 0.9})
+	_shells.append({"node": shell, "velocity": Vector3(randf_range(0.4, 0.6), randf_range(0.7, 1.0), randf_range(-0.05, 0.15)), "spin": randf_range(9.0, 15.0), "life": 0.9})
 
 func _update_viewmodel(delta: float) -> void:
 	if _viewmodel == null:
@@ -489,7 +599,7 @@ func _update_viewmodel(delta: float) -> void:
 		var cycle := 0.0
 		if _bolt_cycle_remaining > 0.0 and data.bolt_cycle_duration > 0.0:
 			cycle = sin((1.0 - _bolt_cycle_remaining / data.bolt_cycle_duration) * PI)
-		_bolt_handle.position.z = 0.04 + cycle * 0.085
+		_bolt_handle.position.z = (0.06 if _downloaded_model else 0.04) + cycle * 0.085
 		_bolt_handle.rotation.z = cycle * 0.7
 	for i in range(_shells.size() - 1, -1, -1):
 		var entry: Dictionary = _shells[i]
@@ -550,24 +660,10 @@ func _make_material(color: Color) -> StandardMaterial3D:
 	material.roughness = 0.9
 	return material
 
-func _spawn_impact(position: Vector3) -> void:
-	var marker := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.045
-	mesh.height = 0.09
-	marker.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.85, 0.42, 0.18)
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	marker.material_override = material
-	get_tree().current_scene.add_child(marker)
-	marker.global_position = position
-	var cleanup := Timer.new()
-	cleanup.one_shot = true
-	cleanup.wait_time = 1.5
-	marker.add_child(cleanup)
-	cleanup.timeout.connect(marker.queue_free)
-	cleanup.start()
+func _spawn_impact(position: Vector3, normal: Vector3 = Vector3.UP, hit_enemy: bool = false) -> void:
+	# Phase 8: spark burst + dust + flash + scorch mark (was one tiny
+	# static sphere nobody could see).
+	CombatEffects.spawn_impact(get_tree().current_scene, position, normal, hit_enemy)
 
 func _create_audio_players() -> void:
 	for sound_name in ["fire", "reload", "empty", "impact"]:

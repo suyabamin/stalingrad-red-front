@@ -34,6 +34,9 @@ var damage_flash: ColorRect
 var fade_overlay: ColorRect
 var _last_health: int = -1
 var _damage_flash_alpha: float = 0.0
+var hit_marker: Control
+var _hit_marker_alpha: float = 0.0
+var _hit_marker_killed: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -82,6 +85,24 @@ func _ready() -> void:
 	reticle.position = Vector2(-8, -15)
 	reticle.add_theme_font_size_override("font_size", 24)
 	root.add_child(reticle)
+	# Phase 8: hit marker — four diagonal ticks around the reticle that
+	# flash white on a hit, red on a kill (see show_hit_marker).
+	hit_marker = Control.new()
+	hit_marker.name = "HitMarker"
+	hit_marker.set_anchors_preset(Control.PRESET_CENTER)
+	hit_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hit_marker.visible = false
+	root.add_child(hit_marker)
+	for i in 4:
+		var tick := ColorRect.new()
+		tick.name = "HitTick%d" % i
+		tick.color = Color(1.0, 1.0, 1.0, 1.0)
+		tick.size = Vector2(14.0, 3.0)
+		tick.pivot_offset = Vector2(7.0, 1.5)
+		var diagonal := Vector2(1.0, 1.0).rotated(float(i) * PI * 0.5)
+		tick.position = diagonal * 16.0 - Vector2(7.0, 1.5)
+		tick.rotation = diagonal.angle()
+		hit_marker.add_child(tick)
 	var hint := Label.new()
 	hint.text = "%s  |  WASD MOVE  |  SHIFT SPRINT  |  CTRL CROUCH  |  E INTERACT  |  SPACE JUMP  |  ESC RELEASE MOUSE" % GameManager.selected_mission_id.replace("_", " ").to_upper()
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -153,6 +174,18 @@ func _process(delta: float) -> void:
 			target = 0.10 + 0.06 * sin(Time.get_ticks_msec() / 280.0)
 	_damage_flash_alpha = maxf(target, _damage_flash_alpha - delta * 1.6)
 	damage_flash.color.a = _damage_flash_alpha
+	if _hit_marker_alpha > 0.0:
+		_hit_marker_alpha = maxf(0.0, _hit_marker_alpha - delta * 3.2)
+		var tick_color := Color(1.0, 0.25, 0.18, _hit_marker_alpha) if _hit_marker_killed else Color(1.0, 1.0, 1.0, _hit_marker_alpha)
+		for tick in hit_marker.get_children():
+			(tick as ColorRect).color = tick_color
+		hit_marker.visible = _hit_marker_alpha > 0.0
+
+func show_hit_marker(killed: bool) -> void:
+	_hit_marker_killed = killed
+	_hit_marker_alpha = 1.0
+	if hit_marker != null:
+		hit_marker.visible = true
 
 func _build_death_panel(root: Control) -> void:
 	death_panel = ColorRect.new()
@@ -463,6 +496,8 @@ func _on_player_spawned(player: Node3D) -> void:
 			weapon_manager.weapon_state_changed.connect(_on_weapon_state_changed)
 		if not weapon_manager.weapon_heat_changed.is_connected(_on_weapon_heat_changed):
 			weapon_manager.weapon_heat_changed.connect(_on_weapon_heat_changed)
+		if not weapon_manager.hit_confirmed.is_connected(show_hit_marker):
+			weapon_manager.hit_confirmed.connect(show_hit_marker)
 		weapon_manager.publish_current_state()
 
 func _on_health_changed(current: int, maximum: int) -> void:
