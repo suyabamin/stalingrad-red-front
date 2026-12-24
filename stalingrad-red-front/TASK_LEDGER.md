@@ -88,3 +88,30 @@ godot --headless --path . res://scenes/testing/phase3_viewmodel_audio_check.tscn
 # SCRIPT VALIDATION: 79 scripts, 0 failed
 # PHASE1 25/25, PHASE2 32/32 (regressions)
 ```
+
+## Phase 4 — Missions 2-6 (2026-12-25)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Mission 2 The Ruined Streets (facades, wrecked tram, cover rows) | VERIFIED | `phase4_missions_check` load/env/progression/scene checks; Xvfb screenshot |
+| Mission 3 House of Resistance (sequential rooms, alternating door gaps, stairwell) | VERIFIED | Same check + screenshot |
+| Mission 4 Factory District (pillars, machinery, conveyor, chimneys, gantry) | VERIFIED | Same check + screenshot |
+| Mission 5 Encirclement (trench lines, wreck silhouettes, wider corridor, cap-4 waves) | VERIFIED | Same check + screenshot |
+| Mission 6 The Final Stand (sandbag lines, obstacles, strongpoint) | VERIFIED | Same check + screenshot |
+| 5 objectives/mission, location+encounter gates, ammo pickups, checkpoints | VERIFIED | Simulated progression; encounter gate holds on location alone |
+| Completion unlocks next; campaign-complete after Mission 6 | VERIFIED | Save checks in phase4 check (isolated save file) |
+| Mission select/briefing/checkpoint-continue per mission | DONE | Wired via `GameManager.selected_mission_id`; manual play check pending |
+| Geometry bounded for UHD 620 (40-260 primitive boxes/mission, shared materials) | VERIFIED | Box-count checks; real UHD 620 benchmark still Phase 5 |
+
+Test command:
+
+```
+godot --headless --path . res://scenes/testing/phase4_missions_check.tscn
+# PHASE4 MISSIONS CHECK: 63 passed, 0 failed
+# SCRIPT VALIDATION: 81 scripts, 0 failed
+# PHASE1 25/25, PHASE2 32/32, PHASE3 39/39 (regressions)
+```
+
+Honest limits: environments are original procedural primitive builds (no
+downloaded models); enemy waves reuse the Phase 3 infantry; balance and
+manual playthrough of Missions 2-6 on the owner's PC are still pending.
