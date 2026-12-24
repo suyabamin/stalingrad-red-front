@@ -1,0 +1,78 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/missions/mission_definition.gd" id="1_mission"]
+[ext_resource type="Script" path="res://scripts/missions/objective_definition.gd" id="2_objective"]
+[ext_resource type="Script" path="res://scripts/missions/encounter_definition.gd" id="3_encounter"]
+
+[sub_resource type="Resource" id="Encounter_street_entry"]
+script = ExtResource("3_encounter")
+encounter_id = &"street_entry_encounter"
+spawn_positions = Array[Vector3]([Vector3(3, 0, -12), Vector3(-3, 0, -16)])
+max_simultaneous_enemies = 2
+
+[sub_resource type="Resource" id="Objective_street_entry"]
+script = ExtResource("2_objective")
+objective_id = &"street_entry"
+display_name = "Enter the Ruined Street"
+description = "Move into the street and clear the first barricade."
+trigger_position = Vector3(0, 0, -2)
+encounter = SubResource("Encounter_street_entry")
+
+[sub_resource type="Resource" id="Encounter_tram_crossing"]
+script = ExtResource("3_encounter")
+encounter_id = &"tram_crossing_encounter"
+spawn_positions = Array[Vector3]([Vector3(4, 0, -44), Vector3(-4, 0, -48), Vector3(0, 0, -56)])
+max_simultaneous_enemies = 2
+
+[sub_resource type="Resource" id="Objective_tram_crossing"]
+script = ExtResource("2_objective")
+objective_id = &"tram_crossing"
+display_name = "Clear the Tram Crossing"
+description = "Fight past the wrecked tram and secure the crossing."
+trigger_position = Vector3(0, 0, -34)
+encounter = SubResource("Encounter_tram_crossing")
+
+[sub_resource type="Resource" id="Encounter_courtyard"]
+script = ExtResource("3_encounter")
+encounter_id = &"courtyard_encounter"
+spawn_positions = Array[Vector3]([Vector3(5, 0, -72), Vector3(-5, 0, -76), Vector3(0, 0, -82)])
+max_simultaneous_enemies = 3
+
+[sub_resource type="Resource" id="Objective_courtyard"]
+script = ExtResource("2_objective")
+objective_id = &"courtyard"
+display_name = "Secure the Courtyard"
+description = "Clear the courtyard between the broken facades."
+trigger_position = Vector3(0, 0, -62)
+encounter = SubResource("Encounter_courtyard")
+
+[sub_resource type="Resource" id="Encounter_far_barricade"]
+script = ExtResource("3_encounter")
+encounter_id = &"far_barricade_encounter"
+spawn_positions = Array[Vector3]([Vector3(4, 0, -94), Vector3(-4, 0, -97), Vector3(3, 0, -100), Vector3(-3, 0, -102)])
+max_simultaneous_enemies = 3
+
+[sub_resource type="Resource" id="Objective_far_barricade"]
+script = ExtResource("2_objective")
+objective_id = &"far_barricade"
+display_name = "Break the Far Barricade"
+description = "Eliminate the defenders of the far barricade."
+trigger_position = Vector3(0, 0, -86)
+encounter = SubResource("Encounter_far_barricade")
+
+[sub_resource type="Resource" id="Objective_street_rally"]
+script = ExtResource("2_objective")
+objective_id = &"street_rally"
+display_name = "Reach the Rally Point"
+description = "Proceed to the marked rally point."
+trigger_position = Vector3(0, 0, -100)
+
+[resource]
+script = ExtResource("1_mission")
+mission_id = &"mission_02"
+title = "The Ruined Streets"
+historical_context = "Battle of Stalingrad, autumn 1942. Street fighting turned whole districts into rubble; this is a fictional scenario inspired by that setting."
+briefing = "Fictional orders: Advance street by street through the ruined district. Clear each strongpoint and reach the far barricade. Use the wrecked tram and rubble for cover."
+objectives = Array[ExtResource("2_objective")]([SubResource("Objective_street_entry"), SubResource("Objective_tram_crossing"), SubResource("Objective_courtyard"), SubResource("Objective_far_barricade"), SubResource("Objective_street_rally")])
+environment_id = &"ruined_streets"
+player_spawn = Vector3(0, 0.08, 26)

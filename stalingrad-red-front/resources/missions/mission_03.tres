@@ -1,0 +1,78 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/missions/mission_definition.gd" id="1_mission"]
+[ext_resource type="Script" path="res://scripts/missions/objective_definition.gd" id="2_objective"]
+[ext_resource type="Script" path="res://scripts/missions/encounter_definition.gd" id="3_encounter"]
+
+[sub_resource type="Resource" id="Encounter_house_entry"]
+script = ExtResource("3_encounter")
+encounter_id = &"house_entry_encounter"
+spawn_positions = Array[Vector3]([Vector3(3, 0, -12), Vector3(-3, 0, -15)])
+max_simultaneous_enemies = 2
+
+[sub_resource type="Resource" id="Objective_house_entry"]
+script = ExtResource("2_objective")
+objective_id = &"house_entry"
+display_name = "Force the Entrance"
+description = "Enter the house and clear the first room."
+trigger_position = Vector3(0, 0, -4)
+encounter = SubResource("Encounter_house_entry")
+
+[sub_resource type="Resource" id="Encounter_second_room"]
+script = ExtResource("3_encounter")
+encounter_id = &"second_room_encounter"
+spawn_positions = Array[Vector3]([Vector3(4, 0, -32), Vector3(-4, 0, -35), Vector3(0, 0, -38)])
+max_simultaneous_enemies = 2
+
+[sub_resource type="Resource" id="Objective_second_room"]
+script = ExtResource("2_objective")
+objective_id = &"second_room"
+display_name = "Clear the Second Room"
+description = "Push through the doorway and clear the next room."
+trigger_position = Vector3(0, 0, -24)
+encounter = SubResource("Encounter_second_room")
+
+[sub_resource type="Resource" id="Encounter_stairwell"]
+script = ExtResource("3_encounter")
+encounter_id = &"stairwell_encounter"
+spawn_positions = Array[Vector3]([Vector3(4, 0, -52), Vector3(-4, 0, -55), Vector3(0, 0, -58)])
+max_simultaneous_enemies = 3
+
+[sub_resource type="Resource" id="Objective_stairwell"]
+script = ExtResource("2_objective")
+objective_id = &"stairwell"
+display_name = "Secure the Stairwell"
+description = "Clear the stairwell landing and the rooms beside it."
+trigger_position = Vector3(0, 0, -44)
+encounter = SubResource("Encounter_stairwell")
+
+[sub_resource type="Resource" id="Encounter_last_rooms"]
+script = ExtResource("3_encounter")
+encounter_id = &"last_rooms_encounter"
+spawn_positions = Array[Vector3]([Vector3(4, 0, -72), Vector3(-4, 0, -75), Vector3(3, 0, -78), Vector3(-3, 0, -80)])
+max_simultaneous_enemies = 3
+
+[sub_resource type="Resource" id="Objective_last_rooms"]
+script = ExtResource("2_objective")
+objective_id = &"last_rooms"
+display_name = "Clear the Last Rooms"
+description = "Eliminate the remaining defenders inside the house."
+trigger_position = Vector3(0, 0, -64)
+encounter = SubResource("Encounter_last_rooms")
+
+[sub_resource type="Resource" id="Objective_courtyard_rally"]
+script = ExtResource("2_objective")
+objective_id = &"courtyard_rally"
+display_name = "Reach the Courtyard"
+description = "Proceed through the house to the courtyard rally point."
+trigger_position = Vector3(0, 0, -88)
+
+[resource]
+script = ExtResource("1_mission")
+mission_id = &"mission_03"
+title = "House of Resistance"
+historical_context = "Battle of Stalingrad, 1942. Defended apartment blocks changed hands room by room; this is a fictional scenario inspired by that setting."
+briefing = "Fictional orders: The house ahead is a strongpoint. Clear it room by room, watch the doorways, and secure the courtyard behind it."
+objectives = Array[ExtResource("2_objective")]([SubResource("Objective_house_entry"), SubResource("Objective_second_room"), SubResource("Objective_stairwell"), SubResource("Objective_last_rooms"), SubResource("Objective_courtyard_rally")])
+environment_id = &"house_of_resistance"
+player_spawn = Vector3(0, 0.08, 26)
