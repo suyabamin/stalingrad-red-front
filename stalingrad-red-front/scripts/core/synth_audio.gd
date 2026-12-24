@@ -160,6 +160,49 @@ static func ppsh_reload() -> AudioStreamWAV:
 		_click(samples, 1.55, 3100.0, 0.7)
 		return _encode(samples))
 
+static func flak_fire() -> AudioStreamWAV:
+	# Fliegerfaust: hollow multi-tube whoosh-thump, no sharp rifle crack.
+	return _cached("flak_fire", func() -> AudioStreamWAV:
+		var samples := _blank(0.55)
+		var rng := _rng(1944)
+		var lp := 0.0
+		for i in samples.size():
+			var t := float(i) / SAMPLE_RATE
+			lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.10)
+			var whoosh := lp * exp(-t * 7.0) * 1.15
+			var thump := sin(TAU * lerpf(95.0, 48.0, t / 0.55) * t) * exp(-t * 11.0) * 0.8
+			samples[i] = clampf(whoosh + thump, -1.0, 1.0)
+		return _encode(samples))
+
+static func plane_engine_loop() -> AudioStreamWAV:
+	# Phase 13 layered piston-engine loop (original synthesis): low
+	# fundamental + harmonics, 2-blade propeller pulse AM, exhaust pops
+	# and filtered noise. 3 s loop, tail crossfaded into the head.
+	return _cached("plane_engine", func() -> AudioStreamWAV:
+		var duration := 3.0
+		var samples := _blank(duration)
+		var rng := _rng(10942)
+		var lp := 0.0
+		var phase := 0.0
+		for i in samples.size():
+			var t := float(i) / SAMPLE_RATE
+			var rpm_wobble := 1.0 + 0.012 * sin(TAU * 0.7 * t) + 0.006 * sin(TAU * 2.3 * t)
+			phase += TAU * 46.0 * rpm_wobble / SAMPLE_RATE
+			var tone := sin(phase) * 0.42 + sin(phase * 2.0) * 0.30 + sin(phase * 3.0) * 0.16 + sin(phase * 4.5) * 0.08
+			var prop := 0.72 + 0.28 * pow(0.5 + 0.5 * sin(phase * 2.0), 2.0)
+			lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.045)
+			var exhaust := lp * 0.55 * (0.6 + 0.4 * sin(phase * 2.0 + 0.7))
+			samples[i] = clampf((tone * prop + exhaust) * 0.85, -1.0, 1.0)
+		var fade := int(0.3 * SAMPLE_RATE)
+		for i in fade:
+			var w := float(i) / fade
+			samples[i] = lerpf(samples[samples.size() - fade + i], samples[i], w)
+		var stream := _encode(samples)
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = samples.size()
+		return stream)
+
 static func dry_click() -> AudioStreamWAV:
 	return _cached("dry_click", func() -> AudioStreamWAV:
 		var samples := _blank(0.09)
