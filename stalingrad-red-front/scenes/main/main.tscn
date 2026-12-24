@@ -44,7 +44,7 @@ position = Vector3(0, 0.08, 22)
 script = ExtResource("3")
 
 [node name="Teammate" parent="." instance=ExtResource("8_team")]
-position = Vector3(2.1, 0.08, 23.4)
+position = Vector3(1.9, 0.08, 19.4)
 
 [node name="AirDirector" type="Node3D" parent="."]
 script = ExtResource("9_air")

@@ -13,7 +13,7 @@ const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
 const SynthAudio = preload("res://scripts/core/synth_audio.gd")
 
 @export var display_name := "Pvt. Volkov"
-@export_range(0.5, 8.0, 0.1) var follow_speed := 3.6
+@export_range(0.5, 10.0, 0.1) var follow_speed := 4.4
 @export_range(1.0, 40.0, 0.5) var engage_range := 26.0
 @export_range(1, 200, 1) var damage_per_shot := 34
 @export_range(0.3, 5.0, 0.1) var fire_interval := 1.5
@@ -39,6 +39,9 @@ var _flash_light: OmniLight3D
 var _flash_time := 0.0
 var _kick := 0.0
 var _rng := RandomNumberGenerator.new()
+var _stuck_timer := 0.0
+var _last_position := Vector3.ZERO
+var teleport_count := 0
 static var _fire_stream: AudioStream
 
 func _ready() -> void:
@@ -47,7 +50,17 @@ func _ready() -> void:
 	health.died.connect(_on_died)
 	name_label.text = display_name
 	_setup_visual()
+	# Phase 13 root-cause fix: Volkov spawned BEHIND the player
+	# (scene pos z=23.4 vs player z=22 facing -Z, follow offset
+	# +basis.z = behind) so he was never in view; sprint (8 m/s)
+	# outran his 6.1 m/s catch-up and a stuck teammate only
+	# teleported past 20 m. Now he starts front-right IN VIEW.
+	name_label.visible = true
+	name_label.pixel_size = 0.0042
+	name_label.modulate = Color(0.65, 1.0, 0.65)
 	_find_player()
+	_teleport_beside_player()
+	_last_position = global_position
 	if MissionManager != null:
 		MissionManager.objective_started.connect(_on_objective_started)
 		MissionManager.mission_started.connect(func(_id): _rejoin())
@@ -76,16 +89,27 @@ func _physics_process(delta: float) -> void:
 	var to_desired := desired - global_position
 	to_desired.y = 0.0
 	var dist_player := global_position.distance_to(_player.global_position)
-	if dist_player > 20.0:
+	if dist_player > 14.0:
 		_teleport_beside_player()
 		return
+	# Stuck recovery: trying to reach the follow point but barely
+	# moving (wall/rubble) for 1.2 s -> rejoin in view of the player.
+	_stuck_timer += delta
+	if _stuck_timer >= 1.2:
+		var moved := global_position.distance_to(_last_position)
+		_last_position = global_position
+		_stuck_timer = 0.0
+		if moved < 0.18 and to_desired.length() > 3.5 and dist_player > 4.0:
+			_teleport_beside_player()
+			return
 	# Cover-ish: with a visible enemy and already near the player, stop
 	# and fight instead of running across the line of fire.
 	var fighting := _target != null and dist_player < 7.0
 	_moving = false
 	if not fighting and to_desired.length() > 1.1:
 		var dir := to_desired.normalized()
-		var speed := follow_speed if to_desired.length() < 6.0 else follow_speed * 1.7
+		# Catch-up sprint beats the player's 8 m/s sprint.
+		var speed := follow_speed if to_desired.length() < 5.0 else 8.7
 		velocity = Vector3(dir.x * speed, velocity.y - 18.0 * delta, dir.z * speed)
 		_face(dir, delta)
 		_moving = true
@@ -126,8 +150,10 @@ func _process(delta: float) -> void:
 			if _flash_light != null: _flash_light.light_energy = 0.0
 
 func _follow_position() -> Vector3:
+	# Front-right of the player, inside the view cone (basis.z is
+	# BACKWARD in Godot; Phase 11 used +basis.z = behind the player).
 	var basis := _player.global_transform.basis
-	return _player.global_position + basis.x * 2.1 + basis.z * 1.4
+	return _player.global_position + basis.x * 1.9 - basis.z * 2.6
 
 func _face(dir: Vector3, delta: float) -> void:
 	dir.y = 0.0
@@ -266,8 +292,13 @@ func _teleport_beside_player() -> void:
 	if not is_instance_valid(_player):
 		return
 	var basis := _player.global_transform.basis
-	global_position = _player.global_position + basis.x * 2.1 + basis.z * 1.4 + Vector3.UP * 0.1
+	global_position = _player.global_position + basis.x * 1.9 - basis.z * 2.6 + Vector3.UP * 0.1
 	velocity = Vector3.ZERO
+	teleport_count += 1
+	_last_position = global_position
+	_stuck_timer = 0.0
+	# Face the same way as the player so his rifle points down-range.
+	rotation.y = _player.rotation.y
 
 # --- Visual ---------------------------------------------------------------
 
