@@ -115,3 +115,21 @@ godot --headless --path . res://scenes/testing/phase4_missions_check.tscn
 Honest limits: environments are original procedural primitive builds (no
 downloaded models); enemy waves reuse the Phase 3 infantry; balance and
 manual playthrough of Missions 2-6 on the owner's PC are still pending.
+
+## Phase 5 — Polish, license gate, benchmark, Windows build (2026-12-25)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Synthesized Soviet weapon audio replaces recordings | VERIFIED | `phase5_final_check` synth/routing/no-stream checks pass |
+| No unknown-license asset loads in production | VERIFIED | Gate off + null checks; soundscape scene stream-free; export excludes asset folders |
+| Procedural wreck/ruins/crate props in Mission 01 | VERIFIED | WreckFuselage/WreckHull present in phase5 check |
+| HUD damage flash + low-health pulse, fade-in, objective toast | DONE | Damage-flash check pass; manual play check pending |
+| Credits/attribution complete | VERIFIED | Credits text checks pass |
+| Campaign chain Mission 1-6 simulated | VERIFIED | Sequential unlock + completion + campaign-complete checks pass |
+| Headless benchmark per mission | VERIFIED | 90 frames/mission, median ~6.9 ms headless CPU pacing, 396-634 nodes; real UHD 620 GPU benchmark still needs owner's PC |
+| Full QA regressions | VERIFIED | Phase1 25/25, Phase2 32/32, Phase3 39/39, Phase4 63/63, Phase5 48/48, scripts 83/83 |
+| Windows build | DONE | See `docs/FINAL_QA_REPORT.md` for build artifact + verification |
+
+Honest limits: visuals/audio are original procedural/synthesized work, not
+downloaded models/recordings; balance, audible mix and real UHD 620 frame
+rates need manual play on the owner's PC (`git pull`, F5).

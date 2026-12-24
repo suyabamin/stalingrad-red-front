@@ -1,6 +1,6 @@
 # Asset License Audit — Stalingrad: Red Front
 
-Date: 2026-12-25 (Phase 3). Rule: an asset with unknown source, author or
+Date: 2026-12-25 (Phase 3, finalized Phase 5). Rule: an asset with unknown source, author or
 license is **not production-approved**. It stays in the repository for
 reference only, gated off, until provenance is recorded here with evidence.
 
@@ -11,7 +11,7 @@ reference only, gated off, until provenance is recorded here with evidence.
 | Weapon viewmodels (Mosin, PPSh) | Original procedural code, `weapon_base.gd` | Project's own | APPROVED |
 | German soldier visual | Original procedural code, `enemy_controller.gd` | Project's own | APPROVED |
 | Battlefield graybox/props | Original procedural code, `battlefield.gd` | Project's own | APPROVED |
-| German fire/reload, footsteps, landing, wind, artillery, distant battle | Original synthesized audio, `synth_audio.gd` | Project's own | APPROVED |
+| All production audio: Soviet Mosin/PPSh fire+reload, dry click, masonry impact, German fire/reload, footsteps, landing, wind, artillery, distant battle | Original synthesized audio, `synth_audio.gd` | Project's own | APPROVED |
 | Environment materials/textures | Procedural `.tres` in `resources/` | Project's own | APPROVED |
 | UI, HUD, menus | Original code | Project's own | APPROVED |
 
@@ -31,12 +31,26 @@ These files exist in the repo but production code no longer loads them.
 | Environment recordings (wind/artillery/battlefield wav) | `assets/audio/environment/` | Source not recorded | Synthesized ambience |
 | Sign003 texture set | `assets/library/props/street_objects/` | Source not recorded | Not used in production |
 
-## Still to resolve
+## Resolved in Phase 5 (release gate)
+
+- Soviet weapon sounds: downloaded recordings removed from production.
+  `mosin_nagant.tres` / `ppsh_41.tres` carry no audio streams;
+  `WeaponBase._synth_stream()` routes every slot to original synthesized
+  audio in `scripts/core/synth_audio.gd` (verified in
+  `phase5_final_check`: 48 passed, 0 failed).
+- Environment recordings: removed from `phase_5c_soundscape.tscn`;
+  the soundscape script assigns synthesized wind/artillery/battle only.
+- Gated GLTF props (Hs 129, Panzer I, ruins, grenade crates) replaced in
+  Mission 01 by original procedural silhouettes; the gate stays off.
+- Windows export preset excludes `assets/all_assets/`, `assets/library/`,
+  `assets/audio/` and testing scenes/scripts, so unknown-provenance files
+  are not shipped in the build.
+
+## Still to resolve (not shipped, not loaded)
 
 | Asset | Path | Note |
 |---|---|---|
-| Soviet weapon sounds (Mosin/PPSh fire, reload, dry click, impact) | `assets/library/audio/` | Converted `.tres` from downloaded recordings; original source/license must be recorded or replaced with synthesized equivalents before release. Tracked as Phase 5 release gate. |
-| StG 44 (testing prototypes only) | testing scenes | Reported CC BY by TastyTony in chat history; not verified in repo, not used in production. |
+| StG 44 (testing prototypes only) | testing scenes | Reported CC BY by TastyTony in chat history; not verified in repo, not used in production, excluded from export. |
 
 ## How to approve an asset
 

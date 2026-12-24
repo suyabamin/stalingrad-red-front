@@ -957,6 +957,39 @@ flowchart TD
 
 ---
 
+# ▶️ Play / Build (Phase 5, 2026-12-25)
+
+The campaign is playable end to end: main menu → briefing → Missions 1-6
+(Across the Volga, The Ruined Streets, House of Resistance, Factory
+District, Encirclement, The Final Stand) with checkpoints, settings and
+campaign save. All production visuals/audio are original procedural /
+synthesized work; unknown-provenance downloaded assets are gated off and
+excluded from export (see `stalingrad-red-front/docs/ASSET_LICENSE_AUDIT.md`).
+
+**Play from source:** open `stalingrad-red-front/project.godot` in
+Godot 4.7.2 and press F5. Controls: WASD move, mouse look, Shift sprint,
+Ctrl crouch, Space jump, E interact, R reload, 1/2 weapons, RMB aim,
+Esc pause.
+
+**Windows build:** install the Godot 4.7.2 export templates, then
+Project → Export → "Windows Desktop" (preset in
+`stalingrad-red-front/export_presets.cfg`), or headless:
+
+```text
+godot --headless --path stalingrad-red-front --export-release "Windows Desktop" ../build/windows/StalingradRedFront.exe
+```
+
+**Tests (headless):**
+
+```text
+godot --headless --path stalingrad-red-front res://scenes/testing/phase5_final_check.tscn
+# PHASE5 FINAL CHECK: 48 passed, 0 failed
+```
+
+Full results: `stalingrad-red-front/docs/FINAL_QA_REPORT.md`.
+
+---
+
 # 📜 License
 
 The project license has not yet been finalized.
