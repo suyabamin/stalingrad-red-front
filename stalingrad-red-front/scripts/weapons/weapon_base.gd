@@ -23,6 +23,17 @@ var _heat_cooldown_wait: float = 0.0
 var _pattern_index: int = 0
 var _pattern_idle_time: float = 0.0
 var _smoke: CPUParticles3D
+var _viewmodel: Node3D
+var _muzzle: Marker3D
+var _muzzle_flash: MeshInstance3D
+var _muzzle_light: OmniLight3D
+var _bolt_handle: Node3D
+var _flash_time: float = 0.0
+var _kick: float = 0.0
+var _shells: Array = []
+## Sight tips sit at x=0, y=SIGHT_LINE_Y; ADS places the weapon at
+## (0, -SIGHT_LINE_Y, z) so the sights align with the camera centre.
+const SIGHT_LINE_Y := 0.16
 var _camera: Camera3D
 var _shooter: CharacterBody3D
 var _audio_players: Dictionary = {}
@@ -72,6 +83,7 @@ func fire() -> bool:
 		magazine_ammo -= 1
 	_add_heat()
 	_play_sound("fire")
+	_on_fired_visuals()
 	_perform_hitscan()
 	# Resolve the shot from the current aim before the recoil signal moves the camera.
 	var offset := _next_recoil_offset()
@@ -82,6 +94,7 @@ func fire() -> bool:
 func _process(delta: float) -> void:
 	advance_bolt_cycle(delta)
 	update_heat(delta)
+	_update_viewmodel(delta)
 	if _pattern_index > 0:
 		_pattern_idle_time += delta
 		if _pattern_idle_time >= 0.35:
@@ -146,7 +159,7 @@ func _create_heat_smoke() -> void:
 	_smoke.initial_velocity_max = 0.55
 	_smoke.scale_amount_min = 0.02
 	_smoke.scale_amount_max = 0.05
-	_smoke.position = Vector3(0.0, 0.05, -0.45)
+	_smoke.position = _muzzle.position + Vector3(0.0, 0.03, 0.0) if _muzzle != null else Vector3(0.0, 0.05, -0.45)
 	add_child(_smoke)
 
 func _update_heat_smoke() -> void:
@@ -204,20 +217,157 @@ func _perform_hitscan() -> void:
 	_play_sound("impact")
 
 func _build_placeholder_model() -> void:
-	var metal := _make_material(Color(0.19, 0.20, 0.19))
-	var wood := _make_material(Color(0.28, 0.20, 0.13))
-	_add_box("Receiver", Vector3(0.11, 0.12, 0.28), Vector3(0.0, 0.0, 0.0), metal)
-	_add_box("Stock", Vector3(0.09, 0.105, 0.22), Vector3(0.0, -0.01, 0.23), wood)
-	_add_cylinder("Barrel", 0.018, 0.43, Vector3(0.0, 0.01, -0.34), metal)
-	_add_box("Grip", Vector3(0.055, 0.13, 0.06), Vector3(0.0, -0.11, 0.03), wood)
+	# Original procedural viewmodel (Phase 3). Downloaded Mosin/PPSh model
+	# provenance is unresolved, so production uses primitives with a real
+	# sight line instead of an unknown-license model.
+	_viewmodel = Node3D.new()
+	_viewmodel.name = "Viewmodel"
+	add_child(_viewmodel)
+	var metal := _make_material(Color(0.16, 0.17, 0.18))
+	var dark_metal := _make_material(Color(0.09, 0.09, 0.10))
+	var wood := _make_material(Color(0.32, 0.21, 0.12))
+	var wood_dark := _make_material(Color(0.24, 0.15, 0.09))
 	if data != null and data.automatic:
-		_add_cylinder("DrumMagazine", 0.075, 0.065, Vector3(0.0, -0.13, -0.01), metal)
-		_add_box("FrontSight", Vector3(0.055, 0.035, 0.045), Vector3(0.0, 0.035, -0.29), metal)
+		_build_ppsh(metal, dark_metal, wood, wood_dark)
 	else:
-		_add_box("WoodForegrip", Vector3(0.075, 0.07, 0.22), Vector3(0.0, -0.025, -0.22), wood)
-		_add_box("RearSight", Vector3(0.035, 0.04, 0.05), Vector3(0.0, 0.075, -0.07), metal)
+		_build_mosin(metal, dark_metal, wood, wood_dark)
+	_muzzle = Marker3D.new()
+	_muzzle.name = "Muzzle"
+	_muzzle.position = Vector3(0.0, 0.045, -0.62) if data != null and data.automatic else Vector3(0.0, 0.045, -0.72)
+	_viewmodel.add_child(_muzzle)
+	_build_muzzle_flash()
 
-func _add_box(label: String, size: Vector3, local_position: Vector3, material: Material) -> void:
+func _build_mosin(metal: Material, dark_metal: Material, wood: Material, wood_dark: Material) -> void:
+	_add_box("Stock", Vector3(0.075, 0.11, 0.34), Vector3(0.0, -0.035, 0.20), wood)
+	_add_box("ButtPlate", Vector3(0.08, 0.16, 0.025), Vector3(0.0, -0.055, 0.375), dark_metal)
+	_add_box("Receiver", Vector3(0.07, 0.075, 0.24), Vector3(0.0, 0.02, -0.02), metal)
+	_add_box("Magazine", Vector3(0.055, 0.075, 0.13), Vector3(0.0, -0.055, -0.06), dark_metal)
+	_add_box("TriggerGuard", Vector3(0.02, 0.045, 0.11), Vector3(0.0, -0.065, 0.07), dark_metal)
+	_add_box("Foregrip", Vector3(0.065, 0.06, 0.34), Vector3(0.0, -0.01, -0.30), wood_dark)
+	_add_cylinder("Barrel", 0.014, 0.52, Vector3(0.0, 0.045, -0.46), metal)
+	_add_cylinder("CleaningRod", 0.005, 0.40, Vector3(0.0, 0.012, -0.44), dark_metal)
+	_add_box("BarrelBandFront", Vector3(0.075, 0.075, 0.02), Vector3(0.0, 0.005, -0.42), dark_metal)
+	_add_box("BarrelBandRear", Vector3(0.075, 0.075, 0.02), Vector3(0.0, 0.005, -0.20), dark_metal)
+	_bolt_handle = Node3D.new()
+	_bolt_handle.name = "BoltHandle"
+	_bolt_handle.position = Vector3(0.035, 0.045, 0.04)
+	_viewmodel.add_child(_bolt_handle)
+	_add_cylinder("BoltArm", 0.008, 0.07, Vector3(0.03, -0.01, 0.0), metal, _bolt_handle, Vector3(0.0, 0.0, PI * 0.5))
+	_add_sphere("BoltKnob", 0.02, Vector3(0.07, -0.025, 0.0), metal, _bolt_handle)
+	_add_sights(metal, -0.68, 0.02)
+
+func _build_ppsh(metal: Material, dark_metal: Material, wood: Material, wood_dark: Material) -> void:
+	_add_box("Stock", Vector3(0.075, 0.11, 0.30), Vector3(0.0, -0.04, 0.20), wood)
+	_add_box("ButtPlate", Vector3(0.08, 0.15, 0.025), Vector3(0.0, -0.055, 0.36), dark_metal)
+	_add_box("Receiver", Vector3(0.075, 0.085, 0.30), Vector3(0.0, 0.02, -0.04), metal)
+	_add_cylinder("DrumMagazine", 0.085, 0.055, Vector3(0.0, -0.10, -0.08), dark_metal, _viewmodel, Vector3(0.0, 0.0, PI * 0.5))
+	_add_box("TriggerGuard", Vector3(0.02, 0.045, 0.10), Vector3(0.0, -0.06, 0.08), dark_metal)
+	_add_box("Foregrip", Vector3(0.065, 0.055, 0.16), Vector3(0.0, -0.015, -0.24), wood_dark)
+	_add_cylinder("BarrelShroud", 0.032, 0.30, Vector3(0.0, 0.045, -0.42), metal)
+	for i in 5:
+		_add_cylinder("ShroudHole%d" % i, 0.009, 0.07, Vector3(0.0, 0.045, -0.32 - i * 0.05), dark_metal, _viewmodel, Vector3(0.0, 0.0, PI * 0.5))
+	_add_cylinder("BarrelTip", 0.013, 0.08, Vector3(0.0, 0.045, -0.60), dark_metal)
+	_bolt_handle = Node3D.new()
+	_bolt_handle.name = "ChargingHandle"
+	_bolt_handle.position = Vector3(0.04, 0.05, 0.02)
+	_viewmodel.add_child(_bolt_handle)
+	_add_sphere("ChargingKnob", 0.016, Vector3(0.03, 0.0, 0.0), dark_metal, _bolt_handle)
+	_add_sights(metal, -0.56, -0.02)
+
+func _add_sights(metal: Material, front_z: float, rear_z: float) -> void:
+	_add_box("FrontSightPost", Vector3(0.008, SIGHT_LINE_Y - 0.045, 0.008), Vector3(0.0, (SIGHT_LINE_Y + 0.045) * 0.5, front_z), metal)
+	_add_box("FrontSightEarL", Vector3(0.006, 0.05, 0.01), Vector3(-0.022, SIGHT_LINE_Y - 0.02, front_z), metal)
+	_add_box("FrontSightEarR", Vector3(0.006, 0.05, 0.01), Vector3(0.022, SIGHT_LINE_Y - 0.02, front_z), metal)
+	_add_box("RearSightLeaf", Vector3(0.045, SIGHT_LINE_Y - 0.05, 0.01), Vector3(0.0, (SIGHT_LINE_Y + 0.05) * 0.5 - 0.012, rear_z), metal)
+
+func _build_muzzle_flash() -> void:
+	_muzzle_flash = MeshInstance3D.new()
+	_muzzle_flash.name = "MuzzleFlash"
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.055
+	mesh.height = 0.11
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	_muzzle_flash.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(1.0, 0.72, 0.25)
+	material.emission_enabled = true
+	material.emission = Color(1.0, 0.55, 0.12)
+	material.emission_energy_multiplier = 3.0
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_muzzle_flash.material_override = material
+	_muzzle_flash.scale = Vector3(1.0, 1.0, 2.6)
+	_muzzle_flash.visible = false
+	_muzzle.add_child(_muzzle_flash)
+	_muzzle_light = OmniLight3D.new()
+	_muzzle_light.name = "MuzzleLight"
+	_muzzle_light.light_color = Color(1.0, 0.62, 0.22)
+	_muzzle_light.light_energy = 0.0
+	_muzzle_light.omni_range = 6.0
+	_muzzle.add_child(_muzzle_light)
+
+func _on_fired_visuals() -> void:
+	_flash_time = 0.045
+	_kick = minf(_kick + (0.05 if data != null and data.bolt_action else 0.022), 0.09)
+	if _muzzle_flash != null:
+		_muzzle_flash.visible = true
+		_muzzle_flash.rotation.z = randf() * TAU
+	if _muzzle_light != null:
+		_muzzle_light.light_energy = 2.2
+	_eject_shell()
+
+func _eject_shell() -> void:
+	if _viewmodel == null:
+		return
+	var shell := MeshInstance3D.new()
+	shell.name = "EjectedShell"
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.006
+	mesh.bottom_radius = 0.007
+	mesh.height = 0.045
+	shell.mesh = mesh
+	shell.material_override = _make_material(Color(0.72, 0.55, 0.22))
+	shell.position = Vector3(0.05, 0.06, 0.0)
+	_viewmodel.add_child(shell)
+	_shells.append({"node": shell, "velocity": Vector3(randf_range(0.7, 1.0), randf_range(1.1, 1.5), randf_range(-0.1, 0.25)), "spin": randf_range(9.0, 15.0), "life": 0.9})
+
+func _update_viewmodel(delta: float) -> void:
+	if _viewmodel == null:
+		return
+	if _flash_time > 0.0:
+		_flash_time -= delta
+		if _flash_time <= 0.0:
+			if _muzzle_flash != null:
+				_muzzle_flash.visible = false
+			if _muzzle_light != null:
+				_muzzle_light.light_energy = 0.0
+	_kick = move_toward(_kick, 0.0, delta * 0.35)
+	var target_tilt := -0.38 if is_reloading else 0.0
+	_viewmodel.rotation.x = lerpf(_viewmodel.rotation.x, target_tilt - _kick * 1.4, clampf(delta * 10.0, 0.0, 1.0))
+	_viewmodel.position.z = _kick
+	if _bolt_handle != null and data != null and data.bolt_action:
+		var cycle := 0.0
+		if _bolt_cycle_remaining > 0.0 and data.bolt_cycle_duration > 0.0:
+			cycle = sin((1.0 - _bolt_cycle_remaining / data.bolt_cycle_duration) * PI)
+		_bolt_handle.position.z = 0.04 + cycle * 0.085
+		_bolt_handle.rotation.z = cycle * 0.7
+	for i in range(_shells.size() - 1, -1, -1):
+		var entry: Dictionary = _shells[i]
+		var node: MeshInstance3D = entry["node"]
+		entry["life"] = float(entry["life"]) - delta
+		if float(entry["life"]) <= 0.0 or not is_instance_valid(node):
+			if is_instance_valid(node):
+				node.queue_free()
+			_shells.remove_at(i)
+			continue
+		var velocity: Vector3 = entry["velocity"]
+		velocity.y -= 6.5 * delta
+		entry["velocity"] = velocity
+		node.position += velocity * delta
+		node.rotation.x += float(entry["spin"]) * delta
+		_shells[i] = entry
+
+func _add_box(label: String, size: Vector3, local_position: Vector3, material: Material, parent: Node3D = null) -> void:
 	var instance := MeshInstance3D.new()
 	instance.name = label
 	var box := BoxMesh.new()
@@ -225,20 +375,34 @@ func _add_box(label: String, size: Vector3, local_position: Vector3, material: M
 	instance.mesh = box
 	instance.material_override = material
 	instance.position = local_position
-	add_child(instance)
+	(parent if parent != null else _viewmodel).add_child(instance)
 
-func _add_cylinder(label: String, radius: float, height: float, local_position: Vector3, material: Material) -> void:
+func _add_sphere(label: String, radius: float, local_position: Vector3, material: Material, parent: Node3D = null) -> void:
+	var instance := MeshInstance3D.new()
+	instance.name = label
+	var sphere := SphereMesh.new()
+	sphere.radius = radius
+	sphere.height = radius * 2.0
+	sphere.radial_segments = 10
+	sphere.rings = 6
+	instance.mesh = sphere
+	instance.material_override = material
+	instance.position = local_position
+	(parent if parent != null else _viewmodel).add_child(instance)
+
+func _add_cylinder(label: String, radius: float, height: float, local_position: Vector3, material: Material, parent: Node3D = null, rotation_offset := Vector3.ZERO) -> void:
 	var instance := MeshInstance3D.new()
 	instance.name = label
 	var cylinder := CylinderMesh.new()
 	cylinder.top_radius = radius
 	cylinder.bottom_radius = radius
 	cylinder.height = height
+	cylinder.radial_segments = 12
 	instance.mesh = cylinder
 	instance.material_override = material
 	instance.position = local_position
-	instance.rotation.x = PI * 0.5
-	add_child(instance)
+	instance.rotation = Vector3(PI * 0.5, 0.0, 0.0) + rotation_offset
+	(parent if parent != null else _viewmodel).add_child(instance)
 
 func _make_material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

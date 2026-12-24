@@ -8,7 +8,8 @@ signal weapon_heat_changed(heat: float, heat_limit: float, overheated: bool)
 const MOSIN_SCENE: PackedScene = preload("res://scenes/weapons/mosin_nagant.tscn")
 const PPSH_SCENE: PackedScene = preload("res://scenes/weapons/ppsh_41.tscn")
 const WEAPON_POSITION := Vector3(0.22, -0.22, -0.38)
-const ADS_POSITION := Vector3(0.055, -0.16, -0.30)
+# x=0 and y=-WeaponBase.SIGHT_LINE_Y: sight tips land on the camera centre.
+const ADS_POSITION := Vector3(0.0, -0.16, -0.30)
 
 @export_range(1.0, 30.0, 0.5) var sway_speed: float = 10.0
 @export_range(0.0, 0.05, 0.001) var sway_amount: float = 0.008
