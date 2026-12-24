@@ -8,6 +8,7 @@ const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
 const AMMO_PICKUP_SCRIPT = preload("res://scripts/interaction/ammo_pickup.gd")
 const FLAG_BUILDER = preload("res://scripts/environment/flag_builder.gd")
 const STATIC_BATCHER = preload("res://scripts/environment/static_batcher.gd")
+const DESTROYED_CITY = preload("res://scripts/environment/destroyed_city.gd")
 const PHASE_05B1_HOUSE: PackedScene = preload("res://assets/models/phase_5b/ruined_house_low_poly/scene.gltf")
 const PHASE_05B1_RUBBLE: PackedScene = preload("res://assets/models/phase_5b/rubble_pile_game_ready__2k_pbr/scene.gltf")
 const PHASE_05B1_SANDBAG: PackedScene = preload("res://assets/models/phase_5b/sandbag-wall-segment.glb")
@@ -43,6 +44,9 @@ func _ready() -> void:
 	flag2.rotation.y = -0.3
 	add_child(flag2)
 	_add_ammo_pickups()
+	# Phase 10: destroyed-city dressing (CC0 textures/props, ruins,
+	# craters, skyline, smoke) over the Mission 01 route.
+	DESTROYED_CITY.dress(self, 11.0, -96.0, 1942)
 	STATIC_BATCHER.batch(self)
 	MissionManager.prepare_mission(MISSION_01)
 

@@ -1,11 +1,15 @@
-[gd_resource type="StandardMaterial3D" load_steps=2 format=3]
+[gd_resource type="StandardMaterial3D" load_steps=3 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/textures/environment/earth_surface.png" id="surface"]
+[ext_resource type="Texture2D" path="res://assets/textures/environment/polyhaven/cracked_concrete_wall_Diffuse.jpg" id="diffuse"]
+[ext_resource type="Texture2D" path="res://assets/textures/environment/polyhaven/cracked_concrete_wall_nor_gl.jpg" id="normal"]
 
 [resource]
-resource_name = "Concrete - aged warm gray"
-albedo_color = Color(0.43, 0.41, 0.36, 1)
+resource_name = "concrete"
+albedo_color = Color(0.95, 0.93, 0.9, 1)
 roughness = 0.96
 metallic = 0
-albedo_texture = ExtResource("surface")
-uv1_scale = Vector3(4, 4, 1)
+albedo_texture = ExtResource("diffuse")
+normal_enabled = true
+normal_texture = ExtResource("normal")
+uv1_scale = Vector3(2.5, 2.5, 1)
+texture_filter = 5

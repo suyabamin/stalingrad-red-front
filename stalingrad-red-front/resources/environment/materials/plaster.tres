@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/environment/polyhaven/damaged_plaster_Diffuse.jpg" id="diffuse"]
+[ext_resource type="Texture2D" path="res://assets/textures/environment/polyhaven/damaged_plaster_nor_gl.jpg" id="normal"]
+
+[resource]
+resource_name = "plaster"
+albedo_color = Color(0.98, 0.95, 0.9, 1)
+roughness = 0.96
+metallic = 0
+albedo_texture = ExtResource("diffuse")
+normal_enabled = true
+normal_texture = ExtResource("normal")
+uv1_scale = Vector3(2.5, 2.5, 1)
+texture_filter = 5

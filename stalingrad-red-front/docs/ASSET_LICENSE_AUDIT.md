@@ -54,3 +54,31 @@ engine), M4A1/Thompson/Garand etc. from the weapons pack (wrong era /
 not needed), and testing scenes are excluded from the Windows export
 preset. Everything else under `assets/library/` and `assets/audio/`
 that production code loads is included in the export.
+
+## Phase 10 — Poly Haven CC0 destroyed-city assets (2026-12-25)
+
+Downloaded from polyhaven.com via its public API; Poly Haven assets are
+CC0 1.0 (public domain, no attribution required — credited anyway in
+the in-game credits). Textures are 1K diffuse + normal; models are the
+1K glTF packages.
+
+| Asset | Author | Use |
+|---|---|---|
+| Broken Brick Wall texture | Amal Kumar | brick material |
+| Cracked Concrete Wall texture | Dimitrios Savva / Rico Cilliers | concrete material |
+| Rubble texture | Amal Kumar | rubble piles/craters |
+| Road Damaged texture | Dimitrios Savva | road material |
+| Burned Ground 01 texture | Rob Tuytel | earth/scorch material |
+| Damaged Plaster texture | Amal Kumar | plaster/dark concrete |
+| Factory Brick texture | Rob Tuytel | factory/dark brick |
+| Concrete Road Barrier model | Amal Kumar | street barricade prop |
+| Cannon 01 model | James Ray Cock / Yann Kervran | field artillery prop |
+| Ammo Box model | DanKit | prop |
+| Wooden Military Crate model | Prabhjinder Singh | prop |
+| Metal Jerrycan Green model | Ulan Cabanilla | prop |
+| Barrel 03 model | Serhii Khromov | prop |
+
+Paths: `assets/textures/environment/polyhaven/`,
+`assets/library/environment/polyhaven/`. Ruined facades, skyline,
+craters, sandbags and smoke are original procedural geometry
+(`scripts/environment/destroyed_city.gd`) using these CC0 textures.

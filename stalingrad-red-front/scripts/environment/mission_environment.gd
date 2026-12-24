@@ -10,6 +10,7 @@ const OBJECTIVE_TRIGGER: PackedScene = preload("res://scenes/missions/objective_
 const MATERIAL_LIBRARY = preload("res://scripts/environment/environment_material_library.gd")
 const AMMO_PICKUP_SCRIPT = preload("res://scripts/interaction/ammo_pickup.gd")
 const FLAG_BUILDER = preload("res://scripts/environment/flag_builder.gd")
+const DESTROYED_CITY = preload("res://scripts/environment/destroyed_city.gd")
 
 # Route geometry per mission: half-width of the playable corridor and the
 # far end of the route. Objective trigger positions live in the mission
@@ -54,6 +55,8 @@ static func build(root: Node3D, definition: MissionDefinition) -> MissionEnviron
 	flag.position = Vector3(-env._half_width + 2.2, 3.2, env._end_z + 14.0)
 	flag.rotation.y = 0.3
 	root.add_child(flag)
+	# Phase 10: destroyed-city dressing over every mission route.
+	DESTROYED_CITY.dress(root, env._half_width, env._end_z, 1942 + int(absf(env._end_z)))
 	env._build_perimeter()
 	env._build_navigation()
 	env._build_objective_triggers()

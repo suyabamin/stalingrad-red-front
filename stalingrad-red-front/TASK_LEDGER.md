@@ -223,3 +223,16 @@ M1 195->182 ms, M2 164->158, M3 161->149, M4 170->159, M5 182->165,
 M6 173->160. Honest limit: real UHD 620 fps must be confirmed on the
 owner's PC (`git pull`, open in Godot editor once so resized textures
 reimport, then run). If still below 60, set Quality=Low in Settings.
+
+## Phase 10 — Realistic destroyed-city environment (2026-12-25)
+- Poly Haven CC0 1K textures (broken brick, cracked concrete, rubble,
+  damaged road, burned ground, damaged plaster, factory brick) wired
+  into environment materials with normal maps.
+- Poly Haven CC0 prop models: concrete road barrier, cannon, ammo
+  box, wooden military crate, jerrycan, barrel.
+- New destroyed_city.gd dressing every mission: ruined facades with
+  window openings/broken caps/exposed floor slabs, distant ruined
+  skyline, rubble piles, shell craters, sandbag lines, barricades,
+  Panzer wreck landmark, smoke columns. Render-only; collision and
+  objectives unchanged; primitives merge in static batcher.
+- Tests: Phase 10 city check 65/65; screenshots all 6 missions.
