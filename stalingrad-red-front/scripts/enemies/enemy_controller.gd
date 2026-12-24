@@ -4,6 +4,7 @@ class_name EnemyController
 
 const SynthAudio = preload("res://scripts/core/synth_audio.gd")
 const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
+const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
 # Phase 6: downloaded Wehrmacht soldier model (CC-BY, see
 # docs/ASSET_LICENSE_AUDIT.md) with an STG 44 from the CC-BY weapons
 # pack, and recorded rifle audio; procedural/synthesized fallbacks stay.
@@ -57,6 +58,9 @@ var _enemy_flash: MeshInstance3D
 var _enemy_flash_light: OmniLight3D
 var _fire_kick: float = 0.0
 var _flash_time: float = 0.0
+var _rifle_base_position := Vector3.ZERO
+var _arms_group: Node3D
+var _rifle_dropped: bool = false
 
 func _ready() -> void:
 	magazine_capacity = maxi(1, magazine_capacity)
@@ -224,6 +228,17 @@ func _fire_at_player() -> void:
 	query.exclude = [get_rid()]
 	query.collision_mask = 0xFFFFFFFF
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	# Phase 8: enemy fire is visible too — tracer from the real muzzle,
+	# spark/dust impact where the round lands, smoke at the muzzle.
+	var scene_root := get_tree().current_scene
+	var muzzle := _enemy_flash.global_position if _enemy_flash != null else origin
+	var end := origin + direction.normalized() * attack_range
+	if not hit.is_empty():
+		end = hit.get("position", end)
+		CombatEffects.spawn_impact(scene_root, end,
+			hit.get("normal", -direction.normalized()), hit.get("collider") == _player)
+	CombatEffects.spawn_tracer(scene_root, muzzle, end)
+	CombatEffects.spawn_muzzle_smoke(scene_root, muzzle, direction.normalized())
 	if not hit.is_empty() and hit.get("collider") == _player and _target_valid():
 		_player_health.call("apply_damage", damage_per_shot)
 	if magazine_ammunition == 0 and reserve_ammunition > 0:
@@ -278,6 +293,11 @@ func apply_damage(amount: int) -> void:
 	if is_dead:
 		return
 	health.apply_damage(amount)
+	if amount > 0:
+		# Phase 8: visible hit reaction — dust/mist puff at the chest
+		# plus the flinch animation (death has its own fall).
+		CombatEffects.spawn_hit_puff(get_tree().current_scene,
+			global_position + Vector3.UP * 1.28 - global_transform.basis.z * 0.18)
 	if not is_dead and amount > 0:
 		_hit_state_timer = hit_state_duration
 		_set_animation_state(AnimationState.HIT)
@@ -307,6 +327,41 @@ func _on_died() -> void:
 	collision_layer = 0
 	collision_mask = 0
 	_set_animation_state(AnimationState.DEATH)
+	# Phase 8: rifle falls beside the body, dust puff as the body lands.
+	# The corpse itself stays in the scene (see MissionEncounterManager).
+	_drop_rifle.call_deferred()
+	var dust_timer := Timer.new()
+	dust_timer.one_shot = true
+	dust_timer.wait_time = 0.55
+	dust_timer.timeout.connect(_spawn_death_dust)
+	add_child(dust_timer)
+	dust_timer.start()
+
+func _spawn_death_dust() -> void:
+	CombatEffects.spawn_dust_puff(get_tree().current_scene,
+		global_position + Vector3(0.0, 0.16, 0.0) - global_transform.basis.z * 0.25, 1.6)
+
+func _drop_rifle() -> void:
+	if _rifle_dropped or _rifle_group == null:
+		return
+	_rifle_dropped = true
+	# Holding arms stay with the falling body; only the rifle drops.
+	if _arms_group != null and _arms_group.get_parent() == _rifle_group:
+		_arms_group.reparent(visual_root, true)
+	var host := get_parent()
+	if host == null:
+		host = get_tree().current_scene
+	if host == null:
+		return
+	_rifle_group.name = "DroppedRifle"
+	_rifle_group.set_meta("corpse_part", true)
+	_rifle_group.reparent(host, true)
+	var side := global_transform.basis.x * 0.42
+	var target := global_position + side + Vector3(0.0, 0.07, 0.0) - global_transform.basis.z * 0.15
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(_rifle_group, "global_position", target, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(_rifle_group, "rotation", Vector3(0.0, rotation.y + 0.35, 1.35), 0.5)
 
 func _update_movement_animation() -> void:
 	if is_dead or _hit_state_timer > 0.0:
@@ -339,7 +394,7 @@ func _build_placeholder_animations() -> AnimationLibrary:
 	_add_visual_animation(library, &"walking", 0.55, 0.04, 0.0, true)
 	_add_visual_animation(library, &"running", 0.35, 0.07, 0.0, true)
 	_add_visual_animation(library, &"hit", 0.22, 0.0, -0.12, false)
-	_add_visual_animation(library, &"death", 0.8, 0.0, 1.35, false)
+	_add_visual_animation(library, &"death", 0.85, 0.0, 1.48, false)
 	_add_visual_animation(library, &"aim", 1.1, 0.008, 0.0, true)
 	_add_visual_animation(library, &"reload", 2.4, 0.0, 0.22, false)
 	return library
@@ -351,33 +406,63 @@ func _add_visual_animation(library: AnimationLibrary, animation_name: StringName
 	var position_track := animation.add_track(Animation.TYPE_VALUE)
 	animation.track_set_path(position_track, NodePath("Visual:position"))
 	var base_position := visual_root.position
-	animation.track_insert_key(position_track, 0.0, base_position)
-	if looping and bob_height > 0.0:
-		animation.track_insert_key(position_track, duration * 0.5, base_position + Vector3(0.0, bob_height, 0.0))
-		animation.track_insert_key(position_track, duration, base_position)
 	var rotation_track := animation.add_track(Animation.TYPE_VALUE)
 	animation.track_set_path(rotation_track, NodePath("Visual:rotation"))
 	var base_rotation := visual_root.rotation
-	animation.track_insert_key(rotation_track, 0.0, base_rotation)
-	if not looping and tilt != 0.0:
-		var rotation_offset := Vector3(tilt, 0.0, 0.0) if animation_name == &"hit" else Vector3(0.0, 0.0, tilt)
-		var final_rotation := base_rotation + rotation_offset
-		animation.track_insert_key(rotation_track, duration * 0.45, final_rotation)
-		animation.track_insert_key(rotation_track, duration, base_rotation if animation_name == &"hit" else final_rotation)
+	if animation_name == &"death":
+		# Phase 8: fall backward around the feet and REST on the ground.
+		# Before, Visual rotated 1.35 rad around its y=0.85 origin, so
+		# the body sank/clipped through the floor. Now the origin drops
+		# to 0.17 m as the body goes horizontal: torso thickness ~0.25 m
+		# rests on the ground, head/feet level, nothing sunk.
+		animation.track_insert_key(position_track, 0.0, base_position)
+		animation.track_insert_key(position_track, duration * 0.7,
+			Vector3(base_position.x, 0.20, base_position.z + 0.05))
+		animation.track_insert_key(position_track, duration,
+			Vector3(base_position.x, 0.17, base_position.z + 0.05))
+		animation.track_insert_key(rotation_track, 0.0, base_rotation)
+		animation.track_insert_key(rotation_track, duration * 0.45,
+			base_rotation + Vector3(-0.55, 0.0, 0.05))
+		animation.track_insert_key(rotation_track, duration * 0.75,
+			base_rotation + Vector3(-1.50, 0.0, 0.12))
+		animation.track_insert_key(rotation_track, duration,
+			base_rotation + Vector3(-1.48, 0.0, 0.12))
+	elif animation_name == &"hit":
+		# Flinch: knocked back a step, then recover.
+		animation.track_insert_key(position_track, 0.0, base_position)
+		animation.track_insert_key(position_track, duration * 0.4,
+			base_position + Vector3(0.0, 0.01, 0.05))
+		animation.track_insert_key(position_track, duration, base_position)
+		animation.track_insert_key(rotation_track, 0.0, base_rotation)
+		animation.track_insert_key(rotation_track, duration * 0.4,
+			base_rotation + Vector3(tilt, 0.0, 0.06))
+		animation.track_insert_key(rotation_track, duration, base_rotation)
+	else:
+		animation.track_insert_key(position_track, 0.0, base_position)
+		if looping and bob_height > 0.0:
+			animation.track_insert_key(position_track, duration * 0.5, base_position + Vector3(0.0, bob_height, 0.0))
+			animation.track_insert_key(position_track, duration, base_position)
+		animation.track_insert_key(rotation_track, 0.0, base_rotation)
+		if not looping and tilt != 0.0:
+			var final_rotation := base_rotation + Vector3(0.0, 0.0, tilt)
+			animation.track_insert_key(rotation_track, duration * 0.45, final_rotation)
+			animation.track_insert_key(rotation_track, duration, final_rotation)
 	library.add_animation(animation_name, animation)
 
 func _process(delta: float) -> void:
 	# Rifle pose: raised and level while attacking, dipped while reloading,
 	# kicked back briefly on each shot. Muzzle flash decays fast.
-	if _rifle_group != null:
+	if _rifle_group != null and not _rifle_dropped:
+		# Positive rotation.x raises the muzzle (-Z) in Godot, so a
+		# dipped idle/reload pose is negative and recoil kick is positive.
 		var target_pitch := 0.0
 		if combat_state == CombatState.RELOAD:
-			target_pitch = 0.45
+			target_pitch = -0.38
 		elif combat_state != CombatState.ATTACK:
-			target_pitch = 0.28
+			target_pitch = -0.20
 		_fire_kick = move_toward(_fire_kick, 0.0, delta * 0.6)
-		_rifle_group.rotation.x = lerpf(_rifle_group.rotation.x, target_pitch - _fire_kick, clampf(delta * 9.0, 0.0, 1.0))
-		_rifle_group.position.z = -0.24 + _fire_kick * 0.35
+		_rifle_group.rotation.x = lerpf(_rifle_group.rotation.x, target_pitch + _fire_kick, clampf(delta * 9.0, 0.0, 1.0))
+		_rifle_group.position.z = _rifle_base_position.z + _fire_kick * 0.35
 	if _flash_time > 0.0:
 		_flash_time -= delta
 		if _flash_time <= 0.0:
@@ -387,7 +472,7 @@ func _process(delta: float) -> void:
 				_enemy_flash_light.light_energy = 0.0
 
 func _on_fired_visuals() -> void:
-	_fire_kick = 0.16
+	_fire_kick = 0.10
 	_flash_time = 0.05
 	if _enemy_flash != null:
 		_enemy_flash.visible = true
@@ -431,6 +516,7 @@ func _setup_procedural_visual() -> void:
 	_rifle_group = Node3D.new()
 	_rifle_group.name = "RifleGroup"
 	_rifle_group.position = Vector3(0.16, 0.42, -0.18)
+	_rifle_base_position = _rifle_group.position
 	visual_root.add_child(_rifle_group)
 	_enemy_box("RifleStock", Vector3(0.055, 0.09, 0.55), Vector3(0.0, -0.02, -0.18), wood, Vector3.ZERO, _rifle_group)
 	_enemy_cylinder("RifleBarrel", 0.016, 0.55, Vector3(0.0, 0.035, -0.55), metal, Vector3(PI * 0.5, 0.0, 0.0), _rifle_group)
@@ -475,30 +561,37 @@ func _setup_downloaded_visual() -> bool:
 	# part runs along +X with the muzzle at +X; rotation.y=+PI/2 turns
 	# the muzzle to -Z (Phase 7 fix: it previously pointed backwards
 	# into the body, so the enemy looked unarmed).
+	# Phase 8: pivot at the pistol grip (enemy-local (0.20, 1.40, -0.02),
+	# stock butt against the right shoulder) so aim/reload/kick rotate
+	# the rifle around the hands instead of swinging it off them. STG
+	# child offsets keep the mesh exactly where the probe measured it:
+	# barrel y~1.68, receiver y~1.50, grip y~1.40, handguard bottom
+	# y~1.63 (enemy-local).
 	_rifle_group = Node3D.new()
 	_rifle_group.name = "RifleGroup"
-	_rifle_group.position = Vector3(0.20, 0.34, -0.24)
+	_rifle_group.position = Vector3(0.20, 0.47, -0.02)
+	_rifle_base_position = _rifle_group.position
 	visual_root.add_child(_rifle_group)
 	var stg := GLTFAssetLoader.instantiate_weapons_pack_part("STG 44_28")
 	if stg != null:
 		stg.name = "DownloadedSTG44"
 		stg.rotation.y = PI * 0.5
 		stg.scale = Vector3.ONE * 1.18
-		stg.position = Vector3(0.0, 0.0, -0.18)
+		stg.position = Vector3(0.0, -0.21, -0.40)
 		_rifle_group.add_child(stg)
 		var mag := GLTFAssetLoader.instantiate_weapons_pack_part("STG 44 Maganize_32")
 		if mag != null:
 			mag.name = "DownloadedSTG44Magazine"
 			mag.rotation.y = PI * 0.5
 			mag.scale = Vector3.ONE * 1.18
-			mag.position = Vector3(0.0, -0.13, -0.30)
+			mag.position = Vector3(0.0, -0.34, -0.52)
 			_rifle_group.add_child(mag)
 	_add_holding_arms()
 	_enemy_flash = MeshInstance3D.new()
 	_enemy_flash.name = "EnemyMuzzleFlash"
 	var flash_mesh := SphereMesh.new()
-	flash_mesh.radius = 0.07
-	flash_mesh.height = 0.14
+	flash_mesh.radius = 0.055
+	flash_mesh.height = 0.11
 	flash_mesh.radial_segments = 8
 	flash_mesh.rings = 4
 	_enemy_flash.mesh = flash_mesh
@@ -510,7 +603,8 @@ func _setup_downloaded_visual() -> bool:
 	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_enemy_flash.material_override = flash_mat
 	_enemy_flash.scale = Vector3(1.0, 1.0, 2.4)
-	_enemy_flash.position = Vector3(0.0, 0.03, -0.72)
+	# On the barrel tip (was 0.48 m below it).
+	_enemy_flash.position = Vector3(0.0, 0.30, -0.88)
 	_enemy_flash.visible = false
 	_rifle_group.add_child(_enemy_flash)
 	_enemy_flash_light = OmniLight3D.new()
@@ -560,30 +654,87 @@ void fragment() {
 	for child in root.get_children():
 		_clip_model_arms(child)
 
-## Phase 7: the downloaded soldier is a static mesh with arms at its
-## sides, so add uniform sleeves + hands that visibly hold the rifle:
-## right hand on the pistol grip, left hand under the foregrip. The
-## arms live in the rifle group so aim/reload/fire poses move together.
+## Phase 8: holding arms on MEASURED STG 44 points (probe of the actual
+## mesh, rifle-group local): pistol grip (0, 0.0, -0.14), handguard
+## underside (0, 0.23, -0.56), shoulders ( +/-0.24, 0.10, 0.06 ) rel
+## Visual -> group local right (0.04, 0.02, 0.08), left (-0.44, 0.02, 0.08).
+## Before, hands sat 0.25-0.49 m BELOW the rifle on hanging cylinders.
 func _add_holding_arms() -> void:
-	var uniform := _enemy_material(Color(0.30, 0.34, 0.26))
+	var uniform := _enemy_material(Color(0.27, 0.30, 0.24))
 	var skin := _enemy_material(Color(0.72, 0.55, 0.42))
-	_enemy_limb("RightHoldingArm", Vector3(0.20, 0.10, 0.28), Vector3(0.02, -0.10, 0.02), 0.047, uniform)
-	_enemy_limb("RightHoldingForearm", Vector3(0.02, -0.10, 0.02), Vector3(0.0, -0.07, -0.10), 0.040, uniform)
-	_enemy_limb("LeftHoldingArm", Vector3(-0.42, 0.08, 0.24), Vector3(-0.16, -0.16, -0.18), 0.047, uniform)
-	_enemy_limb("LeftHoldingForearm", Vector3(-0.16, -0.16, -0.18), Vector3(-0.01, -0.06, -0.42), 0.040, uniform)
-	for entry in [["RightGripHand", Vector3(0.0, -0.07, -0.12)], ["LeftForegripHand", Vector3(0.0, -0.05, -0.44)]]:
-		var hand := MeshInstance3D.new()
-		hand.name = entry[0]
-		var sphere := SphereMesh.new()
-		sphere.radius = 0.055
-		sphere.height = 0.11
-		sphere.radial_segments = 10
-		sphere.rings = 6
-		hand.mesh = sphere
-		hand.material_override = skin
-		hand.scale = Vector3(0.85, 0.75, 1.25)
-		hand.position = entry[1]
-		_rifle_group.add_child(hand)
+	_arms_group = Node3D.new()
+	_arms_group.name = "HoldingArms"
+	_rifle_group.add_child(_arms_group)
+	# Right arm: shoulder -> elbow out/down -> hand on the pistol grip.
+	var r_shoulder := Vector3(0.05, 0.11, 0.09)
+	var r_elbow := Vector3(0.17, -0.20, 0.10)
+	var r_hand := Vector3(0.0, -0.02, -0.14)
+	_enemy_limb("RightHoldingArm", r_shoulder, r_elbow, 0.052, uniform)
+	_enemy_limb("RightHoldingForearm", r_elbow, r_hand + Vector3(0.035, -0.03, 0.05), 0.044, uniform)
+	_enemy_joint("RightShoulderJoint", r_shoulder, 0.062, uniform)
+	_enemy_joint("RightElbowJoint", r_elbow, 0.050, uniform)
+	# Left arm: shoulder across the chest -> elbow -> hand under handguard.
+	var l_shoulder := Vector3(-0.43, 0.11, 0.09)
+	var l_elbow := Vector3(-0.30, -0.22, -0.16)
+	var l_hand := Vector3(0.0, 0.21, -0.56)
+	_enemy_limb("LeftHoldingArm", l_shoulder, l_elbow, 0.052, uniform)
+	_enemy_limb("LeftHoldingForearm", l_elbow, l_hand + Vector3(-0.03, -0.05, 0.05), 0.044, uniform)
+	_enemy_joint("LeftShoulderJoint", l_shoulder, 0.062, uniform)
+	_enemy_joint("LeftElbowJoint", l_elbow, 0.050, uniform)
+	_build_enemy_hand("RightGripHand", r_hand, 1.0, skin, 0.026, 0.075, false)
+	_build_enemy_hand("LeftForegripHand", l_hand, -1.0, skin, 0.028, 0.045, true)
+
+## Hand wrapped on the rifle: palm ellipsoid plus finger segments that
+## follow the grip ellipse (under the pistol grip / over the handguard).
+func _build_enemy_hand(label: String, centre: Vector3, side: float,
+		skin: Material, rx: float, ry: float, over_top: bool) -> void:
+	var hand := Node3D.new()
+	hand.name = label
+	hand.position = centre
+	_arms_group.add_child(hand)
+	var palm := MeshInstance3D.new()
+	palm.name = "Palm"
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.045
+	sphere.height = 0.09
+	sphere.radial_segments = 10
+	sphere.rings = 6
+	palm.mesh = sphere
+	palm.material_override = skin
+	palm.scale = Vector3(0.75, 1.05, 1.35)
+	palm.position = Vector3(side * (rx + 0.008), -ry * 0.3, 0.0)
+	hand.add_child(palm)
+	for f in 4:
+		var z := -0.032 + float(f) * 0.021
+		var prev := Vector3.ZERO
+		for seg in 5:
+			var t := float(seg) / 4.0
+			var angle: float
+			if over_top:
+				angle = lerpf(PI * 1.05, PI * -0.05, t)
+			else:
+				angle = lerpf(-PI * 0.05, -PI * 1.05, t)
+			var point := Vector3(cos(angle) * (rx + 0.004), sin(angle) * (ry + 0.004), z)
+			if seg > 0:
+				_enemy_limb_in(hand, "Finger%d_%d" % [f, seg - 1], prev, point,
+					0.0105 - float(seg) * 0.0011, skin)
+			prev = point
+	var thumb_base := Vector3(side * (rx + 0.012), -ry * 0.5, 0.045)
+	var thumb_tip := Vector3(side * rx * 0.4, ry + 0.008, 0.0)
+	_enemy_limb_in(hand, "Thumb0", thumb_base, thumb_tip, 0.011, skin)
+
+func _enemy_joint(label: String, at: Vector3, radius: float, material: Material) -> void:
+	var joint := MeshInstance3D.new()
+	joint.name = label
+	var sphere := SphereMesh.new()
+	sphere.radius = radius
+	sphere.height = radius * 2.0
+	sphere.radial_segments = 10
+	sphere.rings = 6
+	joint.mesh = sphere
+	joint.material_override = material
+	joint.position = at
+	_arms_group.add_child(joint)
 
 func _enemy_limb(label: String, from: Vector3, to: Vector3, radius: float, material: Material) -> void:
 	var limb := MeshInstance3D.new()
@@ -599,7 +750,23 @@ func _enemy_limb(label: String, from: Vector3, to: Vector3, radius: float, mater
 	var direction := (to - from).normalized()
 	if direction.length() > 0.001:
 		limb.transform.basis = Basis(Quaternion(Vector3.UP, direction))
-	_rifle_group.add_child(limb)
+	(_arms_group if _arms_group != null else _rifle_group).add_child(limb)
+
+func _enemy_limb_in(parent: Node3D, label: String, from: Vector3, to: Vector3, radius: float, material: Material) -> void:
+	var limb := MeshInstance3D.new()
+	limb.name = label
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius * 1.12
+	cyl.height = from.distance_to(to)
+	cyl.radial_segments = 8
+	limb.mesh = cyl
+	limb.material_override = material
+	limb.position = (from + to) * 0.5
+	var direction := (to - from).normalized()
+	if direction.length() > 0.001:
+		limb.transform.basis = Basis(Quaternion(Vector3.UP, direction))
+	parent.add_child(limb)
 
 func _enemy_material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

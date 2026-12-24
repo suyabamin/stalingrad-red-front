@@ -34,19 +34,20 @@ func get_active_enemies() -> Array[Node3D]:
 	return result
 
 func _on_mission_prepared(_definition: MissionDefinition) -> void:
-	_cleanup()
+	_cleanup(false)
 	_run_id = MissionManager.mission_run_id
 
 func _on_objective_started(objective: ObjectiveDefinition, _number: int, _total: int) -> void:
 	if _run_id != MissionManager.mission_run_id:
-		_cleanup()
+		_cleanup(false)
 		_run_id = MissionManager.mission_run_id
 	if objective.encounter == null:
-		_cleanup()
+		# Phase 8: objective advanced — corpses stay on the battlefield.
+		_cleanup(true)
 		return
 	if _objective_id == objective.objective_id and _run_id == MissionManager.mission_run_id:
 		return
-	_cleanup()
+	_cleanup(true)
 	_objective_id = objective.objective_id
 	_encounter = objective.encounter
 	_next_spawn = 0
@@ -113,15 +114,18 @@ func _report_clear(callback_run: int, callback_objective: StringName) -> void:
 		MissionManager.report_objective_encounter_cleared(callback_objective, callback_run)
 
 func _on_mission_ended(_mission_id: String, _reason: String) -> void:
-	_cleanup()
+	_cleanup(false)
 
 func _on_mission_completed(_mission_id: String) -> void:
-	_cleanup()
+	_cleanup(false)
 
 func _is_active(expected_run: int, expected_objective: StringName) -> bool:
 	return expected_run == _run_id and expected_run == MissionManager.mission_run_id and expected_objective == _objective_id and MissionManager.mission_state == MissionManager.MissionState.ACTIVE
 
-func _cleanup() -> void:
+## Phase 8: with keep_corpses, dead enemies and their dropped rifles
+## remain for the whole mission instead of vanishing when the objective
+## advances; only mission end / restart / a new run clears everything.
+func _cleanup(keep_corpses: bool) -> void:
 	_run_id = MissionManager.mission_run_id
 	_objective_id = &""
 	_encounter = null
@@ -130,4 +134,11 @@ func _cleanup() -> void:
 	_spawning = false
 	_living.clear()
 	for child in get_children():
+		if keep_corpses and _is_corpse_part(child):
+			continue
 		child.queue_free()
+
+func _is_corpse_part(child: Node) -> bool:
+	if child.has_meta("corpse_part"):
+		return true
+	return child.get("is_dead") == true
