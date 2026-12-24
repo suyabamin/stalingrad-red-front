@@ -123,11 +123,11 @@ func _build_briefing_screen() -> void:
 	var box := _screen("briefing")
 	_briefing_title = _title(box, "", 32)
 	_briefing_body = _title(box, "", 16)
-	_button(box, "START MISSION", func() -> void: GameManager.start_mission_from_menu())
+	_button(box, "START MISSION", func() -> void: GameManager.start_mission_from_menu(_selected_mission_id))
 	_button(box, "BACK", func() -> void: show_screen("missions"))
 
 func _show_briefing() -> void:
-	var definition: MissionDefinition = load("res://resources/missions/mission_01.tres")
+	var definition: MissionDefinition = load("res://resources/missions/%s.tres" % _selected_mission_id)
 	_briefing_title.text = definition.title.to_upper()
 	var lines: Array[String] = [definition.historical_context, "", definition.briefing, "", "OBJECTIVES"]
 	for i in range(definition.objectives.size()):

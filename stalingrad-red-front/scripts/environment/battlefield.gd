@@ -12,6 +12,17 @@ const PHASE_05B1_SANDBAG: PackedScene = preload("res://assets/models/phase_5b/sa
 const PHASE_05B1_CRATE: PackedScene = preload("res://assets/models/phase_5b/old_military_crate_2k.gltf/old_military_crate_2k.gltf")
 
 func _ready() -> void:
+	var mission_id := GameManager.selected_mission_id
+	if mission_id != "mission_01":
+		var definition: MissionDefinition = load("res://resources/missions/%s.tres" % mission_id)
+		if definition != null:
+			MissionEnvironment.build(self, definition)
+			var player := get_parent().get_node_or_null("Player") as Node3D
+			if player != null:
+				player.position = definition.player_spawn
+			MissionManager.prepare_mission(definition)
+			return
+		push_error("Mission definition missing for %s; falling back to Mission 01." % mission_id)
 	_build_battlefield()
 	_build_navigation()
 	_build_objective_triggers()

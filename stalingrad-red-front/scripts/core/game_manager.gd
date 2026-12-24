@@ -11,6 +11,7 @@ const MISSION_SCENE := "res://scenes/main/main.tscn"
 
 var current_player: Node3D
 var pending_checkpoint: Dictionary = {}
+var selected_mission_id: String = "mission_01"
 
 func register_player(player: Node3D) -> void:
 	current_player = player
@@ -31,7 +32,8 @@ func set_paused(value: bool) -> void:
 	get_tree().paused = value
 	pause_changed.emit(value)
 
-func start_mission_from_menu() -> void:
+func start_mission_from_menu(mission_id: String = "mission_01") -> void:
+	selected_mission_id = mission_id
 	pending_checkpoint = {}
 	get_tree().paused = false
 	get_tree().change_scene_to_file(MISSION_SCENE)
@@ -40,6 +42,7 @@ func continue_from_checkpoint() -> bool:
 	if not SaveManager.has_checkpoint():
 		return false
 	pending_checkpoint = SaveManager.checkpoint.duplicate(true)
+	selected_mission_id = String(pending_checkpoint.get("mission_id", "mission_01"))
 	get_tree().paused = false
 	get_tree().change_scene_to_file(MISSION_SCENE)
 	return true

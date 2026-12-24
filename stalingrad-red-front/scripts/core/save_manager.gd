@@ -8,11 +8,11 @@ signal progress_changed
 const SAVE_PATH := "user://campaign_save.json"
 const MISSIONS: Array[Dictionary] = [
 	{"id": "mission_01", "title": "Across the Volga", "playable": true},
-	{"id": "mission_02", "title": "The Ruined Streets", "playable": false},
-	{"id": "mission_03", "title": "House of Resistance", "playable": false},
-	{"id": "mission_04", "title": "Factory District", "playable": false},
-	{"id": "mission_05", "title": "Encirclement", "playable": false},
-	{"id": "mission_06", "title": "The Final Stand", "playable": false},
+	{"id": "mission_02", "title": "The Ruined Streets", "playable": true},
+	{"id": "mission_03", "title": "House of Resistance", "playable": true},
+	{"id": "mission_04", "title": "Factory District", "playable": true},
+	{"id": "mission_05", "title": "Encirclement", "playable": true},
+	{"id": "mission_06", "title": "The Final Stand", "playable": true},
 ]
 
 var save_path: String = SAVE_PATH

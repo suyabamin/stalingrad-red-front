@@ -79,7 +79,7 @@ func _ready() -> void:
 	reticle.add_theme_font_size_override("font_size", 24)
 	root.add_child(reticle)
 	var hint := Label.new()
-	hint.text = "MISSION 01  |  WASD MOVE  |  SHIFT SPRINT  |  CTRL CROUCH  |  E INTERACT  |  SPACE JUMP  |  ESC RELEASE MOUSE"
+	hint.text = "%s  |  WASD MOVE  |  SHIFT SPRINT  |  CTRL CROUCH  |  E INTERACT  |  SPACE JUMP  |  ESC RELEASE MOUSE" % GameManager.selected_mission_id.replace("_", " ").to_upper()
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	hint.offset_left = 20
 	hint.offset_top = -38
@@ -408,7 +408,10 @@ func _on_mission_completed(mission_id: String) -> void:
 	SaveManager.complete_mission(mission_id)
 	briefing_panel.visible = false
 	death_panel.visible = false
-	completion_progress_label.text = "Across the Volga  |  %d / %d objectives complete" % [MissionManager.completed_objective_count, MissionManager.get_objective_count()]
+	var title := MissionManager.current_definition.title if MissionManager.current_definition != null else "Mission"
+	completion_progress_label.text = "%s  |  %d / %d objectives complete" % [title, MissionManager.completed_objective_count, MissionManager.get_objective_count()]
+	if SaveManager.is_campaign_complete():
+		completion_progress_label.text += "\nCAMPAIGN COMPLETE — the city holds. Thank you for playing."
 	completion_panel.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	GameManager.set_paused(true)
