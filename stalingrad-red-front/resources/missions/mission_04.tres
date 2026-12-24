@@ -1,0 +1,78 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/missions/mission_definition.gd" id="1_mission"]
+[ext_resource type="Script" path="res://scripts/missions/objective_definition.gd" id="2_objective"]
+[ext_resource type="Script" path="res://scripts/missions/encounter_definition.gd" id="3_encounter"]
+
+[sub_resource type="Resource" id="Encounter_factory_gate"]
+script = ExtResource("3_encounter")
+encounter_id = &"factory_gate_encounter"
+spawn_positions = Array[Vector3]([Vector3(4, 0, -14), Vector3(-4, 0, -18)])
+max_simultaneous_enemies = 2
+
+[sub_resource type="Resource" id="Objective_factory_gate"]
+script = ExtResource("2_objective")
+objective_id = &"factory_gate"
+display_name = "Enter the Factory Hall"
+description = "Move into the hall and clear the first bay."
+trigger_position = Vector3(0, 0, -4)
+encounter = SubResource("Encounter_factory_gate")
+
+[sub_resource type="Resource" id="Encounter_machine_bay"]
+script = ExtResource("3_encounter")
+encounter_id = &"machine_bay_encounter"
+spawn_positions = Array[Vector3]([Vector3(5, 0, -40), Vector3(-5, 0, -44), Vector3(0, 0, -48)])
+max_simultaneous_enemies = 3
+
+[sub_resource type="Resource" id="Objective_machine_bay"]
+script = ExtResource("2_objective")
+objective_id = &"machine_bay"
+display_name = "Clear the Machine Bay"
+description = "Fight between the machine blocks and secure the bay."
+trigger_position = Vector3(0, 0, -30)
+encounter = SubResource("Encounter_machine_bay")
+
+[sub_resource type="Resource" id="Encounter_conveyor_line"]
+script = ExtResource("3_encounter")
+encounter_id = &"conveyor_line_encounter"
+spawn_positions = Array[Vector3]([Vector3(5, 0, -64), Vector3(-5, 0, -68), Vector3(0, 0, -72)])
+max_simultaneous_enemies = 3
+
+[sub_resource type="Resource" id="Objective_conveyor_line"]
+script = ExtResource("2_objective")
+objective_id = &"conveyor_line"
+display_name = "Secure the Conveyor Line"
+description = "Clear the defenders along the conveyor line."
+trigger_position = Vector3(0, 0, -54)
+encounter = SubResource("Encounter_conveyor_line")
+
+[sub_resource type="Resource" id="Encounter_loading_area"]
+script = ExtResource("3_encounter")
+encounter_id = &"loading_area_encounter"
+spawn_positions = Array[Vector3]([Vector3(5, 0, -90), Vector3(-5, 0, -94), Vector3(4, 0, -98), Vector3(-4, 0, -101), Vector3(0, 0, -104)])
+max_simultaneous_enemies = 3
+
+[sub_resource type="Resource" id="Objective_loading_area"]
+script = ExtResource("2_objective")
+objective_id = &"loading_area"
+display_name = "Take the Loading Area"
+description = "Eliminate the defenders of the far loading area."
+trigger_position = Vector3(0, 0, -80)
+encounter = SubResource("Encounter_loading_area")
+
+[sub_resource type="Resource" id="Objective_factory_rally"]
+script = ExtResource("2_objective")
+objective_id = &"factory_rally"
+display_name = "Reach the Rally Point"
+description = "Proceed to the marked rally point."
+trigger_position = Vector3(0, 0, -104)
+
+[resource]
+script = ExtResource("1_mission")
+mission_id = &"mission_04"
+title = "Factory District"
+historical_context = "Battle of Stalingrad, 1942. The northern factory districts saw some of the heaviest fighting; this is a fictional scenario inspired by that setting."
+briefing = "Fictional orders: Advance through the factory hall. Use the machinery and pillars for cover, clear each bay, and secure the far loading area."
+objectives = Array[ExtResource("2_objective")]([SubResource("Objective_factory_gate"), SubResource("Objective_machine_bay"), SubResource("Objective_conveyor_line"), SubResource("Objective_loading_area"), SubResource("Objective_factory_rally")])
+environment_id = &"factory_district"
+player_spawn = Vector3(0, 0.08, 26)

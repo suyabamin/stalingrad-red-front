@@ -1,0 +1,78 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/missions/mission_definition.gd" id="1_mission"]
+[ext_resource type="Script" path="res://scripts/missions/objective_definition.gd" id="2_objective"]
+[ext_resource type="Script" path="res://scripts/missions/encounter_definition.gd" id="3_encounter"]
+
+[sub_resource type="Resource" id="Encounter_first_trench"]
+script = ExtResource("3_encounter")
+encounter_id = &"first_trench_encounter"
+spawn_positions = Array[Vector3]([Vector3(5, 0, -20), Vector3(-5, 0, -24), Vector3(0, 0, -28)])
+max_simultaneous_enemies = 3
+
+[sub_resource type="Resource" id="Objective_first_trench"]
+script = ExtResource("2_objective")
+objective_id = &"first_trench"
+display_name = "Break the First Trench Line"
+description = "Cross the open ground and clear the first trench."
+trigger_position = Vector3(0, 0, -10)
+encounter = SubResource("Encounter_first_trench")
+
+[sub_resource type="Resource" id="Encounter_wreck_field"]
+script = ExtResource("3_encounter")
+encounter_id = &"wreck_field_encounter"
+spawn_positions = Array[Vector3]([Vector3(6, 0, -48), Vector3(-6, 0, -52), Vector3(3, 0, -56), Vector3(-3, 0, -58)])
+max_simultaneous_enemies = 3
+
+[sub_resource type="Resource" id="Objective_wreck_field"]
+script = ExtResource("2_objective")
+objective_id = &"wreck_field"
+display_name = "Clear the Wreck Field"
+description = "Fight past the knocked-out armour and secure the field."
+trigger_position = Vector3(0, 0, -38)
+encounter = SubResource("Encounter_wreck_field")
+
+[sub_resource type="Resource" id="Encounter_second_trench"]
+script = ExtResource("3_encounter")
+encounter_id = &"second_trench_encounter"
+spawn_positions = Array[Vector3]([Vector3(6, 0, -74), Vector3(-6, 0, -78), Vector3(3, 0, -82), Vector3(-3, 0, -84)])
+max_simultaneous_enemies = 4
+
+[sub_resource type="Resource" id="Objective_second_trench"]
+script = ExtResource("2_objective")
+objective_id = &"second_trench"
+display_name = "Break the Second Trench Line"
+description = "Clear the next trench line and its defenders."
+trigger_position = Vector3(0, 0, -64)
+encounter = SubResource("Encounter_second_trench")
+
+[sub_resource type="Resource" id="Encounter_last_line"]
+script = ExtResource("3_encounter")
+encounter_id = &"last_line_encounter"
+spawn_positions = Array[Vector3]([Vector3(6, 0, -100), Vector3(-6, 0, -104), Vector3(4, 0, -108), Vector3(-4, 0, -110), Vector3(0, 0, -112)])
+max_simultaneous_enemies = 4
+
+[sub_resource type="Resource" id="Objective_last_line"]
+script = ExtResource("2_objective")
+objective_id = &"last_line"
+display_name = "Break the Last Line"
+description = "Eliminate the defenders of the final trench line."
+trigger_position = Vector3(0, 0, -90)
+encounter = SubResource("Encounter_last_line")
+
+[sub_resource type="Resource" id="Objective_encirclement_rally"]
+script = ExtResource("2_objective")
+objective_id = &"encirclement_rally"
+display_name = "Reach the Rally Point"
+description = "Proceed to the marked rally point."
+trigger_position = Vector3(0, 0, -112)
+
+[resource]
+script = ExtResource("1_mission")
+mission_id = &"mission_05"
+title = "Encirclement"
+historical_context = "Operation Uranus, November 1942. Soviet offensives encircled the Axis forces at Stalingrad; this is a fictional scenario inspired by that operation."
+briefing = "Fictional orders: The offensive is moving. Cross the open ground, break each trench line, and keep advancing. Expect heavier resistance as you go."
+objectives = Array[ExtResource("2_objective")]([SubResource("Objective_first_trench"), SubResource("Objective_wreck_field"), SubResource("Objective_second_trench"), SubResource("Objective_last_line"), SubResource("Objective_encirclement_rally")])
+environment_id = &"encirclement"
+player_spawn = Vector3(0, 0.08, 26)

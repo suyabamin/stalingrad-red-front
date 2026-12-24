@@ -1,0 +1,78 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/missions/mission_definition.gd" id="1_mission"]
+[ext_resource type="Script" path="res://scripts/missions/objective_definition.gd" id="2_objective"]
+[ext_resource type="Script" path="res://scripts/missions/encounter_definition.gd" id="3_encounter"]
+
+[sub_resource type="Resource" id="Encounter_outer_line"]
+script = ExtResource("3_encounter")
+encounter_id = &"outer_line_encounter"
+spawn_positions = Array[Vector3]([Vector3(4, 0, -24), Vector3(-4, 0, -28), Vector3(0, 0, -32)])
+max_simultaneous_enemies = 3
+
+[sub_resource type="Resource" id="Objective_outer_line"]
+script = ExtResource("2_objective")
+objective_id = &"outer_line"
+display_name = "Break the Outer Sandbag Line"
+description = "Advance and clear the first defensive line."
+trigger_position = Vector3(0, 0, -14)
+encounter = SubResource("Encounter_outer_line")
+
+[sub_resource type="Resource" id="Encounter_obstacle_field"]
+script = ExtResource("3_encounter")
+encounter_id = &"obstacle_field_encounter"
+spawn_positions = Array[Vector3]([Vector3(5, 0, -48), Vector3(-5, 0, -52), Vector3(3, 0, -56), Vector3(-3, 0, -58)])
+max_simultaneous_enemies = 3
+
+[sub_resource type="Resource" id="Objective_obstacle_field"]
+script = ExtResource("2_objective")
+objective_id = &"obstacle_field"
+display_name = "Cross the Obstacle Field"
+description = "Fight through the anti-tank obstacles."
+trigger_position = Vector3(0, 0, -38)
+encounter = SubResource("Encounter_obstacle_field")
+
+[sub_resource type="Resource" id="Encounter_inner_line"]
+script = ExtResource("3_encounter")
+encounter_id = &"inner_line_encounter"
+spawn_positions = Array[Vector3]([Vector3(5, 0, -70), Vector3(-5, 0, -74), Vector3(3, 0, -77), Vector3(-3, 0, -79)])
+max_simultaneous_enemies = 4
+
+[sub_resource type="Resource" id="Objective_inner_line"]
+script = ExtResource("2_objective")
+objective_id = &"inner_line"
+display_name = "Break the Inner Line"
+description = "Clear the inner sandbag line and its defenders."
+trigger_position = Vector3(0, 0, -62)
+encounter = SubResource("Encounter_inner_line")
+
+[sub_resource type="Resource" id="Encounter_strongpoint"]
+script = ExtResource("3_encounter")
+encounter_id = &"strongpoint_encounter"
+spawn_positions = Array[Vector3]([Vector3(4, 0, -84), Vector3(-4, 0, -85), Vector3(3, 0, -87), Vector3(-3, 0, -87), Vector3(0, 0, -86)])
+max_simultaneous_enemies = 4
+
+[sub_resource type="Resource" id="Objective_strongpoint"]
+script = ExtResource("2_objective")
+objective_id = &"strongpoint"
+display_name = "Clear the Strongpoint"
+description = "Eliminate the last defenders inside the strongpoint."
+trigger_position = Vector3(0, 0, -80)
+encounter = SubResource("Encounter_strongpoint")
+
+[sub_resource type="Resource" id="Objective_final_rally"]
+script = ExtResource("2_objective")
+objective_id = &"final_rally"
+display_name = "Reach the Final Rally Point"
+description = "Proceed to the final rally point. The district is yours."
+trigger_position = Vector3(0, 0, -92)
+
+[resource]
+script = ExtResource("1_mission")
+mission_id = &"mission_06"
+title = "The Final Stand"
+historical_context = "Battle of Stalingrad, winter 1942-43. The encircled forces were reduced street by street; this is a fictional scenario inspired by that setting."
+briefing = "Fictional orders: One strongpoint remains. Break the sandbag lines, clear the strongpoint building, and end the fight for this district."
+objectives = Array[ExtResource("2_objective")]([SubResource("Objective_outer_line"), SubResource("Objective_obstacle_field"), SubResource("Objective_inner_line"), SubResource("Objective_strongpoint"), SubResource("Objective_final_rally")])
+environment_id = &"final_stand"
+player_spawn = Vector3(0, 0.08, 26)
