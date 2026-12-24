@@ -9,10 +9,14 @@ const AMMO_PICKUP_SCRIPT = preload("res://scripts/interaction/ammo_pickup.gd")
 const FLAG_BUILDER = preload("res://scripts/environment/flag_builder.gd")
 const STATIC_BATCHER = preload("res://scripts/environment/static_batcher.gd")
 const DESTROYED_CITY = preload("res://scripts/environment/destroyed_city.gd")
-const PHASE_05B1_HOUSE: PackedScene = preload("res://assets/models/phase_5b/ruined_house_low_poly/scene.gltf")
-const PHASE_05B1_RUBBLE: PackedScene = preload("res://assets/models/phase_5b/rubble_pile_game_ready__2k_pbr/scene.gltf")
-const PHASE_05B1_SANDBAG: PackedScene = preload("res://assets/models/phase_5b/sandbag-wall-segment.glb")
-const PHASE_05B1_CRATE: PackedScene = preload("res://assets/models/phase_5b/old_military_crate_2k.gltf/old_military_crate_2k.gltf")
+# Phase 10.1: path constants, loaded at runtime via GLTFDocument.
+# Preloading .gltf/.glb PackedScenes requires the editor import cache
+# (.godot/imported/*.scn); on a fresh clone run directly they fail to
+# parse and this whole script (and the mission) fails to load.
+const PHASE_05B1_HOUSE := "res://assets/models/phase_5b/ruined_house_low_poly/scene.gltf"
+const PHASE_05B1_RUBBLE := "res://assets/models/phase_5b/rubble_pile_game_ready__2k_pbr/scene.gltf"
+const PHASE_05B1_SANDBAG := "res://assets/models/phase_5b/sandbag-wall-segment.glb"
+const PHASE_05B1_CRATE := "res://assets/models/phase_5b/old_military_crate_2k.gltf/old_military_crate_2k.gltf"
 
 func _ready() -> void:
 	var mission_id := GameManager.selected_mission_id
@@ -59,8 +63,8 @@ func _add_ammo_pickups() -> void:
 		pickup.position = entry[1]
 		add_child(pickup)
 
-func _add_pilot_model(label: String, packed: PackedScene, at: Vector3, yaw: float, model_scale: Vector3) -> void:
-	var model := packed.instantiate() as Node3D
+func _add_pilot_model(label: String, model_path: String, at: Vector3, yaw: float, model_scale: Vector3) -> void:
+	var model := GLTFAssetLoader.instantiate_gltf(model_path)
 	if model == null:
 		push_error("Phase 5B.1 asset did not instantiate as Node3D: %s" % label)
 		return

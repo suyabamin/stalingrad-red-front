@@ -12,6 +12,18 @@ class_name Phase5CAtmosphere
 var _is_low_quality: bool = false
 
 func _ready() -> void:
+	# Phase 10.1: assign the soft-particle texture at runtime; the
+	# material .tres referenced the imported .ctex, which does not
+	# exist on a fresh clone run without an editor import.
+	var soft := EnvironmentMaterialLibrary.load_texture_runtime(
+		"res://assets/textures/environment/particle_soft.png")
+	if soft != null:
+		for emitter in get_emitters():
+			var quad := emitter.mesh as QuadMesh
+			if quad != null and quad.material is StandardMaterial3D:
+				var mat := (quad.material as StandardMaterial3D).duplicate() as StandardMaterial3D
+				mat.albedo_texture = soft
+				quad.material = mat
 	# Ensure emitters are running
 	for emitter in get_emitters():
 		emitter.emitting = true

@@ -1,27 +1,110 @@
 extends RefCounted
 class_name EnvironmentMaterialLibrary
-## Shared, opaque materials for the Mission 01 battlefield.
+## Shared, opaque materials for the battlefield.
+##
+## Phase 10.1: materials are built in code and their textures are loaded
+## straight from the source JPG/PNG files with Image.load_from_file().
+## The previous .tres materials referenced imported textures
+## (res://.godot/imported/*.ctex); on a fresh clone/pull run directly
+## with `godot --path ...` (no editor import step) those .ctex files do
+## not exist, every texture failed to load, and the whole environment
+## rendered white/grey. Loading the source images at runtime makes a
+## fresh pull + direct run show the real textures with no editor step.
+## The .tres files under resources/environment/materials/ remain as the
+## editor-side reference definitions with identical values.
 
-const MATERIALS: Dictionary = {
-	&"earth": preload("res://resources/environment/materials/earth.tres"),
-	&"mud": preload("res://resources/environment/materials/mud.tres"),
-	&"road": preload("res://resources/environment/materials/road.tres"),
-	&"brick": preload("res://resources/environment/materials/brick.tres"),
-	&"brick_dark": preload("res://resources/environment/materials/brick_dark.tres"),
-	&"concrete": preload("res://resources/environment/materials/concrete.tres"),
-	&"dark_concrete": preload("res://resources/environment/materials/dark_concrete.tres"),
-	&"wood": preload("res://resources/environment/materials/wood.tres"),
-	&"weathered_wood": preload("res://resources/environment/materials/weathered_wood.tres"),
-	&"metal": preload("res://resources/environment/materials/metal.tres"),
-	&"rusted_metal": preload("res://resources/environment/materials/rusted_metal.tres"),
-	&"rubble": preload("res://resources/environment/materials/rubble.tres"),
-	&"plaster": preload("res://resources/environment/materials/plaster.tres"),
-	&"factory_brick": preload("res://resources/environment/materials/factory_brick.tres"),
-	&"burned": preload("res://resources/environment/materials/burned.tres"),
-	&"window_dark": preload("res://resources/environment/materials/window_dark.tres"),
-	&"water": preload("res://resources/environment/materials/water.tres"),
+const TEX_DIR := "res://assets/textures/environment/"
+const POLYHAVEN_DIR := TEX_DIR + "polyhaven/"
+
+## id -> [albedo_color, roughness, metallic, diffuse_path, normal_path, uv1_scale]
+const SPECS: Dictionary = {
+	&"earth": [Color(0.75, 0.72, 0.68), 0.96, 0.0, POLYHAVEN_DIR + "burned_ground_01_Diffuse.jpg", POLYHAVEN_DIR + "burned_ground_01_nor_gl.jpg", Vector3(10, 20, 1)],
+	&"mud": [Color(0.37, 0.31, 0.23), 0.94, 0.0, TEX_DIR + "mud_surface.png", "", Vector3(14, 14, 1)],
+	&"road": [Color(0.8, 0.78, 0.75), 0.96, 0.0, POLYHAVEN_DIR + "road_damaged_Diffuse.jpg", POLYHAVEN_DIR + "road_damaged_nor_gl.jpg", Vector3(3, 30, 1)],
+	&"brick": [Color(0.92, 0.88, 0.84), 0.96, 0.0, POLYHAVEN_DIR + "broken_brick_wall_Diffuse.jpg", POLYHAVEN_DIR + "broken_brick_wall_nor_gl.jpg", Vector3(3, 3, 1)],
+	&"brick_dark": [Color(0.62, 0.58, 0.55), 0.96, 0.0, POLYHAVEN_DIR + "factory_brick_Diffuse.jpg", POLYHAVEN_DIR + "factory_brick_nor_gl.jpg", Vector3(3, 3, 1)],
+	&"concrete": [Color(0.95, 0.93, 0.9), 0.96, 0.0, POLYHAVEN_DIR + "cracked_concrete_wall_Diffuse.jpg", POLYHAVEN_DIR + "cracked_concrete_wall_nor_gl.jpg", Vector3(2.5, 2.5, 1)],
+	&"dark_concrete": [Color(0.55, 0.53, 0.5), 0.96, 0.0, POLYHAVEN_DIR + "damaged_plaster_Diffuse.jpg", POLYHAVEN_DIR + "damaged_plaster_nor_gl.jpg", Vector3(2.5, 2.5, 1)],
+	&"wood": [Color(0.34, 0.26, 0.18), 0.92, 0.0, TEX_DIR + "timber_surface.png", "", Vector3(3, 3, 1)],
+	&"weathered_wood": [Color(0.32, 0.29, 0.23), 0.94, 0.0, TEX_DIR + "timber_surface.png", "", Vector3(3, 3, 1)],
+	&"metal": [Color(0.27, 0.29, 0.27), 0.72, 0.08, "", "", Vector3.ONE],
+	&"rusted_metal": [Color(0.34, 0.24, 0.17), 0.87, 0.06, TEX_DIR + "mud_surface.png", "", Vector3(3, 3, 1)],
+	&"rubble": [Color(0.9, 0.87, 0.83), 0.96, 0.0, POLYHAVEN_DIR + "rubble_Diffuse.jpg", POLYHAVEN_DIR + "rubble_nor_gl.jpg", Vector3(2, 2, 1)],
+	&"plaster": [Color(0.98, 0.95, 0.9), 0.96, 0.0, POLYHAVEN_DIR + "damaged_plaster_Diffuse.jpg", POLYHAVEN_DIR + "damaged_plaster_nor_gl.jpg", Vector3(2.5, 2.5, 1)],
+	&"factory_brick": [Color(0.95, 0.9, 0.86), 0.96, 0.0, POLYHAVEN_DIR + "factory_brick_Diffuse.jpg", POLYHAVEN_DIR + "factory_brick_nor_gl.jpg", Vector3(3, 3, 1)],
+	&"burned": [Color(0.45, 0.42, 0.4), 0.96, 0.0, POLYHAVEN_DIR + "burned_ground_01_Diffuse.jpg", POLYHAVEN_DIR + "burned_ground_01_nor_gl.jpg", Vector3(3, 3, 1)],
+	&"window_dark": [Color(0.05, 0.045, 0.04), 1.0, 0.0, "", "", Vector3.ONE],
+	&"water": [Color(0.17, 0.28, 0.31), 0.34, 0.08, TEX_DIR + "water_surface.png", "", Vector3(4, 8, 1)],
 }
+
+static var _materials: Dictionary = {}
+static var _textures: Dictionary = {}
+
+
+## Runtime texture load that works without the editor import cache.
+static func load_texture_runtime(path: String) -> Texture2D:
+	return _load_texture(path)
+
+
+## True when the editor/export import cache for this texture is present,
+## so load() will succeed without error spam on a fresh clone.
+static func _imported_cache_exists(path: String) -> bool:
+	var import_path := path + ".import"
+	if not FileAccess.file_exists(import_path):
+		return false
+	var config := ConfigFile.new()
+	if config.load(import_path) != OK:
+		return false
+	var dest: String = config.get_value("remap", "path", "")
+	return not dest.is_empty() and FileAccess.file_exists(dest)
+
+
+static func _load_texture(path: String) -> Texture2D:
+	if path.is_empty():
+		return null
+	if _textures.has(path):
+		return _textures[path]
+	var texture: Texture2D = null
+	# Prefer the imported resource when it exists (editor/export builds);
+	# fall back to decoding the source image so a fresh clone run
+	# directly, without an editor import, still shows the texture.
+	if _imported_cache_exists(path):
+		texture = load(path) as Texture2D
+	if texture == null:
+		var image := Image.load_from_file(ProjectSettings.globalize_path(path))
+		if image != null and not image.is_empty():
+			image.generate_mipmaps()
+			texture = ImageTexture.create_from_image(image)
+			texture.resource_path = path
+	if texture == null and ResourceLoader.exists(path):
+		# Exported builds ship the imported texture inside the .pck
+		# without the source image or .import file beside it.
+		texture = load(path) as Texture2D
+	if texture == null:
+		push_warning("EnvironmentMaterialLibrary: texture failed to load: %s" % path)
+	_textures[path] = texture
+	return texture
 
 
 static func get_material(material_id: StringName) -> StandardMaterial3D:
-	return MATERIALS.get(material_id)
+	if _materials.has(material_id):
+		return _materials[material_id]
+	var spec: Array = SPECS.get(material_id, [])
+	if spec.is_empty():
+		return null
+	var material := StandardMaterial3D.new()
+	material.resource_name = String(material_id)
+	material.albedo_color = spec[0]
+	material.roughness = spec[1]
+	material.metallic = spec[2]
+	var diffuse := _load_texture(spec[3])
+	if diffuse != null:
+		material.albedo_texture = diffuse
+	var normal := _load_texture(spec[4])
+	if normal != null:
+		material.normal_enabled = true
+		material.normal_texture = normal
+	material.uv1_scale = spec[5]
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_materials[material_id] = material
+	return material

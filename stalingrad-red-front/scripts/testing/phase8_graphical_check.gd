@@ -41,8 +41,8 @@ func _run() -> void:
 	var r_hand := mosin.find_child("RightHand", true, false) as Node3D
 	var l_hand := mosin.find_child("LeftHand", true, false) as Node3D
 	_check("mosin right hand on stock wrist", r_hand != null
-		and r_hand.position.distance_to(Vector3(0.002, 0.0, 0.14)) < 0.02)
-	_check("mosin right fingers wrap stock", _hand_wraps(r_hand, 0.028))
+		and r_hand.position.distance_to(Vector3(0.002, 0.01, 0.08)) < 0.02)
+	_check("mosin right fingers wrap stock", _hand_wraps(r_hand, 0.024))
 	_check("mosin left hand on forestock", l_hand != null
 		and l_hand.position.distance_to(Vector3(0.002, 0.065, -0.39)) < 0.02)
 	_check("mosin left fingers wrap forestock", _hand_wraps(l_hand, 0.030))

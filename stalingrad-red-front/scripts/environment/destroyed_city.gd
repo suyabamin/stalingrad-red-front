@@ -281,7 +281,7 @@ func _smoke_columns(half_width: float, end_z: float) -> void:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.albedo_color = Color(0.16, 0.15, 0.14, 0.34)
-		mat.albedo_texture = load("res://assets/textures/environment/particle_soft.png")
+		mat.albedo_texture = MATERIAL_LIBRARY.load_texture_runtime("res://assets/textures/environment/particle_soft.png")
 		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		quad.material = mat
 		particles.mesh = quad

@@ -333,14 +333,14 @@ func _add_grip_hands(downloaded: bool) -> void:
 		_add_sleeve(hands, "Left", drum + Vector3(-0.03, -0.085, 0.02),
 			Vector3(-0.30, -0.40, 0.10), skin, sleeve, cuff)
 	else:
-		var grip := Vector3(0.002, 0.0, 0.14) if downloaded else Vector3(0.0, -0.03, 0.16)
-		_build_hand(hands, "RightHand", grip, 1.0, skin, 0.028, 0.058, false)
+		var grip := Vector3(0.002, 0.01, 0.08) if downloaded else Vector3(0.0, -0.03, 0.16)
+		_build_hand(hands, "RightHand", grip, 1.0, skin, 0.024, 0.040, false)
 		_add_sleeve(hands, "Right", grip + Vector3(0.045, -0.05, 0.045),
 			Vector3(0.30, -0.36, 0.38), skin, sleeve, cuff)
 		var fore := Vector3(0.002, 0.065, -0.39) if downloaded else Vector3(0.0, -0.01, -0.30)
 		_build_hand(hands, "LeftHand", fore, -1.0, skin, 0.030, 0.042, true)
 		_add_sleeve(hands, "Left", fore + Vector3(-0.045, -0.045, 0.04),
-			Vector3(-0.30, -0.40, 0.08), skin, sleeve, cuff)
+			Vector3(-0.22, -0.34, 0.02), skin, sleeve, cuff)
 
 ## Cuff + sleeve from the wrist out of frame; the wrist sphere overlaps
 ## the palm so there is no floating gap between hand and sleeve.
@@ -349,8 +349,8 @@ func _add_sleeve(parent: Node3D, label: String, wrist: Vector3, end: Vector3,
 	var wrist_ball := MeshInstance3D.new()
 	wrist_ball.name = label + "Wrist"
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.034
-	sphere.height = 0.068
+	sphere.radius = 0.028
+	sphere.height = 0.056
 	sphere.radial_segments = 10
 	sphere.rings = 6
 	wrist_ball.mesh = sphere
@@ -358,8 +358,8 @@ func _add_sleeve(parent: Node3D, label: String, wrist: Vector3, end: Vector3,
 	wrist_ball.position = wrist
 	parent.add_child(wrist_ball)
 	var cuff_end := wrist.lerp(end, 0.22)
-	_add_limb(parent, label + "Cuff", wrist, cuff_end, 0.058, cuff)
-	_add_limb(parent, label + "Sleeve", cuff_end, end, 0.052, sleeve)
+	_add_limb(parent, label + "Cuff", wrist, cuff_end, 0.042, cuff)
+	_add_limb(parent, label + "Sleeve", cuff_end, end, 0.037, sleeve)
 
 ## One hand wrapped around a grip running along Z. The grip cross-section
 ## is an ellipse (rx, ry) centred on `centre`. over_top=false: palm on

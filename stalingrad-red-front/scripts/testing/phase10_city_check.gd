@@ -49,9 +49,12 @@ func _run() -> void:
 		main.queue_free()
 		await get_tree().process_frame
 		await get_tree().process_frame
-	# CC0 textures wired into materials.
+	# CC0 textures wired into materials. Phase 10.1: go through the
+	# material library (runtime image loading) so this also passes on a
+	# fresh clone with no editor import cache (.godot/imported).
 	for key in ["brick", "concrete", "road", "earth", "rubble"]:
-		var mat: StandardMaterial3D = load("res://resources/environment/materials/%s.tres" % key)
+		var mat: StandardMaterial3D = EnvironmentMaterialLibrary.get_material(StringName(key))
 		_check(key + " uses Poly Haven CC0 texture",
 			mat != null and mat.albedo_texture != null
+			and mat.albedo_texture.get_width() > 0
 			and mat.albedo_texture.resource_path.contains("polyhaven"))

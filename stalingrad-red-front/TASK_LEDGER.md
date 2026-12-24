@@ -236,3 +236,12 @@ reimport, then run). If still below 60, set Quality=Low in Settings.
   Panzer wreck landmark, smoke columns. Render-only; collision and
   objectives unchanged; primitives merge in static batcher.
 - Tests: Phase 10 city check 65/65; screenshots all 6 missions.
+
+## Phase 10.1 — White-texture fresh-run fix (2026-12-25)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Environment textures on fresh pull + direct run (no editor import) | VERIFIED | Fresh copy without `.godot/imported`: phase10 check 65/65, textured Mission 01 screenshot (Godot 4.8) |
+| Root cause | DONE | `.tres` materials referenced imported `.ctex` cache absent on fresh clone; materials now built in code loading source JPG/PNG at runtime |
+| Battlefield pilot models + particle texture fresh-run | VERIFIED | Runtime GLTFDocument loading instead of PackedScene preloads |
+| Player right-hand grip / sleeve size | DONE | Grip moved into frame, sleeve radius reduced; phase8 check 37/37 |
