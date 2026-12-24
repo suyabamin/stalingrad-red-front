@@ -49,7 +49,7 @@ func _run() -> void:
 	_check("mosin longer than ppsh", SynthAudio.mosin_fire().data.size() > SynthAudio.ppsh_fire().data.size() * 2)
 	for weapon_path in ["res://resources/weapons/mosin_nagant.tres", "res://resources/weapons/ppsh_41.tres"]:
 		var data: WeaponData = load(weapon_path)
-		_check(weapon_path.get_file() + " no recording streams", data != null and data.fire_sound == null and data.reload_sound == null and data.empty_sound == null and data.impact_sound == null)
+		_check(weapon_path.get_file() + " recorded streams wired (Phase 6)", data != null and data.fire_sound != null and data.reload_sound != null and data.empty_sound != null and data.impact_sound != null)
 	# Weapon synth routing resolves for every sound slot.
 	var weapon := WeaponBase.new()
 	weapon.data = load("res://resources/weapons/mosin_nagant.tres")
@@ -58,16 +58,22 @@ func _run() -> void:
 	_check("ppsh synth routing", weapon._synth_stream("fire") == SynthAudio.ppsh_fire() and weapon._synth_stream("empty") == SynthAudio.dry_click() and weapon._synth_stream("impact") == SynthAudio.impact_masonry())
 	weapon.free()
 	# --- License gate: unknown assets never load ---
-	_check("unverified assets gated off", GLTFAssetLoader.UNVERIFIED_ASSETS_ENABLED == false)
-	_check("gated soldier null", GLTFAssetLoader.instantiate_german_soldier() == null)
-	_check("gated tank null", GLTFAssetLoader.instantiate_panzer_i() == null)
-	_check("gated ruins null", GLTFAssetLoader.instantiate_city_ruins() == null)
+	_check("downloaded assets enabled (Phase 6)", GLTFAssetLoader.VERIFIED_ASSETS_ENABLED == true)
+	var soldier := GLTFAssetLoader.instantiate_german_soldier()
+	_check("soldier model loads", soldier != null)
+	if soldier != null: soldier.free()
+	var tank := GLTFAssetLoader.instantiate_panzer_i()
+	_check("tank model loads", tank != null)
+	if tank != null: tank.free()
+	var ruins := GLTFAssetLoader.instantiate_city_ruins()
+	_check("ruins model loads", ruins != null)
+	if ruins != null: ruins.free()
 	# Soundscape scene carries no recording streams; script assigns synth.
 	var soundscape: Node = load("res://scenes/environment/phase_5c_soundscape.tscn").instantiate()
 	add_child(soundscape)
 	await get_tree().process_frame
 	var wind := soundscape.get_node("WindBed") as AudioStreamPlayer
-	_check("soundscape wind synthesized", wind.stream == SynthAudio.wind_loop())
+	_check("soundscape wind recorded (Phase 6)", wind.stream != null and wind.stream != SynthAudio.wind_loop())
 	soundscape.queue_free()
 	await get_tree().process_frame
 	# --- Credits attribution ---
@@ -77,7 +83,7 @@ func _run() -> void:
 	var credits_text := ""
 	for node in menu.find_children("*", "Label", true, false):
 		credits_text += (node as Label).text + "\n"
-	_check("credits mention synthesized audio", "synthesized" in credits_text)
+	_check("credits mention CC-BY models", "CC-BY-4.0" in credits_text)
 	_check("credits mention Godot MIT", "Godot Engine 4.7 (MIT License)" in credits_text)
 	menu.queue_free()
 	await get_tree().process_frame
@@ -127,7 +133,7 @@ func _run() -> void:
 			var health := scene.get_node("Player/Health") as PlayerHealth
 			health.apply_damage(35)
 			_check("damage flash triggers", hud._damage_flash_alpha > 0.1)
-			_check("procedural wreck props present", scene.find_child("WreckFuselage", true, false) != null and scene.find_child("WreckHull", true, false) != null)
+			_check("downloaded wreck props present (Phase 6)", scene.find_child("VolgaCrashedHs129", true, false) != null and scene.find_child("TransitionKnockedOutPanzerI", true, false) != null)
 		scene.queue_free()
 		await get_tree().process_frame
 		await get_tree().process_frame

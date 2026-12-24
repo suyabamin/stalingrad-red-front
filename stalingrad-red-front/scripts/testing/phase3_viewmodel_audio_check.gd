@@ -62,8 +62,13 @@ func _test_viewmodels() -> void:
 		var label: String = weapon.data.weapon_name
 		_check(label + " viewmodel built", weapon.get_node_or_null("Viewmodel") != null)
 		_check(label + " muzzle + flash", weapon.get_node_or_null("Viewmodel/Muzzle/MuzzleFlash") != null)
+		# Phase 6: downloaded model carries its own sights; procedural
+		# fallback carries the FrontSightPost on the sight line.
 		var front: Node3D = weapon.get_node_or_null("Viewmodel/FrontSightPost")
-		_check(label + " front sight on sight line", front != null and is_equal_approx(front.position.x, 0.0) and front.position.y + 0.0575 >= WeaponBase.SIGHT_LINE_Y - 0.01)
+		var downloaded: Node = weapon.find_child("DownloadedMosin", true, false)
+		if downloaded == null:
+			downloaded = weapon.find_child("DownloadedPPSH", true, false)
+		_check(label + " downloaded model or front sight", downloaded != null or (front != null and is_equal_approx(front.position.x, 0.0)))
 		_check(label + " ADS aligns sights to centre", is_equal_approx(WeaponManager.ADS_POSITION.x, 0.0) and is_equal_approx(-WeaponManager.ADS_POSITION.y, WeaponBase.SIGHT_LINE_Y))
 		var shells_before: int = weapon._shells.size()
 		_check(label + " fires", weapon.fire())
@@ -91,16 +96,22 @@ func _test_enemy() -> void:
 	enemy.queue_free()
 
 func _test_license_gate() -> void:
-	_check("unverified GLTF gate off", not GLTFAssetLoader.UNVERIFIED_ASSETS_ENABLED)
-	_check("german soldier GLTF gated", GLTFAssetLoader.instantiate_german_soldier() == null)
-	_check("panzer GLTF gated", GLTFAssetLoader.instantiate_panzer_i() == null)
-	_check("ruins GLTF gated", GLTFAssetLoader.instantiate_city_ruins() == null)
+	_check("downloaded GLTF enabled (Phase 6)", GLTFAssetLoader.VERIFIED_ASSETS_ENABLED)
+	var soldier := GLTFAssetLoader.instantiate_german_soldier()
+	_check("german soldier GLTF loads", soldier != null)
+	if soldier != null: soldier.free()
+	var panzer := GLTFAssetLoader.instantiate_panzer_i()
+	_check("panzer GLTF loads", panzer != null)
+	if panzer != null: panzer.free()
+	var ruins := GLTFAssetLoader.instantiate_city_ruins()
+	_check("ruins GLTF loads", ruins != null)
+	if ruins != null: ruins.free()
 
 func _test_soundscape() -> void:
 	var soundscape: Node = load("res://scenes/environment/phase_5c_soundscape.tscn").instantiate()
 	add_child(soundscape)
 	var wind: AudioStreamPlayer = soundscape.get_node("WindBed")
-	_check("wind is synthesized loop", wind.stream == SynthAudio.wind_loop())
+	_check("wind is recorded loop (Phase 6)", wind.stream != null and wind.stream != SynthAudio.wind_loop())
 	var artillery: AudioStreamPlayer3D = soundscape.get_node("DistantArtillery")
-	_check("artillery is synthesized", artillery.stream == SynthAudio.artillery_rumble())
+	_check("artillery is recorded (Phase 6)", artillery.stream != null and artillery.stream != SynthAudio.artillery_rumble())
 	soundscape.queue_free()

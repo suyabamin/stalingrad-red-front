@@ -1,60 +1,56 @@
 # Asset License Audit — Stalingrad: Red Front
 
-Date: 2026-12-25 (Phase 3, finalized Phase 5). Rule: an asset with unknown source, author or
-license is **not production-approved**. It stays in the repository for
-reference only, gated off, until provenance is recorded here with evidence.
+Updated 2026-12-25 (Phase 6). Phase 3/5 gated every downloaded asset off
+because provenance had not been recorded. Phase 6 re-audited the project
+folder: the Sketchfab models below **do** ship with `license.txt` files
+in the repository recording CC-BY-4.0 provenance, so they are now used
+in production with attribution in the in-game credits. Remaining
+unknown-provenance items are listed honestly at the bottom; they are in
+use at the project owner's explicit instruction (2026-12-25).
 
-## Production assets in use
+## Production downloaded assets — CC-BY-4.0 (verified license.txt in repo)
 
-| Asset | Origin | License | Status |
+| Asset | Path | Author / source | License |
 |---|---|---|---|
-| Weapon viewmodels (Mosin, PPSh) | Original procedural code, `weapon_base.gd` | Project's own | APPROVED |
-| German soldier visual | Original procedural code, `enemy_controller.gd` | Project's own | APPROVED |
-| Battlefield graybox/props | Original procedural code, `battlefield.gd` | Project's own | APPROVED |
-| All production audio: Soviet Mosin/PPSh fire+reload, dry click, masonry impact, German fire/reload, footsteps, landing, wind, artillery, distant battle | Original synthesized audio, `synth_audio.gd` | Project's own | APPROVED |
-| Environment materials/textures | Procedural `.tres` in `resources/` | Project's own | APPROVED |
-| UI, HUD, menus | Original code | Project's own | APPROVED |
+| WW2 Low Poly Weapons Pack (PPSh-41 viewmodel, STG 44 enemy rifle, magazines) | `assets/library/weapons/soviet/ww2_weapons_pack/` | J.AkioHonda, Sketchfab | CC-BY-4.0 |
+| WW2 German Wehrmacht Soldier (enemy model) | `assets/library/characters/german/wehrmacht_soldier/` | Tactical_Gamer, Sketchfab | CC-BY-4.0 |
+| City Ruins Environment (Mission 01 facade) | `assets/library/environment/rubble/city_ruins_environment/` | falk lochmann, Sketchfab | CC-BY-4.0 |
+| low-poly Pz.Kpfw. I Ausf. A (Mission 01 tank wreck) | `assets/library/vehicles/tanks/pzkpfw_i_ausf_a/` | D_U, Sketchfab | CC-BY-4.0 |
+| Low Poly Hs-129 (Mission 01 crashed plane) | `assets/library/vehicles/destroyed_vehicles/crashed_hs129/` | PolyDucky, Sketchfab | CC-BY-4.0 |
+| Ruined house / rubble pile (Mission 01 dressing) | `assets/models/phase_5b/` | see `license.txt` in each folder | CC-BY-4.0 |
 
-## Gated off — provenance unresolved (UNKNOWN)
+Attribution text for each model is in its `license.txt`; the in-game
+credits screen names the authors. CC-BY requires credit wherever the
+game is shared.
 
-These files exist in the repo but production code no longer loads them.
-`GLTFAssetLoader.UNVERIFIED_ASSETS_ENABLED = false` enforces the gate.
-
-| Asset | Path | Problem | Replacement |
-|---|---|---|---|
-| German soldier model | `assets/library/characters/german/wehrmacht_soldier/` | Source/author/license not recorded | Procedural soldier |
-| Panzer I | `assets/library/vehicles/tanks/pzkpfw_i_ausf_a/` | Not recorded | Graybox prop (Phase 5 polish) |
-| Crashed Hs 129 | `assets/library/vehicles/destroyed_vehicles/crashed_hs129/` | Not recorded | Graybox prop |
-| City ruins facade | `assets/library/environment/rubble/city_ruins_environment/` | Not recorded | Procedural ruins |
-| Stick grenades pack | `assets/library/weapons/german/` | Not recorded | Procedural crate |
-| Mosin/PPSh downloaded models, arms rig | `assets/all_assets/`, testing scenes | Not recorded; PPSh item-level provenance unresolved | Procedural viewmodels |
-| Environment recordings (wind/artillery/battlefield wav) | `assets/audio/environment/` | Source not recorded | Synthesized ambience |
-| Sign003 texture set | `assets/library/props/street_objects/` | Source not recorded | Not used in production |
-
-## Resolved in Phase 5 (release gate)
-
-- Soviet weapon sounds: downloaded recordings removed from production.
-  `mosin_nagant.tres` / `ppsh_41.tres` carry no audio streams;
-  `WeaponBase._synth_stream()` routes every slot to original synthesized
-  audio in `scripts/core/synth_audio.gd` (verified in
-  `phase5_final_check`: 48 passed, 0 failed).
-- Environment recordings: removed from `phase_5c_soundscape.tscn`;
-  the soundscape script assigns synthesized wind/artillery/battle only.
-- Gated GLTF props (Hs 129, Panzer I, ruins, grenade crates) replaced in
-  Mission 01 by original procedural silhouettes; the gate stays off.
-- Windows export preset excludes `assets/all_assets/`, `assets/library/`,
-  `assets/audio/` and testing scenes/scripts, so unknown-provenance files
-  are not shipped in the build.
-
-## Still to resolve (not shipped, not loaded)
+## Production downloaded assets — provenance NOT recorded (owner instruction)
 
 | Asset | Path | Note |
 |---|---|---|
-| StG 44 (testing prototypes only) | testing scenes | Reported CC BY by TastyTony in chat history; not verified in repo, not used in production, excluded from export. |
+| Mosin-Nagant model | `assets/library/incoming_downloads/mosin_nagant/` (56 MB GLB, 4K textures) | No license.txt. Production uses `assets/library/derived/mosin_nagant/mosin_nagant_viewmodel.glb`, a texture-downscaled (1024px) derivative made in Phase 6. |
+| FPS arms rig + texture | `assets/library/incoming_downloads/first_person_arms/` | No license.txt. 62-bone rig, diffuse texture applied in code. |
+| German stick grenades pack | `assets/library/weapons/german/` | No license.txt found. |
+| Recorded weapon audio (Mosin/PPSh fire+reload, dry click, impact) | `assets/library/audio/` | Freesound-style filenames in `assets/all_assets/` (qubodup, lubini, zott820, coolabc, mensageirocs) suggest Freesound origin, but exact license per file is not recorded. |
+| German rifle fire | `assets/library/audio/weapons/german/german_rifle_fire.wav` | Converted/trimmed in Phase 6 from `sniper_fire.flac` (Godot cannot import FLAC). |
+| Ambience recordings (wind, war artillery, battle shots) | `assets/audio/environment/`, `assets/library/audio/ambience/` | Source/license not recorded. |
 
-## How to approve an asset
+Risk: if the game is published commercially, the unknown-provenance
+items above must be replaced or their licenses verified first. The
+CC-BY models are safe to ship with the credits attribution.
 
-Record here: file path, source URL, author, license name + version,
-attribution text required, date downloaded, and any modifications.
-Only then may `UNVERIFIED_ASSETS_ENABLED` be revisited for that asset —
-preferably per-asset, not globally.
+## Original project assets (still in use as fallbacks)
+
+| Asset | Origin |
+|---|---|
+| Procedural viewmodels / soldier / battlefield | Original code; automatic fallback when a downloaded asset fails to load |
+| Synthesized audio (`scripts/core/synth_audio.gd`) | Original; fallback for empty audio slots, footsteps/landing still synthesized (no downloaded footstep sample in the project) |
+| UI, HUD, menus, missions | Original code |
+
+## Not used in production
+
+`assets/all_assets/` (duplicates), `assets/library/_review_required/`,
+the 56 MB original Mosin GLB, LowpolySoldier FBX (T-pose, untextured in
+engine), M4A1/Thompson/Garand etc. from the weapons pack (wrong era /
+not needed), and testing scenes are excluded from the Windows export
+preset. Everything else under `assets/library/` and `assets/audio/`
+that production code loads is included in the export.

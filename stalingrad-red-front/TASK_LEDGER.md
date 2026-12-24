@@ -133,3 +133,33 @@ manual playthrough of Missions 2-6 on the owner's PC are still pending.
 Honest limits: visuals/audio are original procedural/synthesized work, not
 downloaded models/recordings; balance, audible mix and real UHD 620 frame
 rates need manual play on the owner's PC (`git pull`, F5).
+
+## Phase 6 — Downloaded asset & realistic audio integration (2026-12-25)
+
+Owner instruction: implement the downloaded assets already in the
+project folder (realistic firing/reload audio, guns, player hands,
+enemy character) instead of the Phase 3/5 procedural/synthesized
+replacements. Re-audit found the Sketchfab models ship CC-BY-4.0
+`license.txt` files in-repo; credits now carry attribution. Unknown
+items are flagged in `docs/ASSET_LICENSE_AUDIT.md`.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Mosin viewmodel = downloaded model (1024px-texture derivative of the 56 MB GLB) | VERIFIED | `phase6_asset_check` mesh load; gameplay screenshot |
+| PPSh viewmodel + drum magazine from CC-BY weapons pack | VERIFIED | Pack-part checks; screenshot |
+| FPS arms rig (62 bones) + diffuse texture on both weapons | VERIFIED | Skeleton check; screenshot (forearms visible; static pose, hands do not perfectly grip) |
+| Enemy = Wehrmacht soldier model (CC-BY) + STG 44 + magazine | VERIFIED | Enemy scene checks; probe screenshot |
+| Mission 01 props: Hs 129, Panzer I, city ruins, stick grenades (real models, corrected scales) | DONE | Loader checks; screenshot (manual placement check pending) |
+| Recorded Mosin/PPSh fire+reload, dry click, impact | VERIFIED | WeaponData stream checks with durations |
+| Enemy recorded rifle fire (FLAC converted to WAV, Godot cannot import FLAC) + reload | VERIFIED | Stream load check |
+| Recorded ambience: wind loop, war artillery, battle shots | VERIFIED | Soundscape stream checks |
+| Synthesized/procedural fallbacks retained | DONE | Code paths unchanged when an asset is missing |
+| Credits CC-BY attribution | VERIFIED | Credits text checks |
+| Export preset includes used library/audio assets, excludes duplicates/review/original 56 MB Mosin | DONE | `export_presets.cfg` |
+
+Honest limits: arms rig has no grip animation (static pose tucked under
+the weapon); soldier model has no skeletal animation (existing
+procedural bob/tilt + rifle pose still drive it); Mosin/arms/grenades
+and recorded audio provenance is not recorded (see audit doc) — verify
+licenses before any commercial release; audible mix and balance need
+manual play on the owner's PC.
