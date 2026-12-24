@@ -4,6 +4,8 @@ class_name Phase5CSoundscape
 ## Manages wind ambience bed and sparse distant combat rumblings on the Environment bus.
 ## Presentation-only, clean lifecycle, no impact on weapon SFX.
 
+const SynthAudio = preload("res://scripts/core/synth_audio.gd")
+
 @onready var wind_player: AudioStreamPlayer = $WindBed
 @onready var artillery_player: AudioStreamPlayer3D = $DistantArtillery
 @onready var battlefield_player: AudioStreamPlayer3D = $DistantBattlefield
@@ -14,6 +16,15 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.randomize()
+	# Original synthesized ambience (Phase 3) replaces the downloaded
+	# environment recordings whose provenance is unresolved.
+	if is_instance_valid(wind_player):
+		wind_player.stream = SynthAudio.wind_loop()
+		wind_player.volume_db = -6.0
+	if is_instance_valid(artillery_player):
+		artillery_player.stream = SynthAudio.artillery_rumble()
+	if is_instance_valid(battlefield_player):
+		battlefield_player.stream = SynthAudio.distant_battle()
 	if not GameManager.pause_changed.is_connected(_on_pause_changed):
 		GameManager.pause_changed.connect(_on_pause_changed)
 	_artillery_timer = _rng.randf_range(2.0, 5.0)

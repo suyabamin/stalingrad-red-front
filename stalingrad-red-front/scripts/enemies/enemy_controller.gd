@@ -2,14 +2,15 @@ extends CharacterBody3D
 class_name EnemyController
 ## Reusable infantry detection, navigation, firing and ammunition state.
 
-const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
-const ENEMY_FIRE_SOUND: AudioStream = preload("res://assets/library/audio/weapons/soviet/mosin_fire.tres")
-const ENEMY_RELOAD_SOUND: AudioStream = preload("res://assets/library/audio/weapons/soviet/mosin_reload_short.tres")
+const SynthAudio = preload("res://scripts/core/synth_audio.gd")
+# Distinct synthesized German rifle sound (Phase 3): the enemy no longer
+# fires with the player's Mosin recording, and no unknown-license sample
+# is used.
 
 signal animation_state_changed(state: StringName)
 signal combat_state_changed(state: StringName)
 
-enum AnimationState { IDLE, WALKING, RUNNING, HIT, DEATH }
+enum AnimationState { IDLE, WALKING, RUNNING, HIT, DEATH, AIM, RELOAD }
 enum CombatState { IDLE, INVESTIGATE, CHASE, ATTACK, RELOAD, DEAD }
 
 @export_range(1.0, 60.0, 0.5) var detection_range: float = 22.0
@@ -50,6 +51,11 @@ var _hit_state_timer: float = 0.0
 var _has_sight: bool = false
 var _animation_state: AnimationState = AnimationState.IDLE
 var _rng := RandomNumberGenerator.new()
+var _rifle_group: Node3D
+var _enemy_flash: MeshInstance3D
+var _enemy_flash_light: OmniLight3D
+var _fire_kick: float = 0.0
+var _flash_time: float = 0.0
 
 func _ready() -> void:
 	magazine_capacity = maxi(1, magazine_capacity)
@@ -63,7 +69,7 @@ func _ready() -> void:
 	_rng.randomize()
 	animation_player.add_animation_library(&"", _build_placeholder_animations())
 	_find_player()
-	_setup_authentic_visual()
+	_setup_procedural_visual()
 	_set_animation_state(AnimationState.IDLE)
 
 func _physics_process(delta: float) -> void:
@@ -208,7 +214,8 @@ func _fire_at_player() -> void:
 		return
 	magazine_ammunition -= 1
 	_fire_timer = fire_interval
-	_play_spatial_combat_audio(ENEMY_FIRE_SOUND, -2.0, 8.0, 60.0)
+	_play_spatial_combat_audio(SynthAudio.german_fire(), -2.0, 8.0, 60.0)
+	_on_fired_visuals()
 	var origin := global_position + Vector3.UP * 1.35
 	var direction := (_player.global_position + Vector3.UP * 1.1 - origin).normalized()
 	direction += Vector3(_rng.randf_range(-accuracy_spread, accuracy_spread), _rng.randf_range(-accuracy_spread, accuracy_spread), _rng.randf_range(-accuracy_spread, accuracy_spread))
@@ -223,7 +230,7 @@ func _fire_at_player() -> void:
 
 func _begin_reload() -> void:
 	_reload_timer = reload_duration
-	_play_spatial_combat_audio(ENEMY_RELOAD_SOUND, -4.0, 5.0, 40.0)
+	_play_spatial_combat_audio(SynthAudio.german_reload(), -4.0, 5.0, 40.0)
 	_set_combat_state(CombatState.RELOAD)
 
 func _play_spatial_combat_audio(stream: AudioStream, volume_db: float, unit_size: float, max_distance: float) -> void:
@@ -295,6 +302,12 @@ func _on_died() -> void:
 func _update_movement_animation() -> void:
 	if is_dead or _hit_state_timer > 0.0:
 		return
+	if combat_state == CombatState.RELOAD:
+		_set_animation_state(AnimationState.RELOAD)
+		return
+	if combat_state == CombatState.ATTACK:
+		_set_animation_state(AnimationState.AIM)
+		return
 	var speed := Vector2(velocity.x, velocity.z).length()
 	if speed < 0.1:
 		_set_animation_state(AnimationState.IDLE)
@@ -307,7 +320,7 @@ func _set_animation_state(state: AnimationState) -> void:
 	if _animation_state == state and animation_player.is_playing():
 		return
 	_animation_state = state
-	var names: Array[StringName] = [&"idle", &"walking", &"running", &"hit", &"death"]
+	var names: Array[StringName] = [&"idle", &"walking", &"running", &"hit", &"death", &"aim", &"reload"]
 	animation_player.play(names[state])
 	animation_state_changed.emit(names[state])
 
@@ -318,6 +331,8 @@ func _build_placeholder_animations() -> AnimationLibrary:
 	_add_visual_animation(library, &"running", 0.35, 0.07, 0.0, true)
 	_add_visual_animation(library, &"hit", 0.22, 0.0, -0.12, false)
 	_add_visual_animation(library, &"death", 0.8, 0.0, 1.35, false)
+	_add_visual_animation(library, &"aim", 1.1, 0.008, 0.0, true)
+	_add_visual_animation(library, &"reload", 2.4, 0.0, 0.22, false)
 	return library
 
 func _add_visual_animation(library: AnimationLibrary, animation_name: StringName, duration: float, bob_height: float, tilt: float, looping: bool) -> void:
@@ -342,12 +357,145 @@ func _add_visual_animation(library: AnimationLibrary, animation_name: StringName
 		animation.track_insert_key(rotation_track, duration, base_rotation if animation_name == &"hit" else final_rotation)
 	library.add_animation(animation_name, animation)
 
-func _setup_authentic_visual() -> void:
+func _process(delta: float) -> void:
+	# Rifle pose: raised and level while attacking, dipped while reloading,
+	# kicked back briefly on each shot. Muzzle flash decays fast.
+	if _rifle_group != null:
+		var target_pitch := 0.0
+		if combat_state == CombatState.RELOAD:
+			target_pitch = 0.45
+		elif combat_state != CombatState.ATTACK:
+			target_pitch = 0.28
+		_fire_kick = move_toward(_fire_kick, 0.0, delta * 0.6)
+		_rifle_group.rotation.x = lerpf(_rifle_group.rotation.x, target_pitch - _fire_kick, clampf(delta * 9.0, 0.0, 1.0))
+		_rifle_group.position.z = -0.18 + _fire_kick * 0.35
+	if _flash_time > 0.0:
+		_flash_time -= delta
+		if _flash_time <= 0.0:
+			if _enemy_flash != null:
+				_enemy_flash.visible = false
+			if _enemy_flash_light != null:
+				_enemy_flash_light.light_energy = 0.0
+
+func _on_fired_visuals() -> void:
+	_fire_kick = 0.16
+	_flash_time = 0.05
+	if _enemy_flash != null:
+		_enemy_flash.visible = true
+		_enemy_flash.rotation.z = randf() * TAU
+	if _enemy_flash_light != null:
+		_enemy_flash_light.light_energy = 1.8
+
+func _setup_procedural_visual() -> void:
+	# Original procedural soldier (Phase 3). The downloaded German soldier
+	# model's license/provenance is unresolved, so it is gated off in
+	# GLTFAssetLoader and never loaded by production code.
 	if visual_root == null:
 		return
-	var soldier_visual: Node3D = GLTFAssetLoader.instantiate_german_soldier()
-	if soldier_visual != null:
-		for child in visual_root.get_children():
-			if child is VisualInstance3D and child != soldier_visual:
-				child.scale = Vector3(0.001, 0.001, 0.001)
-		visual_root.add_child(soldier_visual)
+	for child in visual_root.get_children():
+		if child is VisualInstance3D:
+			(child as VisualInstance3D).visible = false
+	var uniform := _enemy_material(Color(0.30, 0.34, 0.26))
+	var trousers := _enemy_material(Color(0.25, 0.28, 0.22))
+	var skin := _enemy_material(Color(0.72, 0.55, 0.42))
+	var helmet_mat := _enemy_material(Color(0.22, 0.25, 0.20))
+	var leather := _enemy_material(Color(0.20, 0.14, 0.09))
+	var wood := _enemy_material(Color(0.30, 0.20, 0.12))
+	var metal := _enemy_material(Color(0.15, 0.16, 0.17))
+	# Visual root sits at y=0.85; coordinates below are relative to it.
+	_enemy_box("LeftLeg", Vector3(0.17, 0.78, 0.20), Vector3(-0.13, -0.46, 0.0), trousers)
+	_enemy_box("RightLeg", Vector3(0.17, 0.78, 0.20), Vector3(0.13, -0.46, 0.0), trousers)
+	_enemy_box("LeftBoot", Vector3(0.16, 0.10, 0.30), Vector3(-0.13, -0.82, -0.04), leather)
+	_enemy_box("RightBoot", Vector3(0.16, 0.10, 0.30), Vector3(0.13, -0.82, -0.04), leather)
+	_enemy_box("Torso", Vector3(0.46, 0.62, 0.26), Vector3(0.0, 0.22, 0.0), uniform)
+	_enemy_box("Belt", Vector3(0.47, 0.09, 0.27), Vector3(0.0, -0.06, 0.0), leather)
+	_enemy_box("AmmoPouchL", Vector3(0.13, 0.14, 0.06), Vector3(-0.14, -0.05, -0.16), leather)
+	_enemy_box("AmmoPouchR", Vector3(0.13, 0.14, 0.06), Vector3(0.14, -0.05, -0.16), leather)
+	_enemy_box("Backpack", Vector3(0.36, 0.44, 0.16), Vector3(0.0, 0.26, 0.21), trousers)
+	_enemy_box("LeftArm", Vector3(0.13, 0.52, 0.15), Vector3(-0.31, 0.20, -0.10), uniform, Vector3(-0.7, 0.0, 0.25))
+	_enemy_box("RightArm", Vector3(0.13, 0.52, 0.15), Vector3(0.31, 0.20, -0.06), uniform, Vector3(-0.45, 0.0, -0.2))
+	_enemy_sphere("Head", 0.145, Vector3(0.0, 0.68, 0.0), skin)
+	var helmet := _enemy_sphere("Helmet", 0.175, Vector3(0.0, 0.74, 0.01), helmet_mat)
+	helmet.scale = Vector3(1.05, 0.72, 1.12)
+	_enemy_cylinder("HelmetBrim", 0.20, 0.025, Vector3(0.0, 0.70, 0.01), helmet_mat, Vector3.ZERO)
+	# Rifle group pivots at the shoulder for aim/reload/fire poses.
+	_rifle_group = Node3D.new()
+	_rifle_group.name = "RifleGroup"
+	_rifle_group.position = Vector3(0.16, 0.42, -0.18)
+	visual_root.add_child(_rifle_group)
+	_enemy_box("RifleStock", Vector3(0.055, 0.09, 0.55), Vector3(0.0, -0.02, -0.18), wood, Vector3.ZERO, _rifle_group)
+	_enemy_cylinder("RifleBarrel", 0.016, 0.55, Vector3(0.0, 0.035, -0.55), metal, Vector3(PI * 0.5, 0.0, 0.0), _rifle_group)
+	_enemy_box("RifleMagazine", Vector3(0.04, 0.09, 0.09), Vector3(0.0, -0.08, -0.28), metal, Vector3.ZERO, _rifle_group)
+	_enemy_flash = MeshInstance3D.new()
+	_enemy_flash.name = "EnemyMuzzleFlash"
+	var flash_mesh := SphereMesh.new()
+	flash_mesh.radius = 0.07
+	flash_mesh.height = 0.14
+	flash_mesh.radial_segments = 8
+	flash_mesh.rings = 4
+	_enemy_flash.mesh = flash_mesh
+	var flash_mat := StandardMaterial3D.new()
+	flash_mat.albedo_color = Color(1.0, 0.72, 0.25)
+	flash_mat.emission_enabled = true
+	flash_mat.emission = Color(1.0, 0.55, 0.12)
+	flash_mat.emission_energy_multiplier = 3.0
+	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_enemy_flash.material_override = flash_mat
+	_enemy_flash.scale = Vector3(1.0, 1.0, 2.4)
+	_enemy_flash.position = Vector3(0.0, 0.035, -0.86)
+	_enemy_flash.visible = false
+	_rifle_group.add_child(_enemy_flash)
+	_enemy_flash_light = OmniLight3D.new()
+	_enemy_flash_light.name = "EnemyMuzzleLight"
+	_enemy_flash_light.light_color = Color(1.0, 0.62, 0.22)
+	_enemy_flash_light.light_energy = 0.0
+	_enemy_flash_light.omni_range = 7.0
+	_enemy_flash_light.position = _enemy_flash.position
+	_rifle_group.add_child(_enemy_flash_light)
+
+func _enemy_material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.95
+	return material
+
+func _enemy_box(label: String, size: Vector3, at: Vector3, material: Material, rot := Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = label
+	var box := BoxMesh.new()
+	box.size = size
+	instance.mesh = box
+	instance.material_override = material
+	instance.position = at
+	instance.rotation = rot
+	(parent if parent != null else visual_root).add_child(instance)
+	return instance
+
+func _enemy_sphere(label: String, radius: float, at: Vector3, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = label
+	var sphere := SphereMesh.new()
+	sphere.radius = radius
+	sphere.height = radius * 2.0
+	sphere.radial_segments = 12
+	sphere.rings = 8
+	instance.mesh = sphere
+	instance.material_override = material
+	instance.position = at
+	visual_root.add_child(instance)
+	return instance
+
+func _enemy_cylinder(label: String, radius: float, height: float, at: Vector3, material: Material, rot: Vector3, parent: Node3D = null) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = label
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = radius
+	cylinder.bottom_radius = radius
+	cylinder.height = height
+	cylinder.radial_segments = 12
+	instance.mesh = cylinder
+	instance.material_override = material
+	instance.position = at
+	instance.rotation = rot
+	(parent if parent != null else visual_root).add_child(instance)
+	return instance

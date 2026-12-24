@@ -9,6 +9,8 @@ signal footstep(surface: StringName)
 signal landed(impact_speed: float)
 signal interaction_prompt_changed(prompt: String, progress: float, visible: bool)
 
+const SynthAudio = preload("res://scripts/core/synth_audio.gd")
+
 @export var walk_speed := 5.0
 @export var sprint_speed := 8.0
 @export var crouch_speed := 2.5
@@ -47,6 +49,9 @@ var _was_on_floor: bool = true
 var _fall_speed: float = 0.0
 var _capsule: CapsuleShape3D
 var _standing_capsule_height: float = 1.8
+var _step_audio: AudioStreamPlayer
+var _land_audio: AudioStreamPlayer
+var _step_variant: int = 0
 
 func _ready() -> void:
 	stamina = max_stamina
@@ -55,6 +60,17 @@ func _ready() -> void:
 	SettingsManager.sensitivity_changed.connect(_on_sensitivity_changed)
 	mouse_sensitivity = SettingsManager.mouse_sensitivity
 	health.died.connect(_on_died)
+	# Original synthesized footstep/landing audio (Phase 3).
+	_step_audio = AudioStreamPlayer.new()
+	_step_audio.name = "FootstepAudio"
+	_step_audio.bus = &"SFX" if AudioServer.get_bus_index("SFX") >= 0 else &"Master"
+	add_child(_step_audio)
+	_land_audio = AudioStreamPlayer.new()
+	_land_audio.name = "LandingAudio"
+	_land_audio.bus = _step_audio.bus
+	add_child(_land_audio)
+	footstep.connect(_on_footstep_audio)
+	landed.connect(_on_landed_audio)
 	if collision_shape != null and collision_shape.shape is CapsuleShape3D:
 		# Duplicate so crouching never mutates the shared scene resource.
 		_capsule = (collision_shape.shape as CapsuleShape3D).duplicate() as CapsuleShape3D
@@ -194,6 +210,20 @@ func _find_interactable() -> Interactable:
 func _cancel_active_interaction() -> void:
 	if current_interactable != null and is_instance_valid(current_interactable):
 		current_interactable.cancel_interaction(self)
+
+func _on_footstep_audio(surface: StringName) -> void:
+	if surface == &"land":
+		return # landing has its own heavier sound
+	_step_variant = (_step_variant + 1) % 3
+	_step_audio.stream = SynthAudio.footstep(_step_variant)
+	_step_audio.volume_db = -14.0 if is_crouched else -9.0
+	_step_audio.pitch_scale = randf_range(0.92, 1.08)
+	_step_audio.play()
+
+func _on_landed_audio(impact_speed: float) -> void:
+	_land_audio.stream = SynthAudio.landing()
+	_land_audio.volume_db = clampf(-16.0 + impact_speed * 1.6, -16.0, -2.0)
+	_land_audio.play()
 
 func _on_sensitivity_changed(value: float) -> void:
 	mouse_sensitivity = value
