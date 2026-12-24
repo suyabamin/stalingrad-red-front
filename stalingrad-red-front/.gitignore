@@ -1,5 +1,10 @@
 # Godot 4+ specific ignores
-.godot/
+.godot/*
 /android/
 # Incomplete browser downloads are never project assets
 *.crdownload
+# The global script class cache is committed on purpose: without it, running
+# the project directly (godot --path ...) on a fresh clone fails to parse
+# scripts that use class_name types and shows a black screen. Regenerate it
+# by opening the project in the Godot editor after adding a class_name.
+!.godot/global_script_class_cache.cfg

@@ -704,12 +704,23 @@ cd stalingrad-red-front
 
 ## 3. Open with Godot
 
+The Godot project lives in the nested `stalingrad-red-front/` folder inside
+the repository root.
+
 1. Launch Godot Engine.
 2. Select **Import**.
-3. Browse to the cloned project directory.
-4. Select `project.godot`.
-5. Click Import and wait for the editor to finish importing.
-6. Open the project.
+3. Browse to `stalingrad-red-front/project.godot` inside the cloned
+   repository.
+4. Click Import and wait for the editor to finish importing.
+5. Open the project.
+
+> **Black screen when running directly?** Running
+> `godot --path stalingrad-red-front` on a fresh clone needs the committed
+> `.godot/global_script_class_cache.cfg`; without it, scripts using
+> `class_name` types fail to parse and only a black window appears. If you
+> deleted the `.godot/` folder, open the project in the editor once (or run
+> `godot --headless --editor --import --path stalingrad-red-front`) to
+> regenerate it, then run again.
 
 ## 4. Run the Game
 
