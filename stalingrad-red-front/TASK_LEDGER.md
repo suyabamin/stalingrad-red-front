@@ -245,3 +245,19 @@ reimport, then run). If still below 60, set Quality=Low in Settings.
 | Root cause | DONE | `.tres` materials referenced imported `.ctex` cache absent on fresh clone; materials now built in code loading source JPG/PNG at runtime |
 | Battlefield pilot models + particle texture fresh-run | VERIFIED | Runtime GLTFDocument loading instead of PackedScene preloads |
 | Player right-hand grip / sleeve size | DONE | Grip moved into frame, sleeve radius reduced; phase8 check 37/37 |
+
+## Phase 11 — Soviet teammate soldier (2026-12-25)
+| Item | Status | Evidence |
+|---|---|---|
+| Meshy 6 Lite teammate model in game | DONE | Owner-generated GLB decimated 135800 -> ~10210 faces, vertex-color khaki uniform/helmet/boots, CC BY 4.0 in credits + audit |
+| Teammate AI | DONE | Follows at offset, stops and shoots enemies (tracer/muzzle/recorded Mosin sound), health/death fall, rejoins next objective, name label, all 6 missions |
+| Tests | VERIFIED | Phase 11 check 25/25 Godot 4.8 + 4.7.2 |
+
+## Phase 12 — Aircraft, AA gun, environment detail (2026-12-25)
+| Item | Status | Evidence |
+|---|---|---|
+| German strafing planes x2 | DONE | CC0 vintage fighter (mint.gg), dive/strafing tracer bursts, synthesized engine sound, damage smoke, crash + burning wreck, respawn waves |
+| Mannable AA gun | DONE | CC BY 4.0 polyfork.dev GLB, E to man, mouse aim, hold fire, planes shootable (also by rifle) |
+| Environment detail | DONE | Power poles + sagging wires, posters, puddles, tram rails/sleepers, scattered bricks/paper |
+| Impact effects | DONE | More sparks, ricochet streaks, lingering smoke wisp |
+| Tests | VERIFIED | Phase 12 check 18/18, regressions Phase 1-11 pass, script validation 108/108, Godot 4.8 + 4.7.2 |

@@ -37,6 +37,7 @@ static func dress(root: Node3D, half_width: float, end_z: float, seed_value: int
 	city._sandbags_and_barricades(half_width, end_z)
 	city._props(half_width, end_z)
 	city._smoke_columns(half_width, end_z)
+	city._phase12_details(half_width, end_z)
 	return city._count
 
 func _mat(key: String) -> StandardMaterial3D:
@@ -286,3 +287,43 @@ func _smoke_columns(half_width: float, end_z: float) -> void:
 		quad.material = mat
 		particles.mesh = quad
 		_root.add_child(particles)
+
+## Phase 12: street detail — leaning power poles with sagging wires,
+## propaganda posters, puddles, scattered bricks/paper, tram rails.
+func _phase12_details(half_width: float, end_z: float) -> void:
+	for side in [-1.0, 1.0]:
+		for i in 4:
+			var z := -12.0 - float(i) * 26.0
+			if z < end_z + 6.0:
+				continue
+			var x: float = side * (half_width - 1.2)
+			var lean := _rng.randf_range(-0.06, 0.10)
+			_cyl("PowerPole", 0.09, 7.2, Vector3(x, 3.6, z), "dark", Vector3(lean, 0, side * 0.05))
+			_box("PoleCrossarm", Vector3(1.7, 0.09, 0.09), Vector3(x, 6.7, z), "dark", Vector3(0, 0, lean))
+			if i < 3:
+				for w in 3:
+					var wx: float = x + (float(w) - 1.0) * 0.7
+					for seg in 4:
+						var t0 := float(seg) / 4.0
+						var sag := sin(t0 * PI) * 0.55
+						_cyl("SaggingWire", 0.016, 6.6, Vector3(wx, 6.65 - sag, z - 13.0 + float(seg) * 6.5 - 3.25), "dark", Vector3(PI * 0.5 + (0.09 if seg < 2 else -0.09), 0, 0))
+	# Posters on facades (red/cream planes, original shapes only).
+	for i in 8:
+		var side: float = -1.0 if i % 2 == 0 else 1.0
+		_box("PropagandaPoster", Vector3(0.06, 1.5, 1.05), Vector3(side * (half_width + 0.55), 1.7, -16.0 - float(i) * 11.0), "poster_red" if i % 3 != 0 else "poster_cream", Vector3(0, 0, _rng.randf_range(-0.04, 0.04)))
+	# Puddles reflecting the sky.
+	for i in 7:
+		_cyl("StreetPuddle", _rng.randf_range(0.8, 1.7), 0.02, Vector3(_rng.randf_range(-half_width + 2.0, half_width - 2.0), 0.03, -10.0 - float(i) * 13.0), "puddle")
+	# Tram rails down the street.
+	for side in [-0.75, 0.75]:
+		_box("TramRail", Vector3(0.09, 0.05, absf(end_z) + 30.0), Vector3(side - 2.6, 0.04, (end_z + 24.0) * 0.5), "dark")
+	for i in 16:
+		_box("TramSleeper", Vector3(2.1, 0.05, 0.32), Vector3(-2.6, 0.025, 16.0 - float(i) * 7.0), "dark", Vector3(0, _rng.randf_range(-0.03, 0.03), 0))
+	# Scattered bricks and paper sheets.
+	for i in 46:
+		var bx := _rng.randf_range(-half_width + 1.0, half_width - 1.0)
+		var bz := _rng.randf_range(end_z + 8.0, 18.0)
+		if i % 3 == 0:
+			_box("ScatteredPaper", Vector3(0.34, 0.012, 0.46), Vector3(bx, 0.04, bz), "poster_cream", Vector3(0, _rng.randf_range(0, TAU), 0))
+		else:
+			_box("ScatteredBrick", Vector3(0.24, 0.11, 0.12), Vector3(bx, 0.06, bz), "brick", Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf_range(0, TAU), 0))

@@ -24,7 +24,7 @@ static var _cached_states: Dictionary = {}
 static func instantiate_gltf(gltf_res_path: String) -> Node3D:
 	if not VERIFIED_ASSETS_ENABLED:
 		return null
-	if not ResourceLoader.exists(gltf_res_path):
+	if not FileAccess.file_exists(gltf_res_path): # raw GLTF loads fresh, no editor import needed
 		push_warning("GLTFAssetLoader: asset missing, using fallback: %s" % gltf_res_path)
 		return null
 	if not _cached_states.has(gltf_res_path):
@@ -109,6 +109,53 @@ static func instantiate_german_soldier() -> Node3D:
 		raw.rotation.y = PI
 		root.add_child(raw)
 		_apply_visibility_range(root, 65.0)
+		return root
+	root.free()
+	return null
+
+## Phase 11: owner's Meshy 6 Lite Soviet teammate (CC BY 4.0),
+## decimated to ~10k faces with baked vertex-color uniform zones, so
+## it loads at runtime with no editor-import dependency and is not gray.
+static func instantiate_soviet_teammate() -> Node3D:
+	var root := Node3D.new()
+	root.name = "SovietTeammateVisual"
+	var raw := instantiate_gltf("res://assets/library/characters/soviet/teammate_soldier/soviet_teammate.glb")
+	if raw != null:
+		raw.name = "Model"
+		# Model is 1.90 m tall centred on origin, faces +Z; scale to
+		# ~1.80 m, feet at y=0, turn to face -Z.
+		raw.scale = Vector3.ONE * 0.947
+		raw.position = Vector3(0, 0.90, 0)
+		raw.rotation.y = PI
+		root.add_child(raw)
+		_apply_visibility_range(root, 65.0)
+		return root
+	root.free()
+	return null
+
+## Phase 12: CC0 vintage fighter (mint.gg) scaled to ~10.5 m span.
+static func instantiate_fighter_plane() -> Node3D:
+	var root := Node3D.new()
+	root.name = "FighterPlaneVisual"
+	var raw := instantiate_gltf("res://assets/library/vehicles/aircraft/vintage_fighter_plane.glb")
+	if raw != null:
+		raw.name = "Model"
+		raw.scale = Vector3.ONE * 5.5
+		root.add_child(raw)
+		return root
+	root.free()
+	return null
+
+## Phase 12: CC BY 4.0 anti-aircraft gun (polyfork.dev), real-world
+## scale, barrel along +Z turned to face -Z.
+static func instantiate_aa_gun() -> Node3D:
+	var root := Node3D.new()
+	root.name = "AAGunVisual"
+	var raw := instantiate_gltf("res://assets/library/weapons/aa_gun/anti_aircraft_gun.glb")
+	if raw != null:
+		raw.name = "Model"
+		raw.rotation.y = PI
+		root.add_child(raw)
 		return root
 	root.free()
 	return null

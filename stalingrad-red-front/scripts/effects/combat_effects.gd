@@ -11,8 +11,8 @@ static func spawn_impact(parent: Node, position: Vector3, normal: Vector3, hit_e
 		return
 	var n := normal.normalized() if normal.length() > 0.001 else Vector3.UP
 	# Spark burst: bright orange particles thrown back along the normal.
-	var sparks := _particles("ImpactSparks", 22 if not hit_enemy else 12, 0.55,
-		n, 60.0, Vector3(0.0, -7.0, 0.0), 2.0, 4.2, 0.016,
+	var sparks := _particles("ImpactSparks", 30 if not hit_enemy else 14, 0.7,
+		n, 65.0, Vector3(0.0, -9.0, 0.0), 2.4, 5.2, 0.014,
 		Color(1.0, 0.62, 0.18), true)
 	parent.add_child(sparks)
 	sparks.global_position = position + n * 0.03
@@ -23,6 +23,29 @@ static func spawn_impact(parent: Node, position: Vector3, normal: Vector3, hit_e
 		0.4, 1.1, 0.055, dust_color, false)
 	parent.add_child(dust)
 	dust.global_position = position + n * 0.05
+	# Phase 12: ricochet streaks + lingering smoke wisp so impacts
+	# read as real strikes, not a puff.
+	if not hit_enemy:
+		for i in 3:
+			var streak := MeshInstance3D.new()
+			streak.name = "RicochetStreak"
+			var sm := CylinderMesh.new()
+			sm.top_radius = 0.006
+			sm.bottom_radius = 0.006
+			sm.height = randf_range(0.35, 0.7)
+			sm.radial_segments = 5
+			streak.mesh = sm
+			streak.material_override = _material(Color(1.0, 0.75, 0.35, 0.9), true)
+			parent.add_child(streak)
+			var bounce := (n + Vector3(randf_range(-0.7, 0.7), randf_range(0.1, 0.8), randf_range(-0.7, 0.7))).normalized()
+			streak.global_position = position + bounce * 0.3
+			streak.global_transform.basis = Basis(Quaternion(Vector3.UP, bounce))
+			_fade_and_free(streak, 0.22, 1.0)
+		var wisp := _particles("ImpactSmokeWisp", 7, 1.6,
+			(n * 0.4 + Vector3.UP).normalized(), 30.0, Vector3(0.15, 0.55, 0.0),
+			0.25, 0.6, 0.07, Color(0.42, 0.40, 0.37, 0.30), false)
+		parent.add_child(wisp)
+		wisp.global_position = position + n * 0.06
 	# Brief flash + light so the impact reads even at distance.
 	var flash := MeshInstance3D.new()
 	flash.name = "ImpactFlash"

@@ -63,6 +63,7 @@ var _arms_group: Node3D
 var _rifle_dropped: bool = false
 
 func _ready() -> void:
+	add_to_group("enemies")
 	magazine_capacity = maxi(1, magazine_capacity)
 	magazine_ammunition = magazine_capacity
 	navigation_agent.path_desired_distance = stopping_distance
@@ -245,6 +246,11 @@ func _fire_at_player() -> void:
 	CombatEffects.spawn_muzzle_smoke(scene_root, muzzle, direction.normalized())
 	if not hit.is_empty() and hit.get("collider") == _player and _target_valid():
 		_player_health.call("apply_damage", damage_per_shot)
+	elif not hit.is_empty():
+		# Phase 11: rounds that strike the teammate wound him too.
+		var struck: Object = hit.get("collider")
+		if struck != null and struck.is_in_group("teammate") and struck.has_method("apply_damage"):
+			struck.call("apply_damage", damage_per_shot)
 	if magazine_ammunition == 0 and reserve_ammunition > 0:
 		_begin_reload()
 

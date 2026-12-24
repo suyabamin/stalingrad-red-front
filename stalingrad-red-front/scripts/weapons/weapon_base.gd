@@ -212,6 +212,7 @@ func _perform_hitscan() -> void:
 	var query := PhysicsRayQueryParameters3D.create(origin, end)
 	query.exclude = [_shooter.get_rid()]
 	query.collision_mask = 0xFFFFFFFF
+	query.collide_with_areas = true
 	var hit: Dictionary = _camera.get_world_3d().direct_space_state.intersect_ray(query)
 	var scene_root := get_tree().current_scene
 	if hit.is_empty():
@@ -222,7 +223,7 @@ func _perform_hitscan() -> void:
 		return
 	var hit_position: Vector3 = hit.get("position", end)
 	var hit_normal: Vector3 = hit.get("normal", -direction)
-	var hit_enemy := collider.has_method("apply_damage")
+	var hit_enemy: bool = collider.has_method("apply_damage") and not collider.is_in_group("teammate")
 	if hit_enemy:
 		collider.call("apply_damage", data.damage)
 	CombatEffects.spawn_tracer(scene_root, _muzzle_global(), hit_position)

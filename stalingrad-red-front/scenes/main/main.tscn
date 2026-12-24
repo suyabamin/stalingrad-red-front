@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/battlefield.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2"]
@@ -7,6 +7,14 @@
 [ext_resource type="Environment" path="res://resources/environment/phase_5c_environment.tres" id="5_env"]
 [ext_resource type="PackedScene" path="res://scenes/environment/phase_5c_atmosphere.tscn" id="6_atmo"]
 [ext_resource type="PackedScene" path="res://scenes/environment/phase_5c_soundscape.tscn" id="7_sound"]
+
+[ext_resource type="PackedScene" path="res://scenes/teammate/teammate_soldier.tscn" id="8_team"]
+
+[ext_resource type="Script" path="res://scripts/air/air_director.gd" id="9_air"]
+[ext_resource type="Script" path="res://scripts/air/aa_gun.gd" id="10_aa"]
+
+[sub_resource type="BoxShape3D" id="AACollision"]
+size = Vector3(2.4, 1.6, 2.4)
 
 [node name="Main" type="Node3D"]
 
@@ -34,3 +42,17 @@ position = Vector3(0, 0.08, 22)
 
 [node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("3")
+
+[node name="Teammate" parent="." instance=ExtResource("8_team")]
+position = Vector3(2.1, 0.08, 23.4)
+
+[node name="AirDirector" type="Node3D" parent="."]
+script = ExtResource("9_air")
+
+[node name="AAGun" type="StaticBody3D" parent="."]
+position = Vector3(4.6, 0.05, 18.5)
+script = ExtResource("10_aa")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="AAGun"]
+position = Vector3(0, 0.8, 0)
+shape = SubResource("AACollision")

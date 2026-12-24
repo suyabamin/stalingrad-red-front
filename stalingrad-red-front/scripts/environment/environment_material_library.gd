@@ -34,6 +34,10 @@ const SPECS: Dictionary = {
 	&"factory_brick": [Color(0.95, 0.9, 0.86), 0.96, 0.0, POLYHAVEN_DIR + "factory_brick_Diffuse.jpg", POLYHAVEN_DIR + "factory_brick_nor_gl.jpg", Vector3(3, 3, 1)],
 	&"burned": [Color(0.45, 0.42, 0.4), 0.96, 0.0, POLYHAVEN_DIR + "burned_ground_01_Diffuse.jpg", POLYHAVEN_DIR + "burned_ground_01_nor_gl.jpg", Vector3(3, 3, 1)],
 	&"window_dark": [Color(0.05, 0.045, 0.04), 1.0, 0.0, "", "", Vector3.ONE],
+	&"dark": [Color(0.13, 0.12, 0.11), 0.9, 0.05, "", "", Vector3.ONE],
+	&"poster_red": [Color(0.55, 0.14, 0.10), 0.95, 0.0, "", "", Vector3.ONE],
+	&"poster_cream": [Color(0.82, 0.76, 0.62), 0.95, 0.0, "", "", Vector3.ONE],
+	&"puddle": [Color(0.16, 0.22, 0.27), 0.12, 0.35, "", "", Vector3.ONE],
 	&"water": [Color(0.17, 0.28, 0.31), 0.34, 0.08, TEX_DIR + "water_surface.png", "", Vector3(4, 8, 1)],
 }
 
