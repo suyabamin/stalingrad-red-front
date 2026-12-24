@@ -178,3 +178,25 @@ Tests: Phase 7 22/22; regressions Phase 1 25/25, 2 32/32, 3 39/39,
 4 63/63, 5 48/48, 6 32/32; script validation 89/89 — Godot 4.8 and
 4.7.2 headless. Manual check pending on owner's PC: grip feel in ADS,
 switch timing, flag placement.
+
+## Phase 8 — Graphical QA fixes: hands, bullet effects, death (2026-12-25)
+
+Owner played the game: gun still not touched by the shooter, enemy
+hand error, no visible bullet spark, enemy vanished after being shot
+down. Root causes were measured with a vertex-slice probe of the
+downloaded meshes instead of guessed offsets.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Player right hand wraps Mosin/PPSh stock wrist, left hand wraps forestock / cups PPSh drum, wrist+cuff+sleeve connected (models shifted forward so grips are in frame; scope centred in ADS; duplicate procedural bolt knob removed) | VERIFIED | `phase8_graphical_check` measured grip points + finger wrap; hip/ADS screenshots |
+| Enemy holding arms shoulder-elbow-hand ON the STG 44 grip/handguard, stock at shoulder, flash on barrel tip (hands were 0.25-0.49 m below the rifle; rifle pivot now at the grip; idle/reload pitch sign fixed) | VERIFIED | Hand-to-grip distance checks; enemy firing screenshot |
+| Bullet effects: spark burst, dust/debris, scorch mark, tracer muzzle->hit, muzzle smoke, enemy hit flinch + puff, HUD hit marker (white hit / red kill); enemy fire has tracer/impact/smoke too | VERIFIED | Effect-node spawn checks; impact + hit-marker screenshots |
+| Death: body falls backward and rests on the ground (was rotating around y=0.85 origin, sinking), rifle drops beside the body, dust puff on landing, corpse + dropped rifle persist across objective changes (encounter cleanup only clears them at mission end/restart) | VERIFIED | Death transform + corpse-persistence checks; death screenshot |
+
+Tests: Phase 8 37/37; regressions Phase 1 25/25, 2 32/32, 3 39/39,
+4 63/63, 5 48/48, 6 32/32, 7 22/22; script validation 93/93 —
+Godot 4.8 and 4.7.2 headless. Honest limits: hands/arms are still
+procedural (fingers are segment capsules, not a rigged hand mesh);
+the soldier model has no skeletal animation, so death is a whole-body
+fall; effect visibility/balance and grip feel need manual play on the
+owner's PC (`git pull`, F5).
