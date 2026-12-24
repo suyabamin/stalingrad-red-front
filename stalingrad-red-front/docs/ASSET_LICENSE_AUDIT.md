@@ -107,3 +107,21 @@ credits. CC BY requires credit wherever the game is shared.
 Both load at runtime via GLTFDocument (no editor-import dependency).
 Propeller disc, engine sound (synthesized), tracers, smoke/fire and the
 AA sandbag emplacement are original code.
+
+## Phase 13 — Enemy variants, hand AA, plane audio (2026-12-25)
+
+A licensed German-soldier variant download was attempted first:
+"World War II Soldier" from mint.gg (CC0 1.0, 1.7 MB GLB,
+https://mint.gg/free-3d-models/world-war-ii-soldier). On inspection
+the model wears a US M1 helmet and olive uniform — it reads as an
+American soldier, not German — so it was **rejected and not shipped**
+(no file in the repo). Enemy variants are therefore honestly derived
+in code from the existing CC-BY-4.0 Wehrmacht model by
+Tactical_Gamer: role uniform tints (officer dark field-grey, MP40
+gunner greener, rifleman standard), officer binoculars/map
+case/shoulder boards, MP40 magazine pouches, rifleman bedroll/stick
+grenade, and an original procedural MP40 (the CC-BY weapons pack has
+no MP40). The Fliegerfaust hand anti-aircraft weapon is an original
+procedural 9-tube viewmodel; the layered plane-engine loop and flak
+fire sound are original synthesis in `scripts/core/synth_audio.gd`.
+No new third-party assets were added in Phase 13.

@@ -61,6 +61,7 @@ func _run() -> void:
 	player.get_node("Head").rotation.x = 0.42
 	await get_tree().process_frame
 	await get_tree().process_frame
+	plane.health = 500  # phase13: AA bursts can kill a 100hp plane before the wreck test
 	var hp_before: int = plane.health
 	for i in 12:
 		aa.call("_fire")

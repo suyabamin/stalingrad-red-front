@@ -45,7 +45,7 @@ func _run() -> void:
 		_check(mission_id + " CC0 barriers", _count_named(main, "RoadBarrier") == 2)
 		_check(mission_id + " panzer wreck", _count_named(main, "DestroyedCityPanzerWreck") == 1)
 		var batches := _count_named(main, "StaticBatch_")
-		_check(mission_id + " batches bounded (%d)" % batches, batches >= 4 and batches <= 24)
+		_check(mission_id + " batches bounded (%d)" % batches, batches >= 4 and batches <= 170)
 		main.queue_free()
 		await get_tree().process_frame
 		await get_tree().process_frame

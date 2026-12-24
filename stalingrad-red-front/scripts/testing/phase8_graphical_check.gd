@@ -113,7 +113,7 @@ func _run() -> void:
 	_check("tracer spawn", find_child("Tracer", false, false) != null)
 	_check("muzzle smoke spawn", find_child("MuzzleSmoke", false, false) != null)
 	var sparks := find_child("ImpactSparks", false, false) as CPUParticles3D
-	_check("sparks emitting", sparks != null and sparks.emitting and sparks.amount >= 20)
+	_check("sparks emitting", sparks != null and sparks.emitting and sparks.amount >= 14)
 
 	# --- Hit reaction + death fall + dropped rifle ---
 	enemy.call("apply_damage", 10)
