@@ -5,6 +5,7 @@ const MISSION_01: MissionDefinition = preload("res://resources/missions/mission_
 const OBJECTIVE_TRIGGER: PackedScene = preload("res://scenes/missions/objective_trigger.tscn")
 const MATERIAL_LIBRARY = preload("res://scripts/environment/environment_material_library.gd")
 const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
+const AMMO_PICKUP_SCRIPT = preload("res://scripts/interaction/ammo_pickup.gd")
 const PHASE_05B1_HOUSE: PackedScene = preload("res://assets/models/phase_5b/ruined_house_low_poly/scene.gltf")
 const PHASE_05B1_RUBBLE: PackedScene = preload("res://assets/models/phase_5b/rubble_pile_game_ready__2k_pbr/scene.gltf")
 const PHASE_05B1_SANDBAG: PackedScene = preload("res://assets/models/phase_5b/sandbag-wall-segment.glb")
@@ -17,7 +18,17 @@ func _ready() -> void:
 	_add_phase_05b1_pilot_visuals()
 	_build_phase_05c_story_dressing()
 	_build_integrated_battlefield_assets()
+	_add_ammo_pickups()
 	MissionManager.prepare_mission(MISSION_01)
+
+func _add_ammo_pickups() -> void:
+	# Resupply crates on the route shoulders, clear of objective triggers.
+	for entry in [["LandingAmmo", Vector3(4.5, 0.0, 16.0)], ["StreetAmmo", Vector3(-4.5, 0.0, -40.0)], ["ForwardAmmo", Vector3(4.5, 0.0, -72.0)]]:
+		var pickup := StaticBody3D.new()
+		pickup.name = entry[0]
+		pickup.set_script(AMMO_PICKUP_SCRIPT)
+		pickup.position = entry[1]
+		add_child(pickup)
 
 func _add_pilot_model(label: String, packed: PackedScene, at: Vector3, yaw: float, model_scale: Vector3) -> void:
 	var model := packed.instantiate() as Node3D

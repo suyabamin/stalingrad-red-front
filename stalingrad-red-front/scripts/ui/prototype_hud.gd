@@ -6,6 +6,10 @@ var health_bar: ProgressBar
 var weapon_label: Label
 var ammunition_label: Label
 var reload_label: Label
+var stamina_bar: ProgressBar
+var heat_label: Label
+var interaction_label: Label
+var interaction_bar: ProgressBar
 var death_panel: ColorRect
 var death_restart_button: Button
 var objective_panel: PanelContainer
@@ -51,6 +55,18 @@ func _ready() -> void:
 	reload_label.text = "RELOADING"
 	reload_label.visible = false
 	health_box.add_child(reload_label)
+	var stamina_label := Label.new()
+	stamina_label.text = "STAMINA"
+	health_box.add_child(stamina_label)
+	stamina_bar = ProgressBar.new()
+	stamina_bar.custom_minimum_size = Vector2(220, 12)
+	stamina_bar.show_percentage = false
+	stamina_bar.max_value = 100.0
+	stamina_bar.value = 100.0
+	health_box.add_child(stamina_bar)
+	heat_label = Label.new()
+	heat_label.visible = false
+	health_box.add_child(heat_label)
 	var reticle := Label.new()
 	reticle.text = "+"
 	reticle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -60,13 +76,29 @@ func _ready() -> void:
 	reticle.add_theme_font_size_override("font_size", 24)
 	root.add_child(reticle)
 	var hint := Label.new()
-	hint.text = "MISSION 01  |  WASD MOVE  |  SHIFT SPRINT  |  SPACE JUMP  |  ESC RELEASE MOUSE"
+	hint.text = "MISSION 01  |  WASD MOVE  |  SHIFT SPRINT  |  CTRL CROUCH  |  E INTERACT  |  SPACE JUMP  |  ESC RELEASE MOUSE"
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	hint.offset_left = 20
 	hint.offset_top = -38
 	hint.offset_bottom = -12
 	hint.add_theme_font_size_override("font_size", 14)
 	root.add_child(hint)
+	interaction_label = Label.new()
+	interaction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	interaction_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	interaction_label.position = Vector2(-220, -150)
+	interaction_label.custom_minimum_size = Vector2(440, 24)
+	interaction_label.add_theme_font_size_override("font_size", 18)
+	interaction_label.visible = false
+	root.add_child(interaction_label)
+	interaction_bar = ProgressBar.new()
+	interaction_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	interaction_bar.position = Vector2(-110, -122)
+	interaction_bar.custom_minimum_size = Vector2(220, 10)
+	interaction_bar.show_percentage = false
+	interaction_bar.max_value = 1.0
+	interaction_bar.visible = false
+	root.add_child(interaction_bar)
 	_build_death_panel(root)
 	_build_objective_panel(root)
 	_build_briefing_panel(root)
@@ -304,10 +336,16 @@ func _on_player_spawned(player: Node3D) -> void:
 		if not health.health_changed.is_connected(_on_health_changed):
 			health.health_changed.connect(_on_health_changed)
 		_on_health_changed(health.current_health, health.maximum_health)
+	if player.has_signal("stamina_changed") and not player.stamina_changed.is_connected(_on_stamina_changed):
+		player.stamina_changed.connect(_on_stamina_changed)
+	if player.has_signal("interaction_prompt_changed") and not player.interaction_prompt_changed.is_connected(_on_interaction_prompt_changed):
+		player.interaction_prompt_changed.connect(_on_interaction_prompt_changed)
 	if player.has_node("WeaponManager"):
 		var weapon_manager: WeaponManager = player.get_node("WeaponManager") as WeaponManager
 		if not weapon_manager.weapon_state_changed.is_connected(_on_weapon_state_changed):
 			weapon_manager.weapon_state_changed.connect(_on_weapon_state_changed)
+		if not weapon_manager.weapon_heat_changed.is_connected(_on_weapon_heat_changed):
+			weapon_manager.weapon_heat_changed.connect(_on_weapon_heat_changed)
 		weapon_manager.publish_current_state()
 
 func _on_health_changed(current: int, maximum: int) -> void:
@@ -326,3 +364,20 @@ func _on_weapon_state_changed(weapon_name: String, magazine: int, capacity: int,
 func _show_death_panel() -> void:
 	death_panel.visible = true
 	death_panel.get_child(0).get_child(1).grab_focus()
+
+func _on_stamina_changed(current: float, maximum: float, exhausted: bool) -> void:
+	stamina_bar.max_value = maximum
+	stamina_bar.value = current
+	stamina_bar.modulate = Color(0.9, 0.35, 0.2) if exhausted else Color(0.85, 0.75, 0.45)
+
+func _on_weapon_heat_changed(heat: float, heat_limit: float, overheated: bool) -> void:
+	heat_label.visible = heat > 0.5
+	heat_label.text = "BARREL OVERHEATED" if overheated else "BARREL HEAT %d%%" % int(heat / heat_limit * 100.0)
+	heat_label.modulate = Color(1.0, 0.3, 0.15) if overheated else Color(1.0, 0.7, 0.3)
+
+func _on_interaction_prompt_changed(prompt: String, progress: float, prompt_visible: bool) -> void:
+	interaction_label.visible = prompt_visible
+	interaction_bar.visible = prompt_visible and progress > 0.0
+	if prompt_visible:
+		interaction_label.text = prompt
+		interaction_bar.value = progress
