@@ -302,8 +302,10 @@ func _add_grip_hands() -> void:
 	_build_hand(hands, "RightHand", grip, 1.0, skin)
 	_add_limb(hands, "RightSleeve", grip + Vector3(0.05, -0.03, 0.05), Vector3(0.26, -0.32, 0.28), 0.052, sleeve)
 	_add_limb(hands, "RightCuff", grip + Vector3(0.035, -0.02, 0.035), grip + Vector3(0.09, -0.07, 0.10), 0.062, cuff)
-	# Left hand under the foregrip (Mosin) / drum and shroud (PPSh).
-	var fore := Vector3(0.0, -0.045, -0.30) if not automatic else Vector3(0.0, -0.075, -0.26)
+	# Left hand wrapped on the forestock/barrel (Mosin) / drum (PPSh).
+	# Phase 7.1: raised until palm+fingers visibly touch the wood/drum
+	# (owner: hand was floating below the barrel).
+	var fore := Vector3(0.018, 0.014, -0.24) if not automatic else Vector3(0.012, -0.012, -0.20)
 	_build_hand(hands, "LeftHand", fore, -1.0, skin)
 	_add_limb(hands, "LeftSleeve", fore + Vector3(-0.04, -0.03, 0.04), Vector3(-0.28, -0.35, 0.12), 0.052, sleeve)
 	_add_limb(hands, "LeftCuff", fore + Vector3(-0.03, -0.02, 0.03), fore + Vector3(-0.08, -0.08, 0.09), 0.062, cuff)

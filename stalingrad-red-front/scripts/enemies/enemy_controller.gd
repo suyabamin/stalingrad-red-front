@@ -470,6 +470,7 @@ func _setup_downloaded_visual() -> bool:
 		if child is VisualInstance3D:
 			(child as VisualInstance3D).visible = false
 	visual_root.add_child(soldier)
+	_clip_model_arms(soldier)
 	# STG 44 from the weapons pack, held at shoulder height. The pack
 	# part runs along +X with the muzzle at +X; rotation.y=+PI/2 turns
 	# the muzzle to -Z (Phase 7 fix: it previously pointed backwards
@@ -522,6 +523,43 @@ func _setup_downloaded_visual() -> bool:
 	return true
 
 
+## Phase 7.1: remove the model's own arms/hands (static, at its sides)
+## so the only hands are the holding arms on the rifle — owner saw
+## "extra hands". The soldier meshes are not arm-separable, so a
+## clip shader discards arm-region vertices (|x| beyond the torso,
+## below the shoulders) while preserving each surface's texture.
+func _clip_model_arms(root: Node) -> void:
+	if root is MeshInstance3D:
+		var mi := root as MeshInstance3D
+		for surface in mi.mesh.get_surface_count():
+			var original := mi.get_active_material(surface)
+			var shader := Shader.new()
+			shader.code = """
+shader_type spatial;
+render_mode diffuse_lambert, specular_schlick_ggx;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform vec4 albedo_tint : source_color = vec4(1.0);
+varying vec3 local_pos;
+void vertex() { local_pos = VERTEX; }
+void fragment() {
+	if (abs(local_pos.x) > 0.255 && local_pos.y < 0.62 && local_pos.y > -0.25) {
+		discard;
+	}
+	ALBEDO = texture(albedo_tex, UV).rgb * albedo_tint.rgb;
+	ROUGHNESS = 0.95;
+}
+"""
+			var mat := ShaderMaterial.new()
+			mat.shader = shader
+			if original is StandardMaterial3D:
+				var std := original as StandardMaterial3D
+				if std.albedo_texture != null:
+					mat.set_shader_parameter("albedo_tex", std.albedo_texture)
+				mat.set_shader_parameter("albedo_tint", std.albedo_color)
+			mi.set_surface_override_material(surface, mat)
+	for child in root.get_children():
+		_clip_model_arms(child)
+
 ## Phase 7: the downloaded soldier is a static mesh with arms at its
 ## sides, so add uniform sleeves + hands that visibly hold the rifle:
 ## right hand on the pistol grip, left hand under the foregrip. The
@@ -529,10 +567,10 @@ func _setup_downloaded_visual() -> bool:
 func _add_holding_arms() -> void:
 	var uniform := _enemy_material(Color(0.30, 0.34, 0.26))
 	var skin := _enemy_material(Color(0.72, 0.55, 0.42))
-	_enemy_limb("RightHoldingArm", Vector3(0.20, 0.10, 0.28), Vector3(0.02, -0.10, 0.02), 0.055, uniform)
-	_enemy_limb("RightHoldingForearm", Vector3(0.02, -0.10, 0.02), Vector3(0.0, -0.07, -0.10), 0.045, uniform)
-	_enemy_limb("LeftHoldingArm", Vector3(-0.42, 0.08, 0.24), Vector3(-0.16, -0.16, -0.18), 0.055, uniform)
-	_enemy_limb("LeftHoldingForearm", Vector3(-0.16, -0.16, -0.18), Vector3(-0.01, -0.06, -0.42), 0.045, uniform)
+	_enemy_limb("RightHoldingArm", Vector3(0.20, 0.10, 0.28), Vector3(0.02, -0.10, 0.02), 0.047, uniform)
+	_enemy_limb("RightHoldingForearm", Vector3(0.02, -0.10, 0.02), Vector3(0.0, -0.07, -0.10), 0.040, uniform)
+	_enemy_limb("LeftHoldingArm", Vector3(-0.42, 0.08, 0.24), Vector3(-0.16, -0.16, -0.18), 0.047, uniform)
+	_enemy_limb("LeftHoldingForearm", Vector3(-0.16, -0.16, -0.18), Vector3(-0.01, -0.06, -0.42), 0.040, uniform)
 	for entry in [["RightGripHand", Vector3(0.0, -0.07, -0.12)], ["LeftForegripHand", Vector3(0.0, -0.05, -0.44)]]:
 		var hand := MeshInstance3D.new()
 		hand.name = entry[0]
