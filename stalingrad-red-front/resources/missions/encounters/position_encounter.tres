@@ -5,5 +5,5 @@
 [resource]
 script = ExtResource("1")
 encounter_id = &"position_encounter"
-spawn_positions = Array[Vector3]([Vector3(-3, 0, -67), Vector3(3, 0, -71), Vector3(0, 0, -74)])
-max_simultaneous_enemies = 2
+spawn_positions = Array[Vector3]([Vector3(-3, 0, -67), Vector3(3, 0, -71), Vector3(0, 0, -74), Vector3(2.5, 0, -77.5)])
+max_simultaneous_enemies = 3

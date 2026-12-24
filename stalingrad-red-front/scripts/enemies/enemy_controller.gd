@@ -40,6 +40,16 @@ enum CombatState { IDLE, INVESTIGATE, CHASE, ATTACK, RELOAD, DEAD }
 @onready var visual_root: Node3D = $Visual
 
 var is_dead: bool = false
+## Phase 13 role: "rifleman" | "mp40" | "officer" (set by the
+## encounter manager before the node enters the tree).
+var role: String = "rifleman"
+var _burst_left: int = 0
+var _burst_pause: float = 0.0
+var _reposition_timer: float = 0.0
+var _reposition_target := Vector3.ZERO
+var _repositioning: bool = false
+var _reposition_time_left: float = 0.0
+var reposition_count: int = 0
 var combat_state: CombatState = CombatState.IDLE
 var magazine_ammunition: int
 var _player: Node3D
@@ -64,6 +74,7 @@ var _rifle_dropped: bool = false
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_apply_role_stats()
 	magazine_capacity = maxi(1, magazine_capacity)
 	magazine_ammunition = magazine_capacity
 	navigation_agent.path_desired_distance = stopping_distance
@@ -80,6 +91,43 @@ func _ready() -> void:
 	_find_player()
 	_setup_procedural_visual()
 	_set_animation_state(AnimationState.IDLE)
+
+## Role balance: harder than Phase 12 (bursts, better accuracy,
+## flanking) but killable — Mosin (80) one-shots rifleman/MP40,
+## officer (110) takes two.
+func _apply_role_stats() -> void:
+	match role:
+		"officer":
+			health.maximum_health = 110
+			damage_per_shot = 10
+			fire_interval = 0.16
+			accuracy_spread = 0.030
+			magazine_capacity = 20
+			attack_range = 16.0
+			running_speed = 3.8
+		"mp40":
+			health.maximum_health = 70
+			damage_per_shot = 7
+			fire_interval = 0.11
+			accuracy_spread = 0.058
+			magazine_capacity = 32
+			attack_range = 11.5
+			running_speed = 4.1
+			move_speed = 2.8
+		_:
+			health.maximum_health = 80
+			damage_per_shot = 12
+			fire_interval = 0.55
+			accuracy_spread = 0.035
+			magazine_capacity = 5
+			attack_range = 15.0
+	health.current_health = health.maximum_health
+	detection_range = 24.0
+	detection_update_interval = 0.35
+	_reposition_timer = _rng.randf_range(2.5, 5.0) if _rng != null else 3.5
+
+func _burst_size() -> int:
+	return 4 if role == "mp40" else 3 if role == "officer" else 2
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -116,20 +164,41 @@ func _physics_process(delta: float) -> void:
 			else:
 				_move_to(_player.global_position, delta)
 		CombatState.ATTACK:
-			_stop_movement()
 			if not is_instance_valid(_player) or _distance_to_player() > lose_target_range:
+				_repositioning = false
+				_stop_movement()
 				_set_combat_state(CombatState.INVESTIGATE)
 			elif _distance_to_player() > attack_range or not _has_sight:
+				_repositioning = false
 				_set_combat_state(CombatState.CHASE)
+			elif _repositioning:
+				# Phase 13 cover/flank move: run to the chosen point,
+				# then resume firing from the new angle.
+				_reposition_time_left -= delta
+				_move_to(_reposition_target, delta)
+				if global_position.distance_to(_reposition_target) < 1.0 or _reposition_time_left <= 0.0:
+					_repositioning = false
+					_stop_movement()
+					_burst_left = _burst_size()
 			else:
+				_stop_movement()
 				_face_player(delta)
+				_reposition_timer -= delta
+				if _reposition_timer <= 0.0:
+					_reposition_timer = _rng.randf_range(3.5, 6.0)
+					_start_reposition()
 				_fire_timer -= delta
+				_burst_pause = maxf(0.0, _burst_pause - delta)
 				if magazine_ammunition <= 0:
 					if reserve_ammunition > 0:
 						_begin_reload()
-				else:
-					if _fire_timer <= 0.0:
-						_fire_at_player()
+				elif _fire_timer <= 0.0 and _burst_pause <= 0.0:
+					if _burst_left <= 0:
+						_burst_left = _burst_size()
+					_fire_at_player()
+					_burst_left -= 1
+					if _burst_left <= 0:
+						_burst_pause = _rng.randf_range(0.7, 1.3)
 		CombatState.RELOAD:
 			_stop_movement()
 			_reload_timer -= delta
@@ -254,6 +323,48 @@ func _fire_at_player() -> void:
 	if magazine_ammunition == 0 and reserve_ammunition > 0:
 		_begin_reload()
 
+## Pick a flank/cover point: candidates around the enemy scored by
+## (a) line-of-sight from the player blocked = real cover, (b) lateral
+## angle vs the player = flank, (c) sane fighting distance.
+func _start_reposition() -> void:
+	if not _target_valid():
+		return
+	var best := Vector3.ZERO
+	var best_score := -INF
+	var to_player := (_player.global_position - global_position)
+	to_player.y = 0.0
+	var forward := to_player.normalized() if to_player.length() > 0.1 else -global_transform.basis.z
+	var side := Vector3(-forward.z, 0.0, forward.x) * (1.0 if _rng.randf() < 0.5 else -1.0)
+	for i in 7:
+		var lateral := _rng.randf_range(3.0, 6.5)
+		var advance := _rng.randf_range(-2.0, 2.5)
+		var candidate := global_position + side * lateral + forward * advance
+		candidate.y = global_position.y
+		var dist_player := candidate.distance_to(_player.global_position)
+		if dist_player < 5.0 or dist_player > attack_range + 4.0:
+			continue
+		var score := lateral * 0.6 - absf(dist_player - 11.0) * 0.25 + _rng.randf_range(0.0, 0.8)
+		# Cover test: ray from the player's eye to the candidate —
+		# blocked by world geometry means the point is behind cover.
+		var eye := _player.global_position + Vector3.UP * 1.5
+		var chest := candidate + Vector3.UP * 1.0
+		var query := PhysicsRayQueryParameters3D.create(eye, chest)
+		query.exclude = [get_rid()]
+		if _player is CollisionObject3D:
+			query.exclude.append((_player as CollisionObject3D).get_rid())
+		query.collision_mask = 0xFFFFFFFF
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			score += 2.2  # behind cover
+		if score > best_score:
+			best_score = score
+			best = candidate
+	if best != Vector3.ZERO:
+		_reposition_target = best
+		_repositioning = true
+		_reposition_time_left = 3.0
+		reposition_count += 1
+
 func _begin_reload() -> void:
 	_reload_timer = reload_duration
 	_play_spatial_combat_audio(_recorded_stream("res://assets/library/audio/weapons/soviet/mosin_reload_short.tres", SynthAudio.german_reload()), -4.0, 5.0, 40.0)
@@ -311,6 +422,9 @@ func apply_damage(amount: int) -> void:
 	if not is_dead and amount > 0:
 		_hit_state_timer = hit_state_duration
 		_set_animation_state(AnimationState.HIT)
+		# Being shot at: break position toward cover/flank.
+		if combat_state == CombatState.ATTACK and not _repositioning and _rng.randf() < 0.55:
+			_start_reposition()
 
 func _on_velocity_computed(safe_velocity: Vector3) -> void:
 	if is_dead:
@@ -587,7 +701,11 @@ func _setup_downloaded_visual() -> bool:
 	_rifle_group.position = Vector3(0.20, 0.47, -0.02)
 	_rifle_base_position = _rifle_group.position
 	visual_root.add_child(_rifle_group)
-	var stg := GLTFAssetLoader.instantiate_weapons_pack_part("STG 44_28")
+	var stg: Node3D = null
+	if role == "mp40":
+		_build_mp40()
+	else:
+		stg = GLTFAssetLoader.instantiate_weapons_pack_part("STG 44_28")
 	if stg != null:
 		stg.name = "DownloadedSTG44"
 		stg.rotation.y = PI * 0.5
@@ -602,6 +720,7 @@ func _setup_downloaded_visual() -> bool:
 			mag.position = Vector3(0.0, -0.34, -0.52)
 			_rifle_group.add_child(mag)
 	_add_holding_arms()
+	_add_role_gear()
 	_enemy_flash = MeshInstance3D.new()
 	_enemy_flash.name = "EnemyMuzzleFlash"
 	var flash_mesh := SphereMesh.new()
@@ -619,7 +738,7 @@ func _setup_downloaded_visual() -> bool:
 	_enemy_flash.material_override = flash_mat
 	_enemy_flash.scale = Vector3(1.0, 1.0, 2.4)
 	# On the barrel tip (was 0.48 m below it).
-	_enemy_flash.position = Vector3(0.0, 0.30, -0.88)
+	_enemy_flash.position = Vector3(0.0, 0.16, -0.62) if role == "mp40" else Vector3(0.0, 0.30, -0.88)
 	_enemy_flash.visible = false
 	_rifle_group.add_child(_enemy_flash)
 	_enemy_flash_light = OmniLight3D.new()
@@ -665,10 +784,52 @@ void fragment() {
 				var std := original as StandardMaterial3D
 				if std.albedo_texture != null:
 					mat.set_shader_parameter("albedo_tex", std.albedo_texture)
-				mat.set_shader_parameter("albedo_tint", std.albedo_color)
+				# Phase 13 role uniform tint (officer darker field-grey,
+				# MP40 gunner greener, rifleman standard).
+				var tint := Color(1.0, 1.0, 1.0)
+				if role == "officer":
+					tint = Color(0.62, 0.66, 0.72)
+				elif role == "mp40":
+					tint = Color(0.82, 0.95, 0.78)
+				mat.set_shader_parameter("albedo_tint", std.albedo_color * tint)
 			mi.set_surface_override_material(surface, mat)
 	for child in root.get_children():
 		_clip_model_arms(child)
+
+## Phase 13 MP40 (original procedural build — the CC-BY weapons pack
+## has no MP40): short receiver, long stick magazine, folding stock.
+func _build_mp40() -> void:
+	var metal := _enemy_material(Color(0.14, 0.15, 0.16))
+	var bakelite := _enemy_material(Color(0.30, 0.18, 0.10))
+	var gun := Node3D.new()
+	gun.name = "ProceduralMP40"
+	_rifle_group.add_child(gun)
+	_enemy_box("MP40Receiver", Vector3(0.045, 0.07, 0.42), Vector3(0.0, 0.14, -0.30), metal, Vector3.ZERO, gun)
+	_enemy_cylinder("MP40Barrel", 0.013, 0.20, Vector3(0.0, 0.16, -0.58), metal, Vector3.ZERO, gun)
+	_enemy_box("MP40StickMagazine", Vector3(0.035, 0.24, 0.05), Vector3(0.0, -0.02, -0.38), metal, Vector3.ZERO, gun)
+	_enemy_box("MP40Grip", Vector3(0.04, 0.10, 0.05), Vector3(0.0, 0.02, -0.10), bakelite, Vector3.ZERO, gun)
+	_enemy_box("MP40Stock", Vector3(0.03, 0.04, 0.26), Vector3(0.0, 0.10, 0.02), metal, Vector3.ZERO, gun)
+	_enemy_box("MP40Sight", Vector3(0.01, 0.045, 0.01), Vector3(0.0, 0.20, -0.52), metal, Vector3.ZERO, gun)
+
+## Phase 13 role gear overlays on the CC-BY Wehrmacht model.
+func _add_role_gear() -> void:
+	var leather := _enemy_material(Color(0.20, 0.14, 0.09))
+	var canvas := _enemy_material(Color(0.38, 0.36, 0.26))
+	var metal := _enemy_material(Color(0.16, 0.17, 0.18))
+	if role == "officer":
+		# Binoculars on chest, map case at hip, shoulder boards.
+		_enemy_box("OfficerBinoculars", Vector3(0.13, 0.09, 0.06), Vector3(0.0, 0.42, -0.20), metal)
+		_enemy_box("OfficerMapCase", Vector3(0.20, 0.24, 0.06), Vector3(0.28, 0.02, -0.05), leather)
+		_enemy_box("OfficerBoardL", Vector3(0.13, 0.02, 0.06), Vector3(-0.24, 0.60, 0.0), canvas)
+		_enemy_box("OfficerBoardR", Vector3(0.13, 0.02, 0.06), Vector3(0.24, 0.60, 0.0), canvas)
+	elif role == "mp40":
+		# Magazine pouches across the belt.
+		for i in 3:
+			_enemy_box("MP40Pouch%d" % i, Vector3(0.09, 0.16, 0.05), Vector3(-0.13 + float(i) * 0.13, 0.06, -0.19), canvas)
+	else:
+		# Rifleman bedroll across the back + stick grenade at the belt.
+		_enemy_cylinder("RiflemanBedroll", 0.075, 0.42, Vector3(0.0, 0.52, 0.20), canvas, Vector3(-PI * 0.5, 0.0, PI * 0.5))
+		_enemy_cylinder("RiflemanGrenade", 0.022, 0.20, Vector3(0.24, 0.02, -0.14), metal, Vector3(-PI * 0.5, 0.0, 0.0))
 
 ## Phase 8: holding arms on MEASURED STG 44 points (probe of the actual
 ## mesh, rifle-group local): pistol grip (0, 0.0, -0.14), handguard

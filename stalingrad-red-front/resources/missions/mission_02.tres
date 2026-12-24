@@ -7,8 +7,8 @@
 [sub_resource type="Resource" id="Encounter_street_entry"]
 script = ExtResource("3_encounter")
 encounter_id = &"street_entry_encounter"
-spawn_positions = Array[Vector3]([Vector3(3, 0, -12), Vector3(-3, 0, -16)])
-max_simultaneous_enemies = 2
+spawn_positions = Array[Vector3]([Vector3(3, 0, -12), Vector3(-3, 0, -16), Vector3(3, 0, -19.5)])
+max_simultaneous_enemies = 3
 
 [sub_resource type="Resource" id="Objective_street_entry"]
 script = ExtResource("2_objective")
@@ -21,8 +21,8 @@ encounter = SubResource("Encounter_street_entry")
 [sub_resource type="Resource" id="Encounter_tram_crossing"]
 script = ExtResource("3_encounter")
 encounter_id = &"tram_crossing_encounter"
-spawn_positions = Array[Vector3]([Vector3(4, 0, -44), Vector3(-4, 0, -48), Vector3(0, 0, -56)])
-max_simultaneous_enemies = 2
+spawn_positions = Array[Vector3]([Vector3(4, 0, -44), Vector3(-4, 0, -48), Vector3(0, 0, -56), Vector3(2.5, 0, -59.5)])
+max_simultaneous_enemies = 3
 
 [sub_resource type="Resource" id="Objective_tram_crossing"]
 script = ExtResource("2_objective")
@@ -35,8 +35,8 @@ encounter = SubResource("Encounter_tram_crossing")
 [sub_resource type="Resource" id="Encounter_courtyard"]
 script = ExtResource("3_encounter")
 encounter_id = &"courtyard_encounter"
-spawn_positions = Array[Vector3]([Vector3(5, 0, -72), Vector3(-5, 0, -76), Vector3(0, 0, -82)])
-max_simultaneous_enemies = 3
+spawn_positions = Array[Vector3]([Vector3(5, 0, -72), Vector3(-5, 0, -76), Vector3(0, 0, -82), Vector3(2.5, 0, -85.5)])
+max_simultaneous_enemies = 4
 
 [sub_resource type="Resource" id="Objective_courtyard"]
 script = ExtResource("2_objective")
@@ -49,8 +49,8 @@ encounter = SubResource("Encounter_courtyard")
 [sub_resource type="Resource" id="Encounter_far_barricade"]
 script = ExtResource("3_encounter")
 encounter_id = &"far_barricade_encounter"
-spawn_positions = Array[Vector3]([Vector3(4, 0, -94), Vector3(-4, 0, -97), Vector3(3, 0, -100), Vector3(-3, 0, -102)])
-max_simultaneous_enemies = 3
+spawn_positions = Array[Vector3]([Vector3(4, 0, -94), Vector3(-4, 0, -97), Vector3(3, 0, -100), Vector3(-3, 0, -102), Vector3(3, 0, -105.5)])
+max_simultaneous_enemies = 4
 
 [sub_resource type="Resource" id="Objective_far_barricade"]
 script = ExtResource("2_objective")

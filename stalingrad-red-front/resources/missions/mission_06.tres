@@ -7,8 +7,8 @@
 [sub_resource type="Resource" id="Encounter_outer_line"]
 script = ExtResource("3_encounter")
 encounter_id = &"outer_line_encounter"
-spawn_positions = Array[Vector3]([Vector3(4, 0, -24), Vector3(-4, 0, -28), Vector3(0, 0, -32)])
-max_simultaneous_enemies = 3
+spawn_positions = Array[Vector3]([Vector3(4, 0, -24), Vector3(-4, 0, -28), Vector3(0, 0, -32), Vector3(2.5, 0, -35.5)])
+max_simultaneous_enemies = 4
 
 [sub_resource type="Resource" id="Objective_outer_line"]
 script = ExtResource("2_objective")
@@ -21,8 +21,8 @@ encounter = SubResource("Encounter_outer_line")
 [sub_resource type="Resource" id="Encounter_obstacle_field"]
 script = ExtResource("3_encounter")
 encounter_id = &"obstacle_field_encounter"
-spawn_positions = Array[Vector3]([Vector3(5, 0, -48), Vector3(-5, 0, -52), Vector3(3, 0, -56), Vector3(-3, 0, -58)])
-max_simultaneous_enemies = 3
+spawn_positions = Array[Vector3]([Vector3(5, 0, -48), Vector3(-5, 0, -52), Vector3(3, 0, -56), Vector3(-3, 0, -58), Vector3(3, 0, -61.5)])
+max_simultaneous_enemies = 4
 
 [sub_resource type="Resource" id="Objective_obstacle_field"]
 script = ExtResource("2_objective")
@@ -35,7 +35,7 @@ encounter = SubResource("Encounter_obstacle_field")
 [sub_resource type="Resource" id="Encounter_inner_line"]
 script = ExtResource("3_encounter")
 encounter_id = &"inner_line_encounter"
-spawn_positions = Array[Vector3]([Vector3(5, 0, -70), Vector3(-5, 0, -74), Vector3(3, 0, -77), Vector3(-3, 0, -79)])
+spawn_positions = Array[Vector3]([Vector3(5, 0, -70), Vector3(-5, 0, -74), Vector3(3, 0, -77), Vector3(-3, 0, -79), Vector3(3, 0, -82.5)])
 max_simultaneous_enemies = 4
 
 [sub_resource type="Resource" id="Objective_inner_line"]
@@ -49,7 +49,7 @@ encounter = SubResource("Encounter_inner_line")
 [sub_resource type="Resource" id="Encounter_strongpoint"]
 script = ExtResource("3_encounter")
 encounter_id = &"strongpoint_encounter"
-spawn_positions = Array[Vector3]([Vector3(4, 0, -84), Vector3(-4, 0, -85), Vector3(3, 0, -87), Vector3(-3, 0, -87), Vector3(0, 0, -86)])
+spawn_positions = Array[Vector3]([Vector3(4, 0, -84), Vector3(-4, 0, -85), Vector3(3, 0, -87), Vector3(-3, 0, -87), Vector3(0, 0, -86), Vector3(2.5, 0, -89.5)])
 max_simultaneous_enemies = 4
 
 [sub_resource type="Resource" id="Objective_strongpoint"]

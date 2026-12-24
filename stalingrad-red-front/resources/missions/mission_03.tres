@@ -7,8 +7,8 @@
 [sub_resource type="Resource" id="Encounter_house_entry"]
 script = ExtResource("3_encounter")
 encounter_id = &"house_entry_encounter"
-spawn_positions = Array[Vector3]([Vector3(3, 0, -12), Vector3(-3, 0, -15)])
-max_simultaneous_enemies = 2
+spawn_positions = Array[Vector3]([Vector3(3, 0, -12), Vector3(-3, 0, -15), Vector3(3, 0, -18.5)])
+max_simultaneous_enemies = 3
 
 [sub_resource type="Resource" id="Objective_house_entry"]
 script = ExtResource("2_objective")
@@ -21,8 +21,8 @@ encounter = SubResource("Encounter_house_entry")
 [sub_resource type="Resource" id="Encounter_second_room"]
 script = ExtResource("3_encounter")
 encounter_id = &"second_room_encounter"
-spawn_positions = Array[Vector3]([Vector3(4, 0, -32), Vector3(-4, 0, -35), Vector3(0, 0, -38)])
-max_simultaneous_enemies = 2
+spawn_positions = Array[Vector3]([Vector3(4, 0, -32), Vector3(-4, 0, -35), Vector3(0, 0, -38), Vector3(2.5, 0, -41.5)])
+max_simultaneous_enemies = 3
 
 [sub_resource type="Resource" id="Objective_second_room"]
 script = ExtResource("2_objective")
@@ -35,8 +35,8 @@ encounter = SubResource("Encounter_second_room")
 [sub_resource type="Resource" id="Encounter_stairwell"]
 script = ExtResource("3_encounter")
 encounter_id = &"stairwell_encounter"
-spawn_positions = Array[Vector3]([Vector3(4, 0, -52), Vector3(-4, 0, -55), Vector3(0, 0, -58)])
-max_simultaneous_enemies = 3
+spawn_positions = Array[Vector3]([Vector3(4, 0, -52), Vector3(-4, 0, -55), Vector3(0, 0, -58), Vector3(2.5, 0, -61.5)])
+max_simultaneous_enemies = 4
 
 [sub_resource type="Resource" id="Objective_stairwell"]
 script = ExtResource("2_objective")
@@ -49,8 +49,8 @@ encounter = SubResource("Encounter_stairwell")
 [sub_resource type="Resource" id="Encounter_last_rooms"]
 script = ExtResource("3_encounter")
 encounter_id = &"last_rooms_encounter"
-spawn_positions = Array[Vector3]([Vector3(4, 0, -72), Vector3(-4, 0, -75), Vector3(3, 0, -78), Vector3(-3, 0, -80)])
-max_simultaneous_enemies = 3
+spawn_positions = Array[Vector3]([Vector3(4, 0, -72), Vector3(-4, 0, -75), Vector3(3, 0, -78), Vector3(-3, 0, -80), Vector3(3, 0, -83.5)])
+max_simultaneous_enemies = 4
 
 [sub_resource type="Resource" id="Objective_last_rooms"]
 script = ExtResource("2_objective")

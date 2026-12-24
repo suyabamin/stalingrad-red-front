@@ -86,6 +86,11 @@ func _spawn_until_cap() -> void:
 		if actor == null:
 			push_error("Mission encounter enemy scene root is not CharacterBody3D.")
 			return
+		# Phase 13 roles by spawn order: officer leads, MP40 gunner
+		# second, riflemen after. Set before entering the tree so
+		# _ready builds the right stats/visual.
+		var roles := ["officer", "mp40", "rifleman", "rifleman", "mp40", "rifleman"]
+		actor.set("role", roles[_next_spawn % roles.size()])
 		add_child(actor)
 		actor.position = spawn_position
 		var instance_id := actor.get_instance_id()

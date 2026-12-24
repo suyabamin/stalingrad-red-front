@@ -7,8 +7,8 @@
 [sub_resource type="Resource" id="Encounter_factory_gate"]
 script = ExtResource("3_encounter")
 encounter_id = &"factory_gate_encounter"
-spawn_positions = Array[Vector3]([Vector3(4, 0, -14), Vector3(-4, 0, -18)])
-max_simultaneous_enemies = 2
+spawn_positions = Array[Vector3]([Vector3(4, 0, -14), Vector3(-4, 0, -18), Vector3(4, 0, -21.5)])
+max_simultaneous_enemies = 3
 
 [sub_resource type="Resource" id="Objective_factory_gate"]
 script = ExtResource("2_objective")
@@ -21,8 +21,8 @@ encounter = SubResource("Encounter_factory_gate")
 [sub_resource type="Resource" id="Encounter_machine_bay"]
 script = ExtResource("3_encounter")
 encounter_id = &"machine_bay_encounter"
-spawn_positions = Array[Vector3]([Vector3(5, 0, -40), Vector3(-5, 0, -44), Vector3(0, 0, -48)])
-max_simultaneous_enemies = 3
+spawn_positions = Array[Vector3]([Vector3(5, 0, -40), Vector3(-5, 0, -44), Vector3(0, 0, -48), Vector3(2.5, 0, -51.5)])
+max_simultaneous_enemies = 4
 
 [sub_resource type="Resource" id="Objective_machine_bay"]
 script = ExtResource("2_objective")
@@ -35,8 +35,8 @@ encounter = SubResource("Encounter_machine_bay")
 [sub_resource type="Resource" id="Encounter_conveyor_line"]
 script = ExtResource("3_encounter")
 encounter_id = &"conveyor_line_encounter"
-spawn_positions = Array[Vector3]([Vector3(5, 0, -64), Vector3(-5, 0, -68), Vector3(0, 0, -72)])
-max_simultaneous_enemies = 3
+spawn_positions = Array[Vector3]([Vector3(5, 0, -64), Vector3(-5, 0, -68), Vector3(0, 0, -72), Vector3(2.5, 0, -75.5)])
+max_simultaneous_enemies = 4
 
 [sub_resource type="Resource" id="Objective_conveyor_line"]
 script = ExtResource("2_objective")
@@ -49,8 +49,8 @@ encounter = SubResource("Encounter_conveyor_line")
 [sub_resource type="Resource" id="Encounter_loading_area"]
 script = ExtResource("3_encounter")
 encounter_id = &"loading_area_encounter"
-spawn_positions = Array[Vector3]([Vector3(5, 0, -90), Vector3(-5, 0, -94), Vector3(4, 0, -98), Vector3(-4, 0, -101), Vector3(0, 0, -104)])
-max_simultaneous_enemies = 3
+spawn_positions = Array[Vector3]([Vector3(5, 0, -90), Vector3(-5, 0, -94), Vector3(4, 0, -98), Vector3(-4, 0, -101), Vector3(0, 0, -104), Vector3(2.5, 0, -107.5)])
+max_simultaneous_enemies = 4
 
 [sub_resource type="Resource" id="Objective_loading_area"]
 script = ExtResource("2_objective")
