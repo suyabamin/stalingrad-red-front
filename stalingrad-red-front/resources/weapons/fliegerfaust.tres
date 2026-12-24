@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/weapon_data.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/library/audio/weapons/dry_fire_click.tres" id="2_click"]
+[ext_resource type="AudioStream" path="res://assets/library/audio/impacts/bullet_impact_masonry.tres" id="3_impact"]
+
+[resource]
+script = ExtResource("1")
+weapon_name = "Fliegerfaust"
+damage = 7
+rounds_per_second = 2.4
+magazine_capacity = 9
+starting_magazine_ammo = 9
+starting_reserve_ammo = 18
+reload_duration = 3.2
+automatic = true
+recoil_strength = 0.035
+ads_fov = 70.0
+maximum_range = 230.0
+is_flak = true
+flak_pellets = 6
+flak_spread = 0.022
+empty_sound = ExtResource("2_click")
+impact_sound = ExtResource("3_impact")

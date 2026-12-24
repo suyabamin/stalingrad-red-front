@@ -20,7 +20,7 @@ var _man_frame := -1
 var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
-	prompt_text = "Man anti-aircraft gun"
+	prompt_text = "Man AA gun (+Fliegerfaust ammo)"
 	repeatable = true
 	_rng.randomize()
 	_yaw_node = Node3D.new()
@@ -104,6 +104,10 @@ func _on_interaction_completed(actor: Node3D) -> void:
 func _mount(actor: Node3D) -> void:
 	_player = actor
 	manned = true
+	# Phase 13: the emplacement is also the hand-AA ammo point.
+	var refill_manager = actor.get_node_or_null("WeaponManager")
+	if refill_manager != null and refill_manager.has_method("add_flak_ammo"):
+		refill_manager.call("add_flak_ammo", 18)
 	_man_frame = Engine.get_physics_frames()
 	prompt_text = "Leave anti-aircraft gun"
 	_player.global_position = global_position + Vector3(0, 0.1, 2.3).rotated(Vector3.UP, _yaw_node.rotation.y)

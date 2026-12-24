@@ -11,14 +11,14 @@ static func spawn_impact(parent: Node, position: Vector3, normal: Vector3, hit_e
 		return
 	var n := normal.normalized() if normal.length() > 0.001 else Vector3.UP
 	# Spark burst: bright orange particles thrown back along the normal.
-	var sparks := _particles("ImpactSparks", 30 if not hit_enemy else 14, 0.7,
+	var sparks := _particles("ImpactSparks", 18 if not hit_enemy else 10, 0.7,
 		n, 65.0, Vector3(0.0, -9.0, 0.0), 2.4, 5.2, 0.014,
 		Color(1.0, 0.62, 0.18), true)
 	parent.add_child(sparks)
 	sparks.global_position = position + n * 0.03
 	# Dust / debris puff (red-brown mist when the round hits a soldier).
 	var dust_color := Color(0.45, 0.16, 0.12, 0.5) if hit_enemy else Color(0.62, 0.55, 0.44, 0.38)
-	var dust := _particles("HitPuff" if hit_enemy else "ImpactDust", 10, 0.8,
+	var dust := _particles("HitPuff" if hit_enemy else "ImpactDust", 7, 0.8,
 		(n + Vector3.UP * 0.6).normalized(), 45.0, Vector3(0.0, -0.5, 0.0),
 		0.4, 1.1, 0.055, dust_color, false)
 	parent.add_child(dust)
@@ -41,7 +41,7 @@ static func spawn_impact(parent: Node, position: Vector3, normal: Vector3, hit_e
 			streak.global_position = position + bounce * 0.3
 			streak.global_transform.basis = Basis(Quaternion(Vector3.UP, bounce))
 			_fade_and_free(streak, 0.22, 1.0)
-		var wisp := _particles("ImpactSmokeWisp", 7, 1.6,
+		var wisp := _particles("ImpactSmokeWisp", 5, 1.6,
 			(n * 0.4 + Vector3.UP).normalized(), 30.0, Vector3(0.15, 0.55, 0.0),
 			0.25, 0.6, 0.07, Color(0.42, 0.40, 0.37, 0.30), false)
 		parent.add_child(wisp)
@@ -122,6 +122,20 @@ static func spawn_dust_puff(parent: Node, position: Vector3, puff_scale: float =
 		Color(0.60, 0.53, 0.43, 0.36), false)
 	parent.add_child(dust)
 	dust.global_position = position
+
+## Phase 13: hand-AA flak burst — dark puff + orange sparks at the
+## shell's burst point so near misses on a plane read clearly.
+static func spawn_flak_burst(parent: Node, position: Vector3) -> void:
+	if parent == null:
+		return
+	var puff := _particles("FlakBurstPuff", 12, 1.1, Vector3.UP, 80.0,
+		Vector3(0.0, -0.4, 0.0), 0.8, 2.2, 0.16, Color(0.16, 0.15, 0.14, 0.55), false)
+	parent.add_child(puff)
+	puff.global_position = position
+	var sparks := _particles("FlakBurstSparks", 10, 0.5, Vector3.UP, 180.0,
+		Vector3(0.0, -6.0, 0.0), 2.5, 5.5, 0.02, Color(1.0, 0.62, 0.18), true)
+	parent.add_child(sparks)
+	sparks.global_position = position
 
 static func spawn_hit_puff(parent: Node, position: Vector3) -> void:
 	if parent == null:

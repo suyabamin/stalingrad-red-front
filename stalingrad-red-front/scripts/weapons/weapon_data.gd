@@ -29,6 +29,11 @@ class_name WeaponData
 ## Per-shot recoil offsets (x = yaw, y = pitch) cycled in order and reset
 ## after a pause, reload or weapon switch. Empty uses recoil_strength only.
 @export var recoil_pattern: PackedVector2Array = PackedVector2Array()
+## Phase 13 hand anti-aircraft weapon (Fliegerfaust-style): fires a
+## spread of flak pellets that burst at the end of their flight.
+@export var is_flak: bool = false
+@export_range(1, 12, 1) var flak_pellets: int = 6
+@export_range(0.0, 0.08, 0.001) var flak_spread: float = 0.022
 @export var fire_sound: AudioStream
 @export var reload_sound: AudioStream
 @export var empty_sound: AudioStream

@@ -206,6 +206,9 @@ func emit_current_state() -> void:
 	_emit_state()
 
 func _perform_hitscan() -> void:
+	if data != null and data.is_flak:
+		_perform_flak_burst()
+		return
 	var origin: Vector3 = _camera.global_position
 	var direction: Vector3 = -_camera.global_transform.basis.z
 	var end: Vector3 = origin + direction * data.maximum_range
@@ -236,6 +239,98 @@ func _perform_hitscan() -> void:
 		hit_confirmed.emit(killed)
 	_play_sound("impact")
 
+## Phase 13: 9-tube Fliegerfaust viewmodel (original procedural build;
+## no downloaded model with a verifiable license was found, so this is
+## honestly procedural like the Phase 3 viewmodels).
+func _build_fliegerfaust() -> void:
+	var metal := _make_material(Color(0.20, 0.22, 0.19))
+	var dark := _make_material(Color(0.11, 0.12, 0.11))
+	var wood := _make_material(Color(0.34, 0.23, 0.13))
+	# Nine launch tubes in a hex cluster around a centre tube.
+	var offsets: Array[Vector2] = [Vector2.ZERO]
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		offsets.append(Vector2(cos(a), sin(a)) * 0.052)
+	offsets.append(Vector2(0.0, 0.104))
+	offsets.append(Vector2(0.0, -0.104))
+	var tube_index := 0
+	for off in offsets:
+		var tube := MeshInstance3D.new()
+		tube.name = "FlakTube%d" % tube_index
+		tube_index += 1
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.021
+		cyl.bottom_radius = 0.021
+		cyl.height = 0.62
+		cyl.radial_segments = 10
+		tube.mesh = cyl
+		tube.material_override = metal
+		tube.rotation.x = PI * 0.5
+		tube.position = Vector3(off.x, 0.02 + off.y, -0.30)
+		_viewmodel.add_child(tube)
+	# Binding straps (frame, not a solid block), receiver, stock, grip.
+	for band_z in [-0.52, -0.10]:
+		_add_box("FlakStrapTop", Vector3(0.18, 0.025, 0.035), Vector3(0.0, 0.155, band_z), dark)
+		_add_box("FlakStrapBottom", Vector3(0.18, 0.025, 0.035), Vector3(0.0, -0.115, band_z), dark)
+		_add_box("FlakStrapL", Vector3(0.025, 0.27, 0.035), Vector3(-0.085, 0.02, band_z), dark)
+		_add_box("FlakStrapR", Vector3(0.025, 0.27, 0.035), Vector3(0.085, 0.02, band_z), dark)
+	_add_box("FlakReceiver", Vector3(0.09, 0.13, 0.20), Vector3(0.0, -0.02, 0.06), metal)
+	_add_box("FlakStock", Vector3(0.055, 0.11, 0.30), Vector3(0.0, -0.045, 0.28), wood)
+	_add_box("FlakButt", Vector3(0.06, 0.16, 0.03), Vector3(0.0, -0.06, 0.43), dark)
+	_add_box("FlakGrip", Vector3(0.04, 0.11, 0.05), Vector3(0.0, -0.12, 0.10), wood)
+	# Ring sight on top so aiming up at planes has a reference.
+	var ring := MeshInstance3D.new()
+	ring.name = "FlakRingSight"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.035
+	torus.outer_radius = 0.045
+	torus.rings = 16
+	torus.ring_segments = 6
+	ring.mesh = torus
+	ring.material_override = dark
+	ring.position = Vector3(0.0, 0.20, -0.42)
+	_viewmodel.add_child(ring)
+	_add_box("FlakSightPost", Vector3(0.012, 0.07, 0.012), Vector3(0.0, 0.145, -0.42), dark)
+
+## Flak burst: several pellets in a cone; each bursts (dark puff +
+## sparks) where it ends, damaging planes/enemies it strikes. Aiming
+## up is just the camera pitch — pellets follow the view direction.
+func _perform_flak_burst() -> void:
+	var origin: Vector3 = _camera.global_position
+	var base_dir: Vector3 = -_camera.global_transform.basis.z
+	var scene_root := get_tree().current_scene
+	var any_hit := false
+	var any_kill := false
+	for pellet in data.flak_pellets:
+		var dir := (base_dir + Vector3(
+			randf_range(-data.flak_spread, data.flak_spread),
+			randf_range(-data.flak_spread, data.flak_spread),
+			randf_range(-data.flak_spread, data.flak_spread))).normalized()
+		var end := origin + dir * data.maximum_range
+		var query := PhysicsRayQueryParameters3D.create(origin, end)
+		query.exclude = [_shooter.get_rid()]
+		query.collision_mask = 0xFFFFFFFF
+		query.collide_with_areas = true
+		var hit: Dictionary = _camera.get_world_3d().direct_space_state.intersect_ray(query)
+		var burst_at := end
+		if not hit.is_empty():
+			burst_at = hit.get("position", end)
+			var collider: Object = hit.get("collider") as Object
+			if collider != null and collider != _shooter and collider.has_method("apply_damage") and not collider.is_in_group("teammate"):
+				collider.call("apply_damage", data.damage)
+				any_hit = true
+				if collider is Node:
+					var health := (collider as Node).get_node_or_null("Health")
+					if health != null and bool(health.get("is_dead")):
+						any_kill = true
+				if collider != null and collider.is_in_group("enemy_planes") and bool(collider.get("is_dead")):
+					any_kill = true
+		CombatEffects.spawn_tracer(scene_root, _muzzle_global(), burst_at)
+		CombatEffects.spawn_flak_burst(scene_root, burst_at)
+	if any_hit:
+		hit_confirmed.emit(any_kill)
+	_play_sound("impact")
+
 func _muzzle_global() -> Vector3:
 	return _muzzle.global_position if _muzzle != null else global_position
 
@@ -247,7 +342,10 @@ func _build_placeholder_model() -> void:
 	_viewmodel.name = "Viewmodel"
 	add_child(_viewmodel)
 	var downloaded := false
-	if data != null and data.automatic:
+	if data != null and data.is_flak:
+		_build_fliegerfaust()
+		downloaded = true  # procedural hands path uses measured grips below
+	elif data != null and data.automatic:
 		downloaded = _build_downloaded_ppsh()
 	else:
 		downloaded = _build_downloaded_mosin()
@@ -266,7 +364,9 @@ func _build_placeholder_model() -> void:
 	_muzzle.name = "Muzzle"
 	# Phase 8: marker on the real barrel tip (was 0.07 m below it, so
 	# the flash floated under the barrel).
-	if downloaded:
+	if data != null and data.is_flak:
+		_muzzle.position = Vector3(0.0, 0.02, -0.62)
+	elif downloaded:
 		_muzzle.position = Vector3(0.0, 0.15, -0.53) if data != null and data.automatic else Vector3(0.002, 0.125, -0.66)
 	else:
 		_muzzle.position = Vector3(0.0, 0.045, -0.62) if data != null and data.automatic else Vector3(0.0, 0.045, -0.72)
@@ -317,6 +417,19 @@ func _build_downloaded_ppsh() -> bool:
 ## (0, -0.10, -0.18) radius ~0.07. Before this the right hand hung
 ## under the magazine and the PPSh left hand floated below the shroud.
 func _add_grip_hands(downloaded: bool) -> void:
+	if data != null and data.is_flak:
+		var skin_f := _make_material(Color(0.76, 0.57, 0.43))
+		var sleeve_f := _make_material(Color(0.30, 0.34, 0.25))
+		var cuff_f := _make_material(Color(0.22, 0.25, 0.18))
+		var hands_f := Node3D.new()
+		hands_f.name = "GripHands"
+		_viewmodel.add_child(hands_f)
+		# Right hand on the pistol grip, left hand under the tube cluster.
+		_build_hand(hands_f, "RightHand", Vector3(0.0, -0.10, 0.10), 1.0, skin_f, 0.026, 0.045, false)
+		_add_sleeve(hands_f, "Right", Vector3(0.045, -0.14, 0.14), Vector3(0.30, -0.38, 0.38), skin_f, sleeve_f, cuff_f)
+		_build_hand(hands_f, "LeftHand", Vector3(0.0, -0.055, -0.30), -1.0, skin_f, 0.075, 0.075, true)
+		_add_sleeve(hands_f, "Left", Vector3(-0.05, -0.13, -0.26), Vector3(-0.30, -0.42, 0.02), skin_f, sleeve_f, cuff_f)
+		return
 	var automatic: bool = data != null and data.automatic
 	var skin := _make_material(Color(0.76, 0.57, 0.43))
 	var sleeve := _make_material(Color(0.30, 0.34, 0.25))
@@ -703,6 +816,8 @@ func _synth_stream(sound_name: String) -> AudioStream:
 			return SynthAudio.dry_click()
 		"impact":
 			return SynthAudio.impact_masonry()
+	if data != null and data.is_flak:
+		return SynthAudio.flak_fire() if sound_name == "fire" else SynthAudio.ppsh_reload()
 	if data != null and data.weapon_name.begins_with("PPSH"):
 		return SynthAudio.ppsh_fire() if sound_name == "fire" else SynthAudio.ppsh_reload()
 	return SynthAudio.mosin_fire() if sound_name == "fire" else SynthAudio.mosin_reload()

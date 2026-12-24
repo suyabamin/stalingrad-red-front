@@ -8,6 +8,7 @@ signal hit_confirmed(killed: bool)
 
 const MOSIN_SCENE: PackedScene = preload("res://scenes/weapons/mosin_nagant.tscn")
 const PPSH_SCENE: PackedScene = preload("res://scenes/weapons/ppsh_41.tscn")
+const FLAK_SCENE: PackedScene = preload("res://scenes/weapons/fliegerfaust.tscn")
 const WEAPON_POSITION := Vector3(0.22, -0.22, -0.38)
 # x=0 and y=-WeaponBase.SIGHT_LINE_Y: sight tips land on the camera centre.
 const ADS_POSITION := Vector3(0.0, -0.16, -0.30)
@@ -45,6 +46,7 @@ func _ready() -> void:
 	add_child(_reload_timer)
 	_add_weapon("Mosin-Nagant", MOSIN_SCENE)
 	_add_weapon("PPSH-41", PPSH_SCENE)
+	_add_weapon("Fliegerfaust", FLAK_SCENE)
 	switch_weapon(1)
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -55,6 +57,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("weapon_2"):
 		switch_weapon(2)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("weapon_3"):
+		switch_weapon(3)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("reload"):
 		_start_reload()
@@ -81,7 +86,7 @@ func _process(delta: float) -> void:
 		current_weapon.position = current_weapon.position.lerp(WEAPON_POSITION, clampf(delta * ads_transition_speed, 0.0, 1.0))
 
 func switch_weapon(slot: int) -> void:
-	var weapon_name: String = "Mosin-Nagant" if slot == 1 else "PPSH-41" if slot == 2 else ""
+	var weapon_name: String = "Mosin-Nagant" if slot == 1 else "PPSH-41" if slot == 2 else "Fliegerfaust" if slot == 3 else ""
 	if weapon_name.is_empty() or not _weapons.has(weapon_name):
 		return
 	if current_weapon == null:
@@ -196,6 +201,14 @@ func _on_shot_fired(strength: float, offset_x: float, offset_y: float) -> void:
 
 func _on_weapon_heat_changed(heat: float, heat_limit: float, overheated: bool) -> void:
 	weapon_heat_changed.emit(heat, heat_limit, overheated)
+
+## Phase 13: refill hand-AA reserve (AA emplacement / pickups).
+func add_flak_ammo(amount: int) -> void:
+	if _weapons.has("Fliegerfaust"):
+		(_weapons["Fliegerfaust"] as WeaponBase).add_reserve_ammo(amount)
+
+func get_flak_reserve() -> int:
+	return (_weapons["Fliegerfaust"] as WeaponBase).reserve_ammo if _weapons.has("Fliegerfaust") else 0
 
 func add_reserve_ammo(amount: int) -> void:
 	if current_weapon != null:
