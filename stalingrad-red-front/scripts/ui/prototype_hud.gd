@@ -27,6 +27,9 @@ var completion_progress_label: Label
 var completion_restart_button: Button
 var start_mission_button: Button
 var objective_feedback_timer: Timer
+var pause_panel: ColorRect
+var pause_settings_panel: SettingsPanel
+var completion_menu_button: Button
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -103,6 +106,7 @@ func _ready() -> void:
 	_build_objective_panel(root)
 	_build_briefing_panel(root)
 	_build_completion_panel(root)
+	_build_pause_panel(root)
 	objective_feedback_timer = Timer.new()
 	objective_feedback_timer.one_shot = true
 	objective_feedback_timer.wait_time = 2.5
@@ -142,9 +146,14 @@ func _build_death_panel(root: Control) -> void:
 	death_restart_button.text = "RESTART MISSION"
 	death_restart_button.pressed.connect(GameManager.restart_current_scene)
 	content.add_child(death_restart_button)
+	var checkpoint_button := Button.new()
+	checkpoint_button.text = "LOAD CHECKPOINT"
+	checkpoint_button.disabled = not SaveManager.has_checkpoint()
+	checkpoint_button.pressed.connect(func() -> void: GameManager.continue_from_checkpoint())
+	content.add_child(checkpoint_button)
 	var menu_button := Button.new()
-	menu_button.text = "RETURN TO TITLE (UNAVAILABLE)"
-	menu_button.disabled = true
+	menu_button.text = "MAIN MENU"
+	menu_button.pressed.connect(GameManager.return_to_main_menu)
 	content.add_child(menu_button)
 
 func _build_objective_panel(root: Control) -> void:
@@ -253,6 +262,12 @@ func _build_completion_panel(root: Control) -> void:
 	completion_restart_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	completion_restart_button.pressed.connect(GameManager.restart_current_scene)
 	content.add_child(completion_restart_button)
+	completion_menu_button = Button.new()
+	completion_menu_button.text = "MAIN MENU"
+	completion_menu_button.custom_minimum_size = Vector2(220, 48)
+	completion_menu_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	completion_menu_button.pressed.connect(GameManager.return_to_main_menu)
+	content.add_child(completion_menu_button)
 	completion_panel.visible = false
 
 func _build_fullscreen_overlay(root: Control, color: Color) -> ColorRect:
@@ -291,6 +306,17 @@ func _show_briefing(definition: MissionDefinition) -> void:
 func _on_start_mission_pressed() -> void:
 	if not MissionManager.begin_mission():
 		return
+	if not GameManager.pending_checkpoint.is_empty():
+		var checkpoint: Dictionary = GameManager.pending_checkpoint
+		GameManager.pending_checkpoint = {}
+		MissionManager.restore_checkpoint(int(checkpoint.get("objective_index", 0)))
+		var pos: Array = checkpoint.get("player_position", [])
+		if pos.size() == 3 and GameManager.current_player != null:
+			GameManager.current_player.global_position = Vector3(float(pos[0]), float(pos[1]) + 0.1, float(pos[2]))
+		if GameManager.current_player != null and GameManager.current_player.has_node("Health"):
+			var health: PlayerHealth = GameManager.current_player.get_node("Health")
+			health.current_health = clampi(int(checkpoint.get("player_health", health.maximum_health)), 1, health.maximum_health)
+			health.health_changed.emit(health.current_health, health.maximum_health)
 	briefing_panel.visible = false
 	GameManager.set_paused(false)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -306,10 +332,70 @@ func _update_objective(objective: ObjectiveDefinition, number: int, total: int) 
 	objective_description_label.text = objective.description
 	objective_progress_label.text = "OBJECTIVE %d / %d" % [number, total]
 
+func _build_pause_panel(root: Control) -> void:
+	pause_panel = _build_fullscreen_overlay(root, Color(0.03, 0.035, 0.04, 0.88))
+	var content := VBoxContainer.new()
+	content.set_anchors_preset(Control.PRESET_CENTER)
+	content.position = Vector2(-170, -190)
+	content.custom_minimum_size = Vector2(340, 380)
+	content.add_theme_constant_override("separation", 10)
+	pause_panel.add_child(content)
+	var title := Label.new()
+	title.text = "PAUSED"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 30)
+	content.add_child(title)
+	for entry in [["RESUME", "_on_resume_pressed"], ["SETTINGS", "_on_pause_settings_pressed"], ["RESTART MISSION", "_on_pause_restart_pressed"], ["MAIN MENU", "_on_pause_menu_pressed"]]:
+		var button := Button.new()
+		button.text = entry[0]
+		button.custom_minimum_size = Vector2(300, 46)
+		button.pressed.connect(Callable(self, entry[1]))
+		content.add_child(button)
+	pause_settings_panel = SettingsPanel.new()
+	pause_settings_panel.set_anchors_preset(Control.PRESET_CENTER)
+	pause_settings_panel.position = Vector2(-280, -300)
+	pause_settings_panel.visible = false
+	pause_settings_panel.closed.connect(func() -> void: pause_settings_panel.visible = false)
+	pause_panel.add_child(pause_settings_panel)
+	pause_panel.visible = false
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if pause_panel.visible:
+			_on_resume_pressed()
+		elif MissionManager.mission_state == MissionManager.MissionState.ACTIVE and not death_panel.visible:
+			pause_panel.visible = true
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			GameManager.set_paused(true)
+		get_viewport().set_input_as_handled()
+
+func _on_resume_pressed() -> void:
+	pause_panel.visible = false
+	pause_settings_panel.visible = false
+	GameManager.set_paused(false)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _on_pause_settings_pressed() -> void:
+	pause_settings_panel.visible = true
+
+func _on_pause_restart_pressed() -> void:
+	pause_panel.visible = false
+	GameManager.restart_current_scene()
+
+func _on_pause_menu_pressed() -> void:
+	pause_panel.visible = false
+	GameManager.return_to_main_menu()
+
 func _on_objective_completed(_objective: ObjectiveDefinition, completed_count: int, total: int) -> void:
 	objective_feedback_label.text = "OBJECTIVE COMPLETE  |  %d / %d" % [completed_count, total]
 	objective_feedback_label.visible = true
 	objective_feedback_timer.start()
+	# Checkpoint at the start of the next objective.
+	if completed_count < total and GameManager.current_player != null:
+		var health_value := 100
+		if GameManager.current_player.has_node("Health"):
+			health_value = GameManager.current_player.get_node("Health").current_health
+		SaveManager.save_checkpoint(MissionManager.current_mission_id, completed_count, GameManager.current_player.global_position, health_value)
 
 func _on_objective_failed(objective: ObjectiveDefinition, reason: String) -> void:
 	objective_panel.visible = true
@@ -318,7 +404,8 @@ func _on_objective_failed(objective: ObjectiveDefinition, reason: String) -> voi
 	objective_progress_label.text = "MISSION FAILED"
 	objective_feedback_label.visible = false
 
-func _on_mission_completed(_mission_id: String) -> void:
+func _on_mission_completed(mission_id: String) -> void:
+	SaveManager.complete_mission(mission_id)
 	briefing_panel.visible = false
 	death_panel.visible = false
 	completion_progress_label.text = "Across the Volga  |  %d / %d objectives complete" % [MissionManager.completed_objective_count, MissionManager.get_objective_count()]

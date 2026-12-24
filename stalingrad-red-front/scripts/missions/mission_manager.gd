@@ -136,6 +136,20 @@ func _complete_active_objective(objective: ObjectiveDefinition) -> void:
 	current_objective_index += 1
 	_activate_current_objective()
 
+## Restore a checkpoint: mark earlier objectives complete and activate
+## the checkpoint objective. Call after begin_mission().
+func restore_checkpoint(objective_index: int) -> bool:
+	if mission_state != MissionState.ACTIVE or current_definition == null:
+		return false
+	if objective_index < 0 or objective_index >= get_objective_count():
+		return false
+	for i in range(objective_states.size()):
+		objective_states[i] = ObjectiveState.COMPLETED if i < objective_index else ObjectiveState.INACTIVE
+	completed_objective_count = objective_index
+	current_objective_index = objective_index
+	_activate_current_objective()
+	return true
+
 func complete_current_mission() -> void:
 	var objective := get_current_objective()
 	if objective != null and current_objective_index == get_objective_count() - 1:
