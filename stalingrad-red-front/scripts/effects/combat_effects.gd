@@ -11,14 +11,14 @@ static func spawn_impact(parent: Node, position: Vector3, normal: Vector3, hit_e
 		return
 	var n := normal.normalized() if normal.length() > 0.001 else Vector3.UP
 	# Spark burst: bright orange particles thrown back along the normal.
-	var sparks := _particles("ImpactSparks", 36 if not hit_enemy else 16, 0.55,
+	var sparks := _particles("ImpactSparks", 22 if not hit_enemy else 12, 0.55,
 		n, 60.0, Vector3(0.0, -7.0, 0.0), 2.0, 4.2, 0.016,
 		Color(1.0, 0.62, 0.18), true)
 	parent.add_child(sparks)
 	sparks.global_position = position + n * 0.03
 	# Dust / debris puff (red-brown mist when the round hits a soldier).
 	var dust_color := Color(0.45, 0.16, 0.12, 0.5) if hit_enemy else Color(0.62, 0.55, 0.44, 0.38)
-	var dust := _particles("HitPuff" if hit_enemy else "ImpactDust", 16, 0.8,
+	var dust := _particles("HitPuff" if hit_enemy else "ImpactDust", 10, 0.8,
 		(n + Vector3.UP * 0.6).normalized(), 45.0, Vector3(0.0, -0.5, 0.0),
 		0.4, 1.1, 0.055, dust_color, false)
 	parent.add_child(dust)
@@ -40,6 +40,7 @@ static func spawn_impact(parent: Node, position: Vector3, normal: Vector3, hit_e
 	light.light_color = Color(1.0, 0.62, 0.25)
 	light.light_energy = 1.4
 	light.omni_range = 3.0
+	light.shadow_enabled = false
 	flash.add_child(light)
 	_fade_and_free(flash, 0.14, 1.8)
 	if not hit_enemy:
@@ -82,7 +83,7 @@ static func spawn_tracer(parent: Node, from: Vector3, to: Vector3) -> void:
 static func spawn_muzzle_smoke(parent: Node, position: Vector3, direction: Vector3) -> void:
 	if parent == null:
 		return
-	var smoke := _particles("MuzzleSmoke", 10, 0.9,
+	var smoke := _particles("MuzzleSmoke", 6, 0.9,
 		(direction + Vector3.UP * 0.35).normalized(), 24.0,
 		Vector3(0.0, 0.55, 0.0), 0.7, 1.5, 0.045,
 		Color(0.78, 0.78, 0.76, 0.32), false)
@@ -92,7 +93,7 @@ static func spawn_muzzle_smoke(parent: Node, position: Vector3, direction: Vecto
 static func spawn_dust_puff(parent: Node, position: Vector3, puff_scale: float = 1.0) -> void:
 	if parent == null:
 		return
-	var dust := _particles("DustPuff", 22, 1.1,
+	var dust := _particles("DustPuff", 14, 1.1,
 		Vector3.UP, 70.0, Vector3(0.0, -0.35, 0.0),
 		0.5 * puff_scale, 1.3 * puff_scale, 0.09 * puff_scale,
 		Color(0.60, 0.53, 0.43, 0.36), false)
@@ -102,7 +103,7 @@ static func spawn_dust_puff(parent: Node, position: Vector3, puff_scale: float =
 static func spawn_hit_puff(parent: Node, position: Vector3) -> void:
 	if parent == null:
 		return
-	var puff := _particles("HitPuff", 14, 0.7,
+	var puff := _particles("HitPuff", 10, 0.7,
 		Vector3.UP, 55.0, Vector3(0.0, -1.2, 0.0),
 		0.4, 1.0, 0.05, Color(0.45, 0.16, 0.12, 0.5), false)
 	parent.add_child(puff)
@@ -135,13 +136,16 @@ static func _particles(label: String, amount: int, lifetime: float, direction: V
 	mesh.rings = 5
 	mesh.material = _material(color, glow)
 	particles.mesh = mesh
+	particles.fixed_fps = 30
 	particles.emitting = true
 	var cleanup := Timer.new()
 	cleanup.one_shot = true
 	cleanup.wait_time = lifetime + 0.4
 	cleanup.timeout.connect(particles.queue_free)
+	# Phase 9 bug fix: start() before entering the tree errored and the
+	# timer never ran, so effect nodes accumulated forever (lag).
+	cleanup.autostart = true
 	particles.add_child(cleanup)
-	cleanup.start()
 	return particles
 
 static func _material(color: Color, glow: bool) -> StandardMaterial3D:

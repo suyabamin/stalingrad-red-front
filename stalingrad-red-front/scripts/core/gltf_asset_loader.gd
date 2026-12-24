@@ -42,6 +42,17 @@ static func instantiate_gltf(gltf_res_path: String) -> Node3D:
 
 ## Extract one named weapon group (e.g. "PPSH 41_23", "STG 44_28") from
 ## the CC-BY WW2 weapons pack, recentred on its own origin.
+
+## Phase 9: distance-cull downloaded props/soldiers. Beyond this range
+## (past fog readability) their many surfaces cost draw calls for
+## nothing on a UHD 620.
+static func _apply_visibility_range(root: Node, end_distance: float) -> void:
+	for node in root.find_children("*", "GeometryInstance3D", true, false):
+		var gi := node as GeometryInstance3D
+		gi.visibility_range_end = end_distance
+		gi.visibility_range_end_margin = 4.0
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 static func instantiate_weapons_pack_part(part_name: String) -> Node3D:
 	var pack := instantiate_gltf(WEAPONS_PACK)
 	if pack == null:
@@ -97,6 +108,7 @@ static func instantiate_german_soldier() -> Node3D:
 		raw.position = Vector3(0, 0.05, 0)
 		raw.rotation.y = PI
 		root.add_child(raw)
+		_apply_visibility_range(root, 65.0)
 		return root
 	root.free()
 	return null
@@ -110,6 +122,7 @@ static func instantiate_panzer_i() -> Node3D:
 		# Raw model spans ~40 m; scale to the historical ~4.2 m length.
 		raw.scale = Vector3(0.105, 0.105, 0.105)
 		root.add_child(raw)
+		_apply_visibility_range(root, 85.0)
 		return root
 	root.free()
 	return null
@@ -125,6 +138,7 @@ static func instantiate_crashed_hs129() -> Node3D:
 		raw.scale = Vector3(6.0, 6.0, 6.0)
 		raw.rotation_degrees = Vector3(-6, 0, 10)
 		root.add_child(raw)
+		_apply_visibility_range(root, 85.0)
 		return root
 	root.free()
 	return null
@@ -138,6 +152,7 @@ static func instantiate_city_ruins() -> Node3D:
 		# Raw environment spans ~300 m; scale down to a street facade.
 		raw.scale = Vector3(0.035, 0.035, 0.035)
 		root.add_child(raw)
+		_apply_visibility_range(root, 85.0)
 		return root
 	root.free()
 	return null
@@ -150,6 +165,7 @@ static func instantiate_stick_grenades() -> Node3D:
 		raw.name = "Model"
 		raw.scale = Vector3(0.04, 0.04, 0.04)
 		root.add_child(raw)
+		_apply_visibility_range(root, 85.0)
 		return root
 	root.free()
 	return null

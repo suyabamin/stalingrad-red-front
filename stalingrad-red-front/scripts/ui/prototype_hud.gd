@@ -172,8 +172,10 @@ func _process(delta: float) -> void:
 		var fraction := float(_last_health) / float(health_bar.max_value)
 		if fraction <= 0.3:
 			target = 0.10 + 0.06 * sin(Time.get_ticks_msec() / 280.0)
-	_damage_flash_alpha = maxf(target, _damage_flash_alpha - delta * 1.6)
-	damage_flash.color.a = _damage_flash_alpha
+	var new_alpha := maxf(target, _damage_flash_alpha - delta * 1.6)
+	if absf(new_alpha - _damage_flash_alpha) > 0.001:
+		_damage_flash_alpha = new_alpha
+		damage_flash.color.a = _damage_flash_alpha
 	if _hit_marker_alpha > 0.0:
 		_hit_marker_alpha = maxf(0.0, _hit_marker_alpha - delta * 3.2)
 		var tick_color := Color(1.0, 0.25, 0.18, _hit_marker_alpha) if _hit_marker_killed else Color(1.0, 1.0, 1.0, _hit_marker_alpha)

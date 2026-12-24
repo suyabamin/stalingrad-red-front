@@ -68,10 +68,13 @@ func _ready() -> void:
 	navigation_agent.path_desired_distance = stopping_distance
 	navigation_agent.target_desired_distance = stopping_distance
 	navigation_agent.max_speed = running_speed
-	navigation_agent.avoidance_enabled = true
+	navigation_agent.avoidance_enabled = false
 	navigation_agent.velocity_computed.connect(_on_velocity_computed)
 	health.died.connect(_on_died)
 	_rng.randomize()
+	# Phase 9: stagger AI ticks so all enemies do not raycast on the
+	# same physics frame.
+	_detection_timer = _rng.randf_range(0.0, detection_update_interval)
 	animation_player.add_animation_library(&"", _build_placeholder_animations())
 	_find_player()
 	_setup_procedural_visual()
@@ -200,6 +203,7 @@ func _move_to(destination: Vector3, delta: float) -> void:
 		return
 	direction = direction.normalized()
 	velocity = direction * (running_speed if combat_state == CombatState.CHASE else move_speed)
+	navigation_agent.avoidance_enabled = true
 	_face_direction(direction, delta)
 	navigation_agent.set_velocity(velocity)
 
@@ -310,8 +314,12 @@ func _on_velocity_computed(safe_velocity: Vector3) -> void:
 	_update_movement_animation()
 
 func _stop_movement() -> void:
+	# Phase 9: stationary enemies used to run move_and_slide() and
+	# navigation avoidance every physics frame. Skip both once stopped.
+	if velocity == Vector3.ZERO and navigation_agent.avoidance_enabled == false:
+		return
 	velocity = Vector3.ZERO
-	navigation_agent.set_velocity(Vector3.ZERO)
+	navigation_agent.avoidance_enabled = false
 	move_and_slide()
 
 func _on_died() -> void:
@@ -541,6 +549,7 @@ func _setup_procedural_visual() -> void:
 	_enemy_flash.visible = false
 	_rifle_group.add_child(_enemy_flash)
 	_enemy_flash_light = OmniLight3D.new()
+	_enemy_flash_light.shadow_enabled = false
 	_enemy_flash_light.name = "EnemyMuzzleLight"
 	_enemy_flash_light.light_color = Color(1.0, 0.62, 0.22)
 	_enemy_flash_light.light_energy = 0.0
@@ -608,6 +617,7 @@ func _setup_downloaded_visual() -> bool:
 	_enemy_flash.visible = false
 	_rifle_group.add_child(_enemy_flash)
 	_enemy_flash_light = OmniLight3D.new()
+	_enemy_flash_light.shadow_enabled = false
 	_enemy_flash_light.name = "EnemyMuzzleLight"
 	_enemy_flash_light.light_color = Color(1.0, 0.62, 0.22)
 	_enemy_flash_light.light_energy = 0.0

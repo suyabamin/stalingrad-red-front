@@ -17,8 +17,9 @@ script = ExtResource("1_script")
 
 [node name="LandingDust" type="CPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.2, 10)
-amount = 24
+amount = 14
 lifetime = 6.0
+fixed_fps = 30
 mesh = SubResource("QuadMesh_dust")
 emission_shape = 3
 emission_box_extents = Vector3(8, 1.2, 12)
@@ -33,8 +34,9 @@ color = Color(0.72, 0.68, 0.62, 0.12)
 
 [node name="TransitionDust" type="CPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 1.2, -25)
-amount = 24
+amount = 14
 lifetime = 6.0
+fixed_fps = 30
 mesh = SubResource("QuadMesh_dust")
 emission_shape = 3
 emission_box_extents = Vector3(8, 1.2, 14)
@@ -49,8 +51,9 @@ color = Color(0.7, 0.66, 0.6, 0.11)
 
 [node name="DistantSmokePlumeWest" type="CPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 4, -45)
-amount = 36
+amount = 20
 lifetime = 8.0
+fixed_fps = 30
 mesh = SubResource("QuadMesh_smoke")
 emission_shape = 1
 emission_sphere_radius = 1.5
@@ -65,8 +68,9 @@ color = Color(0.22, 0.22, 0.24, 0.18)
 
 [node name="DistantSmokePlumeEast" type="CPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 5, -80)
-amount = 36
+amount = 20
 lifetime = 8.0
+fixed_fps = 30
 mesh = SubResource("QuadMesh_smoke")
 emission_shape = 1
 emission_sphere_radius = 1.5

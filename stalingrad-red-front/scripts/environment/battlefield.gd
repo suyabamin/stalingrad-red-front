@@ -7,6 +7,7 @@ const MATERIAL_LIBRARY = preload("res://scripts/environment/environment_material
 const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
 const AMMO_PICKUP_SCRIPT = preload("res://scripts/interaction/ammo_pickup.gd")
 const FLAG_BUILDER = preload("res://scripts/environment/flag_builder.gd")
+const STATIC_BATCHER = preload("res://scripts/environment/static_batcher.gd")
 const PHASE_05B1_HOUSE: PackedScene = preload("res://assets/models/phase_5b/ruined_house_low_poly/scene.gltf")
 const PHASE_05B1_RUBBLE: PackedScene = preload("res://assets/models/phase_5b/rubble_pile_game_ready__2k_pbr/scene.gltf")
 const PHASE_05B1_SANDBAG: PackedScene = preload("res://assets/models/phase_5b/sandbag-wall-segment.glb")
@@ -18,6 +19,7 @@ func _ready() -> void:
 		var definition: MissionDefinition = load("res://resources/missions/%s.tres" % mission_id)
 		if definition != null:
 			MissionEnvironment.build(self, definition)
+			STATIC_BATCHER.batch(self)
 			var player := get_parent().get_node_or_null("Player") as Node3D
 			if player != null:
 				player.position = definition.player_spawn
@@ -41,6 +43,7 @@ func _ready() -> void:
 	flag2.rotation.y = -0.3
 	add_child(flag2)
 	_add_ammo_pickups()
+	STATIC_BATCHER.batch(self)
 	MissionManager.prepare_mission(MISSION_01)
 
 func _add_ammo_pickups() -> void:
@@ -269,6 +272,7 @@ func _is_rubble_slot(position: Vector3) -> bool:
 
 func _label(text: String, position: Vector3, color := Color(0.91, 0.78, 0.54)) -> void:
 	var sign := Label3D.new()
+	sign.visibility_range_end = 55.0
 	sign.text = text
 	sign.position = position
 	sign.font_size = 48

@@ -66,6 +66,7 @@ func _build_marker() -> void:
 	ring.position = Vector3(0.0, 0.06, 0.0)
 	add_child(ring)
 	var label := Label3D.new()
+	label.visibility_range_end = 55.0
 	label.text = marker_label
 	label.position = Vector3(0.0, 1.15, -0.1)
 	label.font_size = 32

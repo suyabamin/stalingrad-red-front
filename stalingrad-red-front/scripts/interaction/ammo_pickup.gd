@@ -37,6 +37,7 @@ func _build_visual() -> void:
 	mesh_instance.position.y = 0.225
 	add_child(mesh_instance)
 	var label := Label3D.new()
+	label.visibility_range_end = 55.0
 	label.text = "AMMO"
 	label.font_size = 48
 	label.position = Vector3(0.0, 0.72, 0.0)

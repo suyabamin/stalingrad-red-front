@@ -75,7 +75,10 @@ func apply_all() -> void:
 		if not fullscreen:
 			DisplayServer.window_set_size(RESOLUTIONS[resolution_index])
 	# Quality: render scale keeps UHD 620 playable on Low.
-	var scale: float = [0.75, 0.9, 1.0][quality_index]
+	# Phase 9: UHD 620 targets. Medium (default) renders at 0.85 scale
+	# (~1088x612 internal at 720p) for a stable 60 fps; High is native.
+	var scale: float = [0.65, 0.85, 1.0][quality_index]
+	Engine.max_fps = 60
 	get_viewport().scaling_3d_scale = scale
 	settings_changed.emit()
 

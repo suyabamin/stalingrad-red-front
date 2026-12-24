@@ -547,6 +547,7 @@ func _build_muzzle_flash() -> void:
 	_muzzle_flash.visible = false
 	_muzzle.add_child(_muzzle_flash)
 	_muzzle_light = OmniLight3D.new()
+	_muzzle_light.shadow_enabled = false
 	_muzzle_light.name = "MuzzleLight"
 	_muzzle_light.light_color = Color(1.0, 0.62, 0.22)
 	_muzzle_light.light_energy = 0.0
