@@ -12,6 +12,7 @@ const AMMO_PICKUP_SCRIPT = preload("res://scripts/interaction/ammo_pickup.gd")
 const FLAG_BUILDER = preload("res://scripts/environment/flag_builder.gd")
 const DESTROYED_CITY = preload("res://scripts/environment/destroyed_city.gd")
 const FACTORY_DISTRICT = preload("res://scripts/environment/factory_district.gd")
+const INTEGRATED_ASSETS = preload("res://scripts/environment/integrated_assets.gd")
 
 # Route geometry per mission: half-width of the playable corridor and the
 # far end of the route. Objective trigger positions live in the mission
@@ -58,6 +59,7 @@ static func build(root: Node3D, definition: MissionDefinition) -> MissionEnviron
 	root.add_child(flag)
 	# Phase 10: destroyed-city dressing over every mission route.
 	DESTROYED_CITY.dress(root, env._half_width, env._end_z, 1942 + int(absf(env._end_z)))
+	INTEGRATED_ASSETS.place(root, definition.environment_id, env._half_width, env._end_z)
 	env._build_perimeter()
 	env._build_navigation()
 	env._build_objective_triggers()

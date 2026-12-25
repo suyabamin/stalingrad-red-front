@@ -9,6 +9,7 @@ const AMMO_PICKUP_SCRIPT = preload("res://scripts/interaction/ammo_pickup.gd")
 const FLAG_BUILDER = preload("res://scripts/environment/flag_builder.gd")
 const STATIC_BATCHER = preload("res://scripts/environment/static_batcher.gd")
 const DESTROYED_CITY = preload("res://scripts/environment/destroyed_city.gd")
+const INTEGRATED_ASSETS = preload("res://scripts/environment/integrated_assets.gd")
 # Phase 10.1: path constants, loaded at runtime via GLTFDocument.
 # Preloading .gltf/.glb PackedScenes requires the editor import cache
 # (.godot/imported/*.scn); on a fresh clone run directly they fail to
@@ -51,6 +52,7 @@ func _ready() -> void:
 	# Phase 10: destroyed-city dressing (CC0 textures/props, ruins,
 	# craters, skyline, smoke) over the Mission 01 route.
 	DESTROYED_CITY.dress(self, 11.0, -96.0, 1942)
+	INTEGRATED_ASSETS.place(self, &"volga", 11.0, -96.0)
 	STATIC_BATCHER.batch(self)
 	MissionManager.prepare_mission(MISSION_01)
 
