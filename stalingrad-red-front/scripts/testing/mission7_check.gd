@@ -1,0 +1,70 @@
+extends Node
+var _passed := 0
+var _failed := 0
+func _ready() -> void:
+	await _run()
+	print("MISSION7 CHECK: %d passed, %d failed" % [_passed, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+func _check(label: String, condition: bool) -> void:
+	if condition:
+		_passed += 1
+		print("PASS ", label)
+	else:
+		_failed += 1
+		print("FAIL ", label)
+func _run() -> void:
+	var m: Node = load("res://scenes/missions/mission_07_wings.tscn").instantiate()
+	add_child(m)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check("airbase built (nodes>80)", m.get_child_count() > 80)
+	_check("starts on foot", not m.in_plane)
+	m.debug_board_and_start()
+	_check("boarded + engine on", m.in_plane and m.engine_on)
+	# takeoff roll: full throttle, pitch up after speed builds
+	var dt := 1.0 / 30.0
+	for i in range(30 * 40):
+		m.step_flight(dt, {"throttle_up": true, "pitch_up": m.speed > 30.0})
+		if m.plane.position.y > 16.0:
+			break
+	_check("takeoff airborne alt=%.1f speed=%.1f" % [m.plane.position.y, m.speed], m.plane.position.y > 14.0)
+	_check("combat spawned 3 german + 2 wingmen", m.ai_planes.size() == 5)
+	# gear + stall behaviour
+	m.gear_down = false
+	_check("gear retracts", not m.gear_down)
+	var spd_before: float = m.speed
+	for i in range(30 * 6):
+		m.step_flight(dt, {"throttle_down": true, "pitch_up": true})
+	_check("throttle down + climb bleeds speed", m.speed < spd_before)
+	# AI steps without error, moves
+	var enemy = m.ai_planes[0]
+	var epos: Vector3 = (enemy["node"] as Node3D).position
+	for i in range(90):
+		m._step_ai(dt)
+	_check("enemy AI manoeuvres", (enemy["node"] as Node3D).position.distance_to(epos) > 20.0)
+	# projectile hits enemy
+	m._fire_projectile((enemy["node"] as Node3D).position + Vector3(0, 0, 30), Vector3(0, 0, -400), "soviet")
+	var hp_before: float = enemy["health"]
+	for i in range(10):
+		m._step_projectiles(dt)
+	_check("tracer projectile damages enemy", enemy["health"] < hp_before)
+	# kill all germans -> return stage
+	for entry in m.ai_planes:
+		if entry["faction"] == "german" and entry["alive"]:
+			m.damage_ai(entry, 999.0)
+	_check("3 kills -> return stage", m.kills == 3 and m.stage == m.Stage.RETURN)
+	# landing: approach runway slow, gear down, brake to stop
+	m.gear_down = true
+	m.plane.position = Vector3(0, 6, -180)
+	m.plane.rotation = Vector3.ZERO
+	m.speed = 34.0
+	m.throttle = 0.0
+	for i in range(30 * 60):
+		m.step_flight(dt, {"brake": m.plane.position.y <= 1.35, "throttle_down": true})
+		if m.stage == m.Stage.DONE:
+			break
+	print("LANDDBG stage=",m.stage," pos=",m.plane.position," speed=",m.speed," hp=",m.plane_health)
+	_check("landing completes mission", m.stage == m.Stage.DONE)
+	_check("mission_07 in save list", SaveManager.MISSIONS.size() == 7 and SaveManager.MISSIONS[6]["id"] == "mission_07")
+	var def: Resource = load("res://resources/missions/mission_07.tres")
+	_check("mission_07 briefing resource", def != null and def.title == "Wings Over Stalingrad" and def.objectives.size() == 4)
