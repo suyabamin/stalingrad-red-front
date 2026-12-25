@@ -120,6 +120,29 @@ func _tick_fires(delta: float) -> void:
 			var flicker := 0.92 + 0.10 * sin(age * 11.0 + seed_v) + 0.05 * sin(age * 23.7 + seed_v * 2.0)
 			var s: float = entry["scale"]
 			sprite.pixel_size = 0.0105 * s * flicker
+		# Wreck smoke sprites (CC0 smoke-puff sheet): loop rising, growing,
+		# fading. Full strength for ~2.5 minutes, then taper to embers/smoke.
+		var intensity := 1.0
+		if bool(entry.get("wreck", false)) and age > 150.0:
+			intensity = clampf(1.0 - (age - 150.0) / 180.0, 0.35, 1.0)
+		entry["intensity"] = intensity
+		if is_instance_valid(sprite):
+			var c: Color = sprite.modulate
+			c.a = 0.96 * intensity
+			sprite.modulate = c
+		for puff in entry.get("smoke_sprites", []):
+			if not is_instance_valid(puff):
+				continue
+			var cycle: float = puff.get_meta("cycle", 5.0)
+			var phase := fmod(age / cycle + float(puff.get_meta("phase", 0.0)), 1.0)
+			var sc: float = entry["scale"]
+			puff.position = Vector3(float(puff.get_meta("drift", 0.0)) * phase,
+				(1.1 + phase * 6.5) * sc, 0.0)
+			puff.pixel_size = (0.030 + phase * 0.062) * sc
+			puff.frame = int(phase * 63.0) % 64
+			var pc: Color = puff.modulate
+			pc.a = 0.66 * intensity * sin(phase * PI)
+			puff.modulate = pc
 		var light: OmniLight3D = entry.get("light")
 		if is_instance_valid(light):
 			var near := true
@@ -127,7 +150,7 @@ func _tick_fires(delta: float) -> void:
 				near = camera.global_position.distance_to(root.global_position) < FIRE_LIGHT_RANGE
 			light.visible = near
 			if near:
-				light.light_energy = float(entry["energy"]) * (0.82 + 0.18 * sin(age * 13.0 + seed_v)
+				light.light_energy = float(entry["energy"]) * float(entry.get("intensity", 1.0)) * (0.82 + 0.18 * sin(age * 13.0 + seed_v)
 					+ 0.10 * sin(age * 29.0 + seed_v * 3.0))
 
 # ------------------------------------------------------------- public API
@@ -283,6 +306,58 @@ func spawn_persistent_fire(position: Vector3, fire_scale: float = 1.0,
 		"age": _rng.randf() * 4.0, "seed": _rng.randf() * 20.0})
 	return root
 
+## Destroyed tank / aircraft wreck: big multi-point flames, dense dark
+## smoke column (CC0 threefx smoke-puff sheet sprites + particles),
+## embers and flickering light. Burns at full strength for minutes,
+## then tapers; never freed during the mission. Only CC0 sheets used —
+## the Vefects/Pyrolux packs are NOT touched (license).
+func spawn_wreck_fire(position: Vector3, fire_scale: float = 2.0,
+		label: String = "WreckFire") -> Node3D:
+	var root := spawn_persistent_fire(position, fire_scale, label)
+	if root == null:
+		return null
+	var entry: Dictionary = _fires[_fires.size() - 1]
+	entry["wreck"] = true
+	entry["age"] = 0.0
+	# Extra flame points along the hull/fuselage.
+	var flame_index := 0
+	for offset in [Vector3(0.9, 0.1, 0.4), Vector3(-0.9, 0.05, -0.35)]:
+		flame_index += 1
+		var extra := Sprite3D.new()
+		extra.name = "WreckFlamesExtra%d" % flame_index
+		extra.texture = _sheet_texture(&"fire")
+		extra.hframes = 6
+		extra.vframes = 6
+		extra.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		extra.shaded = false
+		extra.pixel_size = 0.0075 * fire_scale
+		extra.position = offset * fire_scale + Vector3.UP * 0.45 * fire_scale
+		extra.modulate = Color(1.0, 0.94, 0.86, 0.92)
+		root.add_child(extra)
+	# Dense dark smoke column particles.
+	root.add_child(_continuous(&"wreck_smoke", fire_scale,
+		Vector3.UP * 1.15 * fire_scale))
+	root.add_child(_continuous(&"embers", fire_scale * 1.4,
+		Vector3.UP * 0.7 * fire_scale))
+	# Animated CC0 smoke-puff sprites rising in a loop (the visible column).
+	var puffs: Array = []
+	for i in 4:
+		var puff := Sprite3D.new()
+		puff.name = "WreckSmokePuff%d" % i
+		puff.texture = _sheet_texture(&"smoke_puff")
+		puff.hframes = 8
+		puff.vframes = 8
+		puff.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		puff.shaded = false
+		puff.modulate = Color(0.16, 0.15, 0.14, 0.0)
+		puff.set_meta("phase", float(i) / 4.0)
+		puff.set_meta("cycle", 5.5 + float(i) * 0.7)
+		puff.set_meta("drift", _rng.randf_range(0.4, 1.1))
+		root.add_child(puff)
+		puffs.append(puff)
+	entry["smoke_sprites"] = puffs
+	return root
+
 func stats() -> Dictionary:
 	var live := 0
 	var emitter_count := 0
@@ -383,6 +458,7 @@ const PRESETS := {
 	&"debris": ["ExplosionDebris", 30, 1.3, 72.0, -12.0, 5.0, 12.0, 0.07, Color(0.30, 0.24, 0.18, 1.0), "chip", 5, 0.97, 0.15],
 	&"fire_flames": ["FireFlamesParticles", 18, 0.85, 26.0, 1.8, 1.1, 2.3, 0.30, Color(1.0, 0.52, 0.14, 0.60), "fire", 0, 0.0, 0.8],
 	&"embers": ["FireEmbers", 12, 1.6, 34.0, 0.7, 0.9, 2.2, 0.020, Color(1.0, 0.58, 0.16, 1.0), "spark", 0, 0.0, 0.5],
+	&"wreck_smoke": ["WreckSmokeColumn", 42, 4.6, 16.0, 0.85, 1.9, 3.4, 1.25, Color(0.13, 0.12, 0.11, 0.52), "soft", 0, 0.0, 0.55],
 	&"fire_smoke": ["FireSmoke", 5, 2.6, 20.0, 0.55, 0.8, 1.5, 0.45, Color(0.36, 0.35, 0.34, 0.15), "soft", 0, 0.0, 0.7],
 }
 

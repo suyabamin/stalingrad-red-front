@@ -74,6 +74,6 @@ func _run() -> void:
 	plane.global_position.y = 2.0
 	await get_tree().create_timer(1.6).timeout
 	_check("plane wreck on ground", str(plane.get("_state")) == "wreck" and plane.global_position.y <= 1.3)
-	_check("wreck fire", _count_named(main, "PlaneWreckFire") >= 1)
+	_check("wreck fire", _count_named(self, "WreckFirePlane") >= 1)
 	aa.call("_dismount")
 	_check("aa dismounted", not bool(aa.get("manned")))

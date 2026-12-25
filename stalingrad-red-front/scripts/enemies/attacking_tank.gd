@@ -414,8 +414,8 @@ func _die() -> void:
 	rotation.z = 0.03
 	var root := get_tree().current_scene
 	CombatEffects.spawn_explosion(root, global_position + Vector3.UP * 1.2, 0.0, &"tank")
-	CombatEffects.spawn_persistent_fire(root, global_position + Vector3.UP * 1.5,
-		1.8, "PersistentFireTankWreck")
+	CombatEffects.spawn_wreck_fire(root, global_position + Vector3.UP * 1.4,
+		2.3, "WreckFireTank")
 	_play_audio(SynthAudio.artillery_rumble(), 0.7, 3.0)
 	if is_instance_valid(_player) and global_position.distance_to(_player.global_position) < 7.0:
 		var ph = _player.get_node_or_null("Health")

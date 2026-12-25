@@ -1,4 +1,5 @@
 extends Node3D
+const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
 ## Mission 7: Wings Over Stalingrad. Self-contained playable air-combat
 ## mission: walk the Soviet airbase, board a Yak-1-style fighter, start
 ## engine, taxi, take off, dogfight Bf 109-style fighters with wingmen,
@@ -743,6 +744,11 @@ func _step_ai(delta: float) -> void:
 			if n.position.y > 1.0:
 				n.position += Vector3(0, -16, 0) * delta + (-n.global_transform.basis.z) * 22.0 * delta
 				n.rotate_object_local(Vector3.BACK, delta * 2.4)
+				if n.position.y <= 1.0 and not bool(entry.get("wreck_burning", false)):
+					entry["wreck_burning"] = true
+					n.position.y = 1.0
+					CombatEffects.spawn_explosion(self, n.global_position + Vector3.UP * 0.5, 0.0, &"aircraft")
+					CombatEffects.spawn_wreck_fire(self, n.global_position + Vector3.UP * 0.6, 2.1, "WreckFireMission7Plane")
 			continue
 		var node := entry["node"] as Node3D
 		var target_pos: Vector3

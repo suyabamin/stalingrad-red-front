@@ -92,3 +92,12 @@ static func spawn_persistent_fire(parent: Node, position: Vector3,
 static func pool_stats(parent: Node) -> Dictionary:
 	var manager := _manager(parent)
 	return manager.stats() if manager != null else {}
+
+## Destroyed tank/aircraft: minutes of flames + dense rising smoke
+## (CC0 threefx sheets only), embers, flicker. Returns the fire root.
+static func spawn_wreck_fire(parent: Node, position: Vector3,
+		fire_scale: float = 2.0, label: String = "WreckFire") -> Node3D:
+	var manager := _manager(parent)
+	if manager == null:
+		return null
+	return manager.spawn_wreck_fire(position, fire_scale, label)

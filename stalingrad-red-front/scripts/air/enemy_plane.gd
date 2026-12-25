@@ -279,8 +279,8 @@ func _crash_impact() -> void:
 	rotation.z = 0.35
 	var scene_root := get_tree().current_scene
 	CombatEffects.spawn_explosion(scene_root, global_position + Vector3.UP * 0.4, 0.0, &"aircraft")
-	CombatEffects.spawn_persistent_fire(scene_root, global_position + Vector3.UP * 0.6,
-		1.7, "PersistentFirePlaneWreck")
+	CombatEffects.spawn_wreck_fire(scene_root, global_position + Vector3.UP * 0.6,
+		2.1, "WreckFirePlane")
 	if _engine != null:
 		_engine.stop()
 
