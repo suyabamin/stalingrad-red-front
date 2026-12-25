@@ -294,7 +294,6 @@ func _build_fighter(body_color: Color, wing_color: Color, soviet: bool) -> Node3
 		_box(root, Vector3(0, 0.98, z), Vector3(0.72, 0.07, 0.09), body) # frame arch top
 		for sx in [-0.4, 0.4]:
 			_box(root, Vector3(sx, 0.72, z), Vector3(0.07, 0.55, 0.09), body)
-	_box(root, Vector3(0, 1.13, -0.15), Vector3(0.06, 0.05, 1.1), body) # centre rail
 	_ellipsoid(root, Vector3(0, 0.78, 0.95), Vector3(0.2, 0.3, 0.42), camo) # armoured headrest fairing
 	# --- wings: centre section + tapered outer panels with dihedral ---
 	_box(root, Vector3(0, -0.34, -0.7), Vector3(3.4, 0.17, 2.0), wing)
@@ -321,8 +320,9 @@ func _build_fighter(body_color: Color, wing_color: Color, soviet: bool) -> Node3
 		var patch := _box(root, Vector3(px, -0.115 + absf(px) * 0.028, patch_rng.randf_range(-1.35, 0.05)), Vector3(patch_rng.randf_range(0.8, 1.7), 0.03, patch_rng.randf_range(0.5, 0.95)), camo)
 		patch.rotation.y = patch_rng.randf_range(-0.7, 0.7)
 	for i in range(4):
-		var patch2 := _box(root, Vector3(patch_rng.randf_range(-0.3, 0.3), 0.52 - i * 0.07, -1.6 + i * 1.5), Vector3(0.55, 0.05, 0.95), camo)
-		patch2.rotation.y = patch_rng.randf_range(-0.5, 0.5)
+		for sx in [-1.0, 1.0]:
+			var patch2 := _box(root, Vector3(sx * (0.5 - i * 0.07), 0.18 - i * 0.03, -2.4 + i * 1.6), Vector3(0.04, 0.34, 0.95), camo)
+			patch2.rotation.x = patch_rng.randf_range(-0.4, 0.4)
 	# --- tail: tapered tailplane, fin + rudder ---
 	for sx in [-1.0, 1.0]:
 		var tp := _box(root, Vector3(sx * 0.95, 0.36, 5.0), Vector3(1.95, 0.1, 0.95), wing)
@@ -479,7 +479,7 @@ func _build_cockpit() -> void:
 		_box(cockpit_group, Vector3(0, 1.5, z), Vector3(0.98, 0.045, 0.06), tub)
 		for sx in [-0.5, 0.5]:
 			_box(cockpit_group, Vector3(sx, 1.14, z), Vector3(0.045, 0.74, 0.06), tub)
-	_box(cockpit_group, Vector3(0, 1.6, -0.35), Vector3(0.04, 0.04, 0.85), tub)
+	_box(cockpit_group, Vector3(0, 1.6, -0.55), Vector3(0.04, 0.04, 0.45), tub)
 	_box(cockpit_group, Vector3(0, 1.45, -0.72), Vector3(0.2, 0.08, 0.025), metal) # mirror
 
 func _build_hud() -> void:
