@@ -29,6 +29,9 @@ var _recoil_offset_x: float = 0.0
 var _base_fov: float = 80.0
 var _weapons: Dictionary = {}
 var _switching: bool = false
+var _scope_overlay: ScopeOverlay
+var _scoped: bool = false
+var _breath_time: float = 0.0
 var _switch_target: String = ""
 var _switch_phase: float = 0.0
 var _switch_from := Vector3.ZERO
@@ -47,6 +50,11 @@ func _ready() -> void:
 	_add_weapon("Mosin-Nagant", MOSIN_SCENE)
 	_add_weapon("PPSH-41", PPSH_SCENE)
 	_add_weapon("Fliegerfaust", FLAK_SCENE)
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	_scope_overlay = ScopeOverlay.new()
+	layer.add_child(_scope_overlay)
 	switch_weapon(1)
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -72,12 +80,14 @@ func _process(delta: float) -> void:
 	if _switching:
 		_update_switch(delta)
 		return
-	if not _switching and not _player.is_dead and not current_weapon.is_reloading and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var trigger_down: bool = Input.is_action_pressed("fire") if current_weapon.data.automatic else Input.is_action_just_pressed("fire")
-		if trigger_down and current_weapon.fire_cooldown <= 0.0:
-			_fire_current_weapon()
+	if not _switching and not _player.is_dead and not current_weapon.is_reloading:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			var trigger_down: bool = Input.is_action_pressed("fire") if current_weapon.data.automatic else Input.is_action_just_pressed("fire")
+			if trigger_down and current_weapon.fire_cooldown <= 0.0:
+				_fire_current_weapon()
 		_update_aim_and_sway(delta)
 	else:
+		_set_scoped(false)
 		_camera.fov = lerpf(_camera.fov, _base_fov, clampf(delta * ads_transition_speed, 0.0, 1.0))
 		_recoil_offset = move_toward(_recoil_offset, 0.0, recoil_recovery_speed * delta)
 		_recoil_offset_x = move_toward(_recoil_offset_x, 0.0, recoil_recovery_speed * delta)
@@ -108,6 +118,9 @@ func _equip(weapon_name: String) -> void:
 	if current_weapon != null:
 		current_weapon.visible = false
 	current_weapon = _weapons[weapon_name] as WeaponBase
+	_scoped = false
+	if _scope_overlay != null:
+		_scope_overlay.visible = false
 	current_weapon.visible = true
 	current_weapon.configure(_camera, _player)
 	current_weapon.emit_current_state()
@@ -177,10 +190,36 @@ func _on_reload_timeout() -> void:
 		_reloading_weapon.finish_reload()
 		_reloading_weapon = null
 
+func is_scoped() -> bool:
+	return _scoped
+
+func _set_scoped(value: bool) -> void:
+	if _scoped == value:
+		return
+	_scoped = value
+	if _scope_overlay != null:
+		_scope_overlay.visible = value
+		_scope_overlay.queue_redraw()
+	if current_weapon != null:
+		current_weapon.visible = not value
+
 func _update_aim_and_sway(delta: float) -> void:
 	var aiming: bool = Input.is_action_pressed("aim")
-	var ads_fov: float = current_weapon.data.ads_fov if aiming else _base_fov
-	_camera.fov = lerpf(_camera.fov, ads_fov, clampf(delta * ads_transition_speed, 0.0, 1.0))
+	# Mosin PU scope: right mouse zooms to scope_fov with the circular
+	# overlay once the zoom is mostly in; viewmodel hidden while scoped.
+	var want_scope: bool = aiming and current_weapon.data.has_scope and not current_weapon.is_reloading
+	var target_fov: float = _base_fov
+	if want_scope:
+		target_fov = current_weapon.data.scope_fov
+	elif aiming:
+		target_fov = current_weapon.data.ads_fov
+	_camera.fov = lerpf(_camera.fov, target_fov, clampf(delta * ads_transition_speed, 0.0, 1.0))
+	_set_scoped(want_scope and _camera.fov < current_weapon.data.scope_fov + 14.0)
+	if _scoped:
+		# Subtle breathing sway + recoil kick on the reticle.
+		_breath_time += delta
+		_scope_overlay.kick = _recoil_offset + sin(_breath_time * 1.6) * 0.0012
+		_scope_overlay.queue_redraw()
 	var target_position: Vector3 = ADS_POSITION if aiming else WEAPON_POSITION
 	_sway_time += delta * sway_speed
 	var moving: bool = Input.is_action_pressed("move_forward") or Input.is_action_pressed("move_back") or Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right")

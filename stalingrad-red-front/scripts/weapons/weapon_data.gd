@@ -34,6 +34,12 @@ class_name WeaponData
 @export var is_flak: bool = false
 @export_range(1, 12, 1) var flak_pellets: int = 6
 @export_range(0.0, 0.08, 0.001) var flak_spread: float = 0.022
+## PU telescopic sight (Mosin sniper variant): ADS zooms the camera to
+## scope_fov and shows the circular scope overlay. PPSh/Fliegerfaust
+## keep iron sights (has_scope=false).
+@export var has_scope: bool = false
+@export_range(10.0, 60.0, 0.5) var scope_fov: float = 24.0
+@export_range(1.0, 8.0, 0.1) var scope_magnification: float = 3.5
 @export var fire_sound: AudioStream
 @export var reload_sound: AudioStream
 @export var empty_sound: AudioStream

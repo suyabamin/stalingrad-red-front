@@ -95,7 +95,8 @@ func _physics_process(delta: float) -> void:
 	_update_crouch(delta)
 	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var moving: bool = input_vector.length_squared() > 0.01
-	var wants_sprint: bool = Input.is_action_pressed("sprint") and moving and not is_crouched
+	var aiming: bool = Input.is_action_pressed("aim")
+	var wants_sprint: bool = Input.is_action_pressed("sprint") and moving and not is_crouched and not aiming
 	var sprinting: bool = update_stamina(delta, wants_sprint, moving)
 	if not is_on_floor():
 		_fall_speed = -velocity.y
@@ -104,6 +105,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y = jump_velocity
 	var direction := (transform.basis * Vector3(input_vector.x, 0.0, input_vector.y)).normalized()
 	var target_speed := crouch_speed if is_crouched else (sprint_speed if sprinting else walk_speed)
+	if aiming:
+		target_speed = minf(target_speed, 2.2)  # scoped/ADS movement is slow
 	var rate := acceleration if direction.length_squared() > 0.0 else deceleration
 	velocity.x = move_toward(velocity.x, direction.x * target_speed, rate * delta)
 	velocity.z = move_toward(velocity.z, direction.z * target_speed, rate * delta)
@@ -233,3 +236,8 @@ func _on_died() -> void:
 	velocity = Vector3.ZERO
 	_cancel_active_interaction()
 	GameManager.notify_player_died()
+
+## Height enemies should aim at: crouching behind low cover genuinely
+## lowers the exposed target, so cover blocks their line of sight.
+func get_target_height() -> float:
+	return 0.72 if is_crouched else 1.25

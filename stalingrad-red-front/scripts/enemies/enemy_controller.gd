@@ -260,11 +260,16 @@ func _target_valid() -> bool:
 func _distance_to_player() -> float:
 	return global_position.distance_to(_player.global_position) if is_instance_valid(_player) else INF
 
+func _player_target_height() -> float:
+	if is_instance_valid(_player) and _player.has_method("get_target_height"):
+		return float(_player.call("get_target_height"))
+	return 1.1
+
 func _has_line_of_sight() -> bool:
 	if not _target_valid():
 		return false
 	var origin := global_position + Vector3.UP * 1.35
-	var target := _player.global_position + Vector3.UP * 1.1
+	var target := _player.global_position + Vector3.UP * _player_target_height()
 	var query := PhysicsRayQueryParameters3D.create(origin, target)
 	query.exclude = [get_rid()]
 	query.collision_mask = 0xFFFFFFFF
@@ -311,7 +316,7 @@ func _fire_at_player() -> void:
 	_play_spatial_combat_audio(_recorded_stream("res://assets/library/audio/weapons/german/german_rifle_fire.wav", SynthAudio.german_fire()), -2.0, 8.0, 60.0)
 	_on_fired_visuals()
 	var origin := global_position + Vector3.UP * 1.35
-	var direction := (_player.global_position + Vector3.UP * 1.1 - origin).normalized()
+	var direction := (_player.global_position + Vector3.UP * _player_target_height() - origin).normalized()
 	direction += Vector3(_rng.randf_range(-accuracy_spread, accuracy_spread), _rng.randf_range(-accuracy_spread, accuracy_spread), _rng.randf_range(-accuracy_spread, accuracy_spread))
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction.normalized() * attack_range)
 	query.exclude = [get_rid()]
