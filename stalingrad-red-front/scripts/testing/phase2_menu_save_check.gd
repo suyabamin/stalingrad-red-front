@@ -64,7 +64,7 @@ func _test_campaign_save() -> void:
 	SaveManager.save_path = "user://phase2_test_campaign.json"
 	SaveManager.new_campaign()
 	_check("mission 1 unlocked at start", SaveManager.is_unlocked("mission_01"))
-	_check("mission 2 locked at start", not SaveManager.is_unlocked("mission_02"))
+	_check("all missions unlocked for testing", SaveManager.is_unlocked("mission_02") and SaveManager.is_unlocked("mission_07"))
 	SaveManager.save_checkpoint("mission_01", 2, Vector3(1, 2, 3), 73)
 	_check("checkpoint exists", SaveManager.has_checkpoint())
 	SaveManager.complete_mission("mission_01")
@@ -89,7 +89,7 @@ func _test_campaign_save() -> void:
 	file.store_string("garbage{{{")
 	file.close()
 	_check("corrupt save rejected", not SaveManager.load_progress())
-	_check("fresh state after corruption", SaveManager.is_unlocked("mission_01") and not SaveManager.is_unlocked("mission_02"))
+	_check("fresh state after corruption", SaveManager.is_unlocked("mission_01") and SaveManager.is_unlocked("mission_02"))
 	DirAccess.remove_absolute(SaveManager.save_path)
 	SaveManager.save_path = original_path
 	SaveManager.load_progress()

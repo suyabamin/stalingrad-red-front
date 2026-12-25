@@ -90,7 +90,7 @@ func _run() -> void:
 	# --- Simulated campaign chain Mission 1-6 (sequential unlock) ---
 	SaveManager.save_path = "user://phase5_check_save.json"
 	SaveManager.new_campaign()
-	_check("fresh campaign only mission 1 unlocked", SaveManager.is_unlocked("mission_01") and not SaveManager.is_unlocked("mission_02"))
+	_check("fresh campaign all missions unlocked for testing", SaveManager.is_unlocked("mission_01") and SaveManager.is_unlocked("mission_02"))
 	for i in range(1, 7):
 		var mission_id := "mission_0%d" % i
 		_check(mission_id + " unlocked in chain", SaveManager.is_unlocked(mission_id))

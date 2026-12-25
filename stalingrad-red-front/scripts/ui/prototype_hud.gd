@@ -35,6 +35,7 @@ var fade_overlay: ColorRect
 var _last_health: int = -1
 var _damage_flash_alpha: float = 0.0
 var hit_marker: Control
+var direction_label: Label
 var _hit_marker_alpha: float = 0.0
 var _hit_marker_killed: bool = false
 
@@ -103,6 +104,20 @@ func _ready() -> void:
 		tick.position = diagonal * 16.0 - Vector2(7.0, 1.5)
 		tick.rotation = diagonal.angle()
 		hit_marker.add_child(tick)
+	direction_label = Label.new()
+	direction_label.name = "ObjectiveDirection"
+	direction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	direction_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	direction_label.position = Vector2(-500, 14)
+	direction_label.custom_minimum_size = Vector2(640, 64)
+	direction_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	direction_label.add_theme_font_size_override("font_size", 26)
+	direction_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
+	direction_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	direction_label.add_theme_constant_override("shadow_offset_x", 2)
+	direction_label.add_theme_constant_override("shadow_offset_y", 2)
+	direction_label.visible = false
+	root.add_child(direction_label)
 	var hint := Label.new()
 	hint.text = "%s  |  WASD MOVE  |  SHIFT SPRINT  |  CTRL CROUCH  |  E INTERACT  |  SPACE JUMP  |  ESC RELEASE MOUSE" % GameManager.selected_mission_id.replace("_", " ").to_upper()
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -176,12 +191,42 @@ func _process(delta: float) -> void:
 	if absf(new_alpha - _damage_flash_alpha) > 0.001:
 		_damage_flash_alpha = new_alpha
 		damage_flash.color.a = _damage_flash_alpha
+	_update_direction()
 	if _hit_marker_alpha > 0.0:
 		_hit_marker_alpha = maxf(0.0, _hit_marker_alpha - delta * 3.2)
 		var tick_color := Color(1.0, 0.25, 0.18, _hit_marker_alpha) if _hit_marker_killed else Color(1.0, 1.0, 1.0, _hit_marker_alpha)
 		for tick in hit_marker.get_children():
 			(tick as ColorRect).color = tick_color
 		hit_marker.visible = _hit_marker_alpha > 0.0
+
+func _update_direction() -> void:
+	if direction_label == null:
+		return
+	var objective: ObjectiveDefinition = MissionManager.get_current_objective()
+	var player: Node3D = GameManager.current_player
+	if objective == null or player == null or briefing_panel.visible or completion_panel.visible:
+		direction_label.visible = false
+		return
+	var target: Vector3 = objective.trigger_position
+	var to_target: Vector3 = target - player.global_position
+	var distance: float = Vector2(to_target.x, to_target.z).length()
+	var forward: Vector3 = -player.global_transform.basis.z
+	var flat_forward := Vector2(forward.x, forward.z).normalized()
+	var flat_to := Vector2(to_target.x, to_target.z).normalized()
+	var angle: float = flat_forward.angle_to(flat_to) if distance > 0.5 else 0.0
+	var arrows: Array[String] = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
+	var sector: int = int(round(angle / (PI / 4.0))) % 8
+	if sector < 0:
+		sector += 8
+	var action := "Follow the arrow to the objective point"
+	if MissionManager.current_objective_location_reached and objective.encounter != null and not MissionManager.current_objective_encounter_cleared:
+		action = "Kill all enemies here to finish this objective"
+	elif objective.encounter != null and not MissionManager.current_objective_encounter_cleared:
+		action = "Go to the marker, then kill all enemies there"
+	elif MissionManager.current_objective_location_reached:
+		action = "Objective point reached"
+	direction_label.text = "%s  OBJECTIVE %d/%d: %s  -  %dm\n%s" % [arrows[sector], MissionManager.current_objective_index + 1, MissionManager.get_objective_count(), objective.display_name, int(round(distance)), action]
+	direction_label.visible = true
 
 func show_hit_marker(killed: bool) -> void:
 	_hit_marker_killed = killed
@@ -353,9 +398,9 @@ func _show_briefing(definition: MissionDefinition) -> void:
 	briefing_title_label.text = definition.title.to_upper()
 	briefing_context_label.text = definition.historical_context
 	briefing_body_label.text = definition.briefing
-	var lines: Array[String] = []
+	var lines: Array[String] = ["HOW TO COMPLETE: Follow the yellow arrow + distance at the top of the screen. Reach the marked point and kill all enemies there; then the next objective starts. Finish every objective to complete the mission.", "CONTROLS: WASD move | Mouse look | Left click fire | Right click aim | R reload | 1/2/3 weapons | Shift sprint | Ctrl crouch | E interact", ""]
 	for index in range(definition.objectives.size()):
-		lines.append("%d. %s" % [index + 1, definition.objectives[index].display_name])
+		lines.append("%d. %s - %s" % [index + 1, definition.objectives[index].display_name, definition.objectives[index].description])
 	briefing_objectives.text = "\n".join(lines)
 	briefing_panel.visible = true
 	completion_panel.visible = false

@@ -129,9 +129,9 @@ func _build_briefing_screen() -> void:
 func _show_briefing() -> void:
 	var definition: MissionDefinition = load("res://resources/missions/%s.tres" % _selected_mission_id)
 	_briefing_title.text = definition.title.to_upper()
-	var lines: Array[String] = [definition.historical_context, "", definition.briefing, "", "OBJECTIVES"]
+	var lines: Array[String] = [definition.historical_context, "", definition.briefing, "", "HOW TO COMPLETE: Follow the yellow arrow + distance at the top of the screen to the current objective. Reach the marked point and kill all enemies there; then the next objective starts. Finish all objectives to complete the mission.", "CONTROLS: WASD move | Mouse look | Left click fire | Right click aim | R reload | 1/2/3 weapons | Shift sprint | Ctrl crouch | E interact", "", "OBJECTIVES"]
 	for i in range(definition.objectives.size()):
-		lines.append("%d. %s" % [i + 1, definition.objectives[i].display_name])
+		lines.append("%d. %s — %s" % [i + 1, definition.objectives[i].display_name, definition.objectives[i].description])
 	_briefing_body.text = "\n".join(lines)
 	show_screen("briefing")
 

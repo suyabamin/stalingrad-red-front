@@ -76,14 +76,12 @@ func save_progress() -> bool:
 	return ok
 
 func is_unlocked(mission_id: String) -> bool:
-	# Mission 7 (air combat) is a standalone bonus mission: always
-	# available in Mission Select, even on an existing save that has
-	# not finished the campaign. Mission 4 (Factory District) is also
-	# always available at the owner's request. Other missions keep
-	# normal progression.
-	if mission_id == "mission_07" or mission_id == "mission_04":
-		return true
-	return unlocked_missions.has(mission_id)
+	# Testing build: every mission is unlocked in Mission Select so the
+	# owner can test any mission directly. Completion is still tracked.
+	for mission in MISSIONS:
+		if mission["id"] == mission_id:
+			return true
+	return false
 
 func is_completed(mission_id: String) -> bool:
 	return completed_missions.has(mission_id)
