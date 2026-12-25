@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/battlefield.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2"]
@@ -12,8 +12,6 @@
 
 [ext_resource type="Script" path="res://scripts/air/air_director.gd" id="9_air"]
 [ext_resource type="Script" path="res://scripts/air/aa_gun.gd" id="10_aa"]
-
-[ext_resource type="Script" path="res://scripts/frontline/overhaul_director.gd" id="11_overhaul"]
 
 [sub_resource type="BoxShape3D" id="AACollision"]
 size = Vector3(2.4, 1.6, 2.4)
@@ -58,6 +56,3 @@ script = ExtResource("10_aa")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="AAGun"]
 position = Vector3(0, 0.8, 0)
 shape = SubResource("AACollision")
-
-[node name="OverhaulDirector" type="Node3D" parent="."]
-script = ExtResource("11_overhaul")

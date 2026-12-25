@@ -24,8 +24,6 @@ const SynthAudio = preload("res://scripts/core/synth_audio.gd")
 @onready var name_label: Label3D = $NameLabel
 
 var is_dead := false
-var follow_offset := Vector3.ZERO
-var hold_position := false
 var shots_fired := 0
 var _player: Node3D
 var _target: Node3D
@@ -155,9 +153,7 @@ func _follow_position() -> Vector3:
 	# Front-right of the player, inside the view cone (basis.z is
 	# BACKWARD in Godot; Phase 11 used +basis.z = behind the player).
 	var basis := _player.global_transform.basis
-	if hold_position:
-		return global_position
-	return _player.global_position + basis.x * (1.9 + follow_offset.x) - basis.z * (2.6 - follow_offset.z) + Vector3(0, 0, follow_offset.z * 0.0)
+	return _player.global_position + basis.x * 1.9 - basis.z * 2.6
 
 func _face(dir: Vector3, delta: float) -> void:
 	dir.y = 0.0
