@@ -59,12 +59,19 @@ func _run() -> void:
 	var spawned := holder.get_child_count()
 	_check("effects spawned (%d)" % spawned, spawned >= 15)
 	await get_tree().create_timer(2.0).timeout
+	# VFX pooling: effect nodes are kept for reuse but must be idle
+	# (not emitting / not visible) and bounded, never accumulating.
 	var remaining := 0
+	var active := 0
 	for child in holder.get_children():
 		if child.name in ["ImpactSparks", "ImpactDust", "MuzzleSmoke", "Tracer", "ImpactFlash"]:
 			remaining += 1
-			print("REMAINING ", child.name)
-	_check("effect nodes freed after lifetime (remaining %d)" % remaining, remaining == 0)
+			if child is CPUParticles3D and (child as CPUParticles3D).emitting:
+				active += 1
+			if child is MeshInstance3D and (child as MeshInstance3D).visible:
+				active += 1
+	_check("pooled effects idle after lifetime (active %d)" % active, active == 0)
+	_check("pooled effect nodes bounded (remaining %d)" % remaining, remaining <= 20)
 	holder.queue_free()
 
 	# Settings: Medium render scale + 60 fps cap.
