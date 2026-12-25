@@ -13,6 +13,8 @@ extends RefCounted
 ## committed global script class cache stays valid on a fresh clone.
 
 const MATERIAL_LIBRARY = preload("res://scripts/environment/environment_material_library.gd")
+const COMBAT_EFFECTS = preload("res://scripts/effects/combat_effects.gd")
+const VFX_MANAGER = preload("res://scripts/effects/vfx_manager.gd")
 
 var _root: Node3D
 var _count: int = 0
@@ -39,6 +41,7 @@ func _box(label: String, size: Vector3, pos: Vector3, key: String, collision := 
 	_count += 1
 	var holder: Node3D = StaticBody3D.new() if collision else Node3D.new()
 	holder.name = label
+	holder.set_meta("vfx_surface", String(VFX_MANAGER.surface_for_material(key)))
 	holder.position = pos
 	holder.rotation = rot
 	_root.add_child(holder)
@@ -60,6 +63,7 @@ func _cyl(label: String, radius: float, height: float, pos: Vector3, key: String
 	_count += 1
 	var holder: Node3D = StaticBody3D.new() if collision else Node3D.new()
 	holder.name = label
+	holder.set_meta("vfx_surface", String(VFX_MANAGER.surface_for_material(key)))
 	holder.position = pos
 	holder.rotation = rot
 	_root.add_child(holder)
@@ -443,8 +447,8 @@ func _reference_details(half_width: float) -> void:
 			_cyl("RefHallWagonWheel", 0.4, 0.16, Vector3(6.4 + dx, 0.4, -62.0 + dz), "metal", false, Vector3(0, 0, PI * 0.5))
 	for entry in [[-4.9, -46.0], [5.2, -70.0]]:
 		_cyl("RefBurningBarrel", 0.34, 0.95, Vector3(entry[0], 0.48, entry[1]), "rusted_metal", true)
-		_cyl("RefBarrelFire", 0.27, 0.5, Vector3(entry[0], 1.2, entry[1]), "poster_red")
-		_smoke(Vector3(entry[0], 1.7, entry[1]))
+		COMBAT_EFFECTS.spawn_persistent_fire(_root,
+			Vector3(entry[0], 0.95, entry[1]), 0.95, "PersistentFireFactoryBarrel")
 	# Bunker interior command-room alcove (open front facing route):
 	# concrete shell, ceiling pipes, table + map + red flag, lamp, crates.
 	_box("RefBunkerRoomBack", Vector3(0.6, 3.6, 7.0), Vector3(half_width - 0.3, 1.8, -105.0), "concrete", true)

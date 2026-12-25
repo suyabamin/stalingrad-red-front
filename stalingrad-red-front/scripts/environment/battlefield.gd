@@ -10,6 +10,7 @@ const FLAG_BUILDER = preload("res://scripts/environment/flag_builder.gd")
 const STATIC_BATCHER = preload("res://scripts/environment/static_batcher.gd")
 const DESTROYED_CITY = preload("res://scripts/environment/destroyed_city.gd")
 const INTEGRATED_ASSETS = preload("res://scripts/environment/integrated_assets.gd")
+const VFX_MANAGER = preload("res://scripts/effects/vfx_manager.gd")
 # Phase 10.1: path constants, loaded at runtime via GLTFDocument.
 # Preloading .gltf/.glb PackedScenes requires the editor import cache
 # (.godot/imported/*.scn); on a fresh clone run directly they fail to
@@ -247,6 +248,7 @@ func _box(parent: Node3D, label: String, size: Vector3, position: Vector3, color
 	var body: StaticBody3D = StaticBody3D.new() if collision else null
 	var holder: Node3D = body if collision else Node3D.new()
 	holder.name = label
+	holder.set_meta("vfx_surface", String(VFX_MANAGER.surface_for_material(color_key)))
 	parent.add_child(holder)
 	holder.position = position
 	holder.rotation = rotation

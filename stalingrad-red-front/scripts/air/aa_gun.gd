@@ -174,13 +174,13 @@ func _fire() -> void:
 		var collider: Object = hit.get("collider")
 		var hit_plane: bool = collider != null and collider.is_in_group("enemy_planes")
 		var hit_tank: bool = collider != null and collider.is_in_group("enemy_tanks")
-		CombatEffects.spawn_impact(scene_root, end, hit.get("normal", -dir), hit_plane or hit_tank)
+		CombatEffects.spawn_impact(scene_root, end, hit.get("normal", -dir), false, collider)
 		if hit_plane and collider.has_method("apply_damage"):
 			collider.call("apply_damage", 9)
 		elif hit_tank and collider.has_method("apply_damage"):
 			collider.call("apply_damage", 18, "aa") # AA is a real anti-tank answer
 	CombatEffects.spawn_tracer(scene_root, origin, end)
-	CombatEffects.spawn_muzzle_smoke(scene_root, origin, dir)
+	CombatEffects.spawn_muzzle_flash(scene_root, origin, dir, 1.7)
 	var audio := AudioStreamPlayer3D.new()
 	audio.name = "AAGunFireAudio"
 	audio.stream = SynthAudio.german_fire()

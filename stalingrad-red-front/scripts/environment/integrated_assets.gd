@@ -6,6 +6,7 @@ extends RefCounted
 ## incoming_downloads. License status per docs/FINAL_ASSET_LICENSE_AND_ATTRIBUTION.md.
 
 const LOADER = preload("res://scripts/core/gltf_asset_loader.gd")
+const COMBAT_EFFECTS = preload("res://scripts/effects/combat_effects.gd")
 const DIR := "res://assets/library/derived/integrated/"
 
 # file -> [scale, collision size]
@@ -94,6 +95,15 @@ static func _place_one(root: Node3D, key: String, x: float, z: float, yaw: float
 	shape.shape = box
 	shape.position.y = spec[1].y * 0.5
 	body.add_child(shape)
+	holder.set_meta("vfx_surface", "metal" if key in ["barrel-fire", "car-wreck",
+		"t34", "panzer-iv", "lamppost"] else "concrete")
 	holder.add_child(body)
 	root.add_child(holder)
+	# Burning barrel / wreck fires in every mission that places them.
+	if key == "barrel-fire":
+		COMBAT_EFFECTS.spawn_persistent_fire(root, holder.position + Vector3.UP * 1.0,
+			1.0, "PersistentFireBarrel")
+	elif key == "car-wreck":
+		COMBAT_EFFECTS.spawn_persistent_fire(root, holder.position + Vector3.UP * 0.8,
+			1.35, "PersistentFireCarWreck")
 	return true

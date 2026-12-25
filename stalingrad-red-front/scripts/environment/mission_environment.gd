@@ -13,6 +13,7 @@ const FLAG_BUILDER = preload("res://scripts/environment/flag_builder.gd")
 const DESTROYED_CITY = preload("res://scripts/environment/destroyed_city.gd")
 const FACTORY_DISTRICT = preload("res://scripts/environment/factory_district.gd")
 const INTEGRATED_ASSETS = preload("res://scripts/environment/integrated_assets.gd")
+const VFX_MANAGER = preload("res://scripts/effects/vfx_manager.gd")
 
 # Route geometry per mission: half-width of the playable corridor and the
 # far end of the route. Objective trigger positions live in the mission
@@ -78,6 +79,7 @@ func _box(label: String, size: Vector3, position: Vector3, material_key: String,
 	_box_count += 1
 	var holder: Node3D = StaticBody3D.new() if collision else Node3D.new()
 	holder.name = label
+	holder.set_meta("vfx_surface", String(VFX_MANAGER.surface_for_material(material_key)))
 	_root.add_child(holder)
 	holder.position = position
 	holder.rotation = rotation
@@ -98,6 +100,7 @@ func _cylinder(label: String, radius: float, height: float, position: Vector3, m
 	_box_count += 1
 	var holder: Node3D = StaticBody3D.new() if collision else Node3D.new()
 	holder.name = label
+	holder.set_meta("vfx_surface", String(VFX_MANAGER.surface_for_material(material_key)))
 	_root.add_child(holder)
 	holder.position = position
 	var mesh_instance := MeshInstance3D.new()

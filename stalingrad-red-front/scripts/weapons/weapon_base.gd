@@ -234,7 +234,7 @@ func _perform_hitscan() -> void:
 		else:
 			collider.call("apply_damage", data.damage)
 	CombatEffects.spawn_tracer(scene_root, _muzzle_global(), hit_position)
-	_spawn_impact(hit_position, hit_normal, hit_enemy)
+	_spawn_impact(hit_position, hit_normal, hit_enemy, collider)
 	if hit_enemy:
 		var killed := false
 		if collider is Node:
@@ -784,10 +784,10 @@ func _make_material(color: Color) -> StandardMaterial3D:
 	material.roughness = 0.9
 	return material
 
-func _spawn_impact(position: Vector3, normal: Vector3 = Vector3.UP, hit_enemy: bool = false) -> void:
+func _spawn_impact(position: Vector3, normal: Vector3 = Vector3.UP, hit_enemy: bool = false, collider: Object = null) -> void:
 	# Phase 8: spark burst + dust + flash + scorch mark (was one tiny
 	# static sphere nobody could see).
-	CombatEffects.spawn_impact(get_tree().current_scene, position, normal, hit_enemy)
+	CombatEffects.spawn_impact(get_tree().current_scene, position, normal, hit_enemy, collider)
 
 func _create_audio_players() -> void:
 	for sound_name in ["fire", "reload", "empty", "impact"]:

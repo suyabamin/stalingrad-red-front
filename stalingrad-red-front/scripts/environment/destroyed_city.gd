@@ -12,6 +12,7 @@ extends RefCounted
 ## class cache stays valid on a fresh clone.
 
 const MATERIAL_LIBRARY = preload("res://scripts/environment/environment_material_library.gd")
+const VFX_MANAGER = preload("res://scripts/effects/vfx_manager.gd")
 const GLTF_LOADER = preload("res://scripts/core/gltf_asset_loader.gd")
 const PROP_DIR := "res://assets/library/environment/polyhaven/"
 const PROPS := {
@@ -47,6 +48,7 @@ func _box(label: String, size: Vector3, pos: Vector3, key: String, rot := Vector
 	_count += 1
 	var holder := Node3D.new()
 	holder.name = label + str(_count)
+	holder.set_meta("vfx_surface", String(VFX_MANAGER.surface_for_material(key)))
 	holder.position = pos
 	holder.rotation = rot
 	_root.add_child(holder)
@@ -62,6 +64,7 @@ func _cyl(label: String, radius: float, height: float, pos: Vector3, key: String
 	_count += 1
 	var holder := Node3D.new()
 	holder.name = label + str(_count)
+	holder.set_meta("vfx_surface", String(VFX_MANAGER.surface_for_material(key)))
 	holder.position = pos
 	holder.rotation = rot
 	_root.add_child(holder)

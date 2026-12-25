@@ -247,7 +247,7 @@ func _fire_at_player() -> void:
 	var scene_root := get_tree().current_scene
 	if not hit.is_empty():
 		end = hit.get("position", end)
-		CombatEffects.spawn_impact(scene_root, end, hit.get("normal", Vector3.UP), hit.get("collider") == _player)
+		CombatEffects.spawn_impact(scene_root, end, hit.get("normal", Vector3.UP), hit.get("collider") == _player, hit.get("collider"))
 		if hit.get("collider") == _player and damage_this_pass < MAX_DAMAGE_PER_PASS:
 			# Balanced: 2 dmg/hit, max 8 per pass — suppression and
 			# near-miss dust, not an execution (Phase 12: 4/hit uncapped).
@@ -257,6 +257,7 @@ func _fire_at_player() -> void:
 			if ph != null:
 				ph.call("apply_damage", dealt)
 	CombatEffects.spawn_tracer(scene_root, origin, end)
+	CombatEffects.spawn_muzzle_smoke(scene_root, origin, dir, 0.8)
 
 func apply_damage(amount: int) -> void:
 	if is_dead or amount <= 0:
@@ -276,35 +277,12 @@ func apply_damage(amount: int) -> void:
 
 func _crash_impact() -> void:
 	rotation.z = 0.35
-	CombatEffects.spawn_impact(get_tree().current_scene, global_position, Vector3.UP, false)
-	CombatEffects.spawn_dust_puff(get_tree().current_scene, global_position + Vector3.UP * 0.5, 4.0)
+	var scene_root := get_tree().current_scene
+	CombatEffects.spawn_explosion(scene_root, global_position + Vector3.UP * 0.4, 0.0, &"aircraft")
+	CombatEffects.spawn_persistent_fire(scene_root, global_position + Vector3.UP * 0.6,
+		1.7, "PersistentFirePlaneWreck")
 	if _engine != null:
 		_engine.stop()
-	var fire := GPUParticles3D.new()
-	fire.name = "PlaneWreckFire"
-	fire.amount = 24
-	fire.lifetime = 0.9
-	var pm := ParticleProcessMaterial.new()
-	pm.direction = Vector3.UP
-	pm.spread = 22.0
-	pm.initial_velocity_min = 2.5
-	pm.initial_velocity_max = 5.0
-	pm.scale_min = 0.6
-	pm.scale_max = 1.2
-	pm.color = Color(1.0, 0.45, 0.10, 0.8)
-	fire.process_material = pm
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1.6, 1.6)
-	var qm := StandardMaterial3D.new()
-	qm.albedo_color = Color(1.0, 0.45, 0.10, 0.75)
-	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	qm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	qm.emission_enabled = true
-	qm.emission = Color(1.0, 0.4, 0.08)
-	quad.material = qm
-	fire.draw_pass_1 = quad
-	add_child(fire)
 
 func _fallback_visual() -> void:
 	var body := MeshInstance3D.new()

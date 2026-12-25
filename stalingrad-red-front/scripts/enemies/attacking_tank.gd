@@ -342,7 +342,7 @@ func _fire_shell() -> void:
 	shell.global_position = origin
 	shell.global_transform.basis = Basis.looking_at(dir, Vector3.UP)
 	_shells.append({"node": shell, "velocity": dir * SHELL_SPEED, "life": 4.0})
-	CombatEffects.spawn_muzzle_smoke(get_tree().current_scene, origin, dir)
+	CombatEffects.spawn_muzzle_flash(get_tree().current_scene, origin, dir, 3.4)
 	CombatEffects.spawn_dust_puff(get_tree().current_scene, origin + dir * 1.5, 2.2)
 	_play_audio(SynthAudio.artillery_rumble(), 1.15, 2.0)
 
@@ -371,9 +371,7 @@ func _update_shells(delta: float) -> void:
 
 func _explode_shell(at: Vector3) -> void:
 	var root := get_tree().current_scene
-	CombatEffects.spawn_impact(root, at, Vector3.UP, false)
-	CombatEffects.spawn_flak_burst(root, at + Vector3.UP * 0.4)
-	CombatEffects.spawn_dust_puff(root, at + Vector3.UP * 0.4, 3.2)
+	CombatEffects.spawn_explosion(root, at, 0.0, &"shell")
 	_play_audio(SynthAudio.artillery_rumble(), 0.9, 0.0, at)
 	if is_instance_valid(_player):
 		var dist := at.distance_to(_player.global_position + Vector3.UP * 0.9)
@@ -390,7 +388,7 @@ func apply_damage(amount: int, _source: String = "") -> void:
 		return
 	health = maxi(0, health - amount)
 	CombatEffects.spawn_impact(get_tree().current_scene,
-		global_position + Vector3(0, 1.6, 0), Vector3.UP, true)
+		global_position + Vector3(0, 1.6, 0), Vector3.UP, false, self)
 	if health <= MAX_HEALTH * 0.6 and _smoke != null:
 		_smoke.emitting = true
 	if health <= MAX_HEALTH * 0.3 and _fire != null:
@@ -415,9 +413,9 @@ func _die() -> void:
 		_turret_pitch.rotation.x = 0.16 # barrel droops
 	rotation.z = 0.03
 	var root := get_tree().current_scene
-	CombatEffects.spawn_flak_burst(root, global_position + Vector3.UP * 1.8)
-	CombatEffects.spawn_dust_puff(root, global_position + Vector3.UP * 1.2, 4.5)
-	CombatEffects.spawn_impact(root, global_position + Vector3.UP * 1.8, Vector3.UP, true)
+	CombatEffects.spawn_explosion(root, global_position + Vector3.UP * 1.2, 0.0, &"tank")
+	CombatEffects.spawn_persistent_fire(root, global_position + Vector3.UP * 1.5,
+		1.8, "PersistentFireTankWreck")
 	_play_audio(SynthAudio.artillery_rumble(), 0.7, 3.0)
 	if is_instance_valid(_player) and global_position.distance_to(_player.global_position) < 7.0:
 		var ph = _player.get_node_or_null("Health")

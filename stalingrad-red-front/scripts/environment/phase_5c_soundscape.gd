@@ -5,6 +5,7 @@ class_name Phase5CSoundscape
 ## Presentation-only, clean lifecycle, no impact on weapon SFX.
 
 const SynthAudio = preload("res://scripts/core/synth_audio.gd")
+const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
 
 @onready var wind_player: AudioStreamPlayer = $WindBed
 @onready var artillery_player: AudioStreamPlayer3D = $DistantArtillery
@@ -58,6 +59,12 @@ func _process(delta: float) -> void:
 		_artillery_timer = _rng.randf_range(16.0, 28.0)
 		if is_instance_valid(artillery_player) and not artillery_player.playing:
 			artillery_player.play()
+			# Distant artillery strike visual at the sound's position.
+			var strike := artillery_player.global_position
+			strike.x += _rng.randf_range(-14.0, 14.0)
+			strike.z += _rng.randf_range(-18.0, 18.0)
+			strike.y = 0.0
+			CombatEffects.spawn_explosion(get_tree().current_scene, strike, 0.0, &"artillery")
 			
 	_battlefield_timer -= delta
 	if _battlefield_timer <= 0.0:

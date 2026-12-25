@@ -266,7 +266,7 @@ func _fire() -> void:
 		end = hit.get("position", end)
 		var collider: Object = hit.get("collider")
 		var hit_enemy: bool = collider != null and collider.is_in_group("enemies")
-		CombatEffects.spawn_impact(scene_root, end, hit.get("normal", -dir), hit_enemy)
+		CombatEffects.spawn_impact(scene_root, end, hit.get("normal", -dir), hit_enemy, collider)
 		if hit_enemy and collider.has_method("apply_damage"):
 			collider.call("apply_damage", damage_per_shot)
 	CombatEffects.spawn_tracer(scene_root, muzzle, end)

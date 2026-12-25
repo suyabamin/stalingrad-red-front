@@ -330,7 +330,8 @@ func _fire_at_player() -> void:
 	if not hit.is_empty():
 		end = hit.get("position", end)
 		CombatEffects.spawn_impact(scene_root, end,
-			hit.get("normal", -direction.normalized()), hit.get("collider") == _player)
+			hit.get("normal", -direction.normalized()), hit.get("collider") == _player,
+			hit.get("collider"))
 	CombatEffects.spawn_tracer(scene_root, muzzle, end)
 	CombatEffects.spawn_muzzle_smoke(scene_root, muzzle, direction.normalized())
 	if not hit.is_empty() and hit.get("collider") == _player and _target_valid():
