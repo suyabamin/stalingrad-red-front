@@ -1,12 +1,14 @@
 extends CharacterBody3D
 class_name TeammateController
-## Phase 11: Soviet teammate (Meshy 6 Lite model by the project owner,
-## CC BY 4.0, decimated 135800 -> ~10210 faces with baked vertex-color
-## uniform zones). Follows the player at an offset, stops and shoots
+## Soviet teammate (mint.gg "World War II Soldier", CC0 1.0,
+## 19348 triangles, embedded PBR textures; re-tinted khaki-brown with
+## Soviet helmet/red-star/backpack detail overlay in code). Replaced the
+## untextured Meshy 6 Lite model the owner rejected as not good enough. Follows the player at an offset, stops and shoots
 ## visible enemies with his Mosin (tracer/muzzle/sound), can be wounded
 ## and killed (body falls and stays), and rejoins at the next objective.
-## The model is an unrigged A-pose, so movement is procedural bob/sway
-## and the holding arms + rifle are an overlay (model arms clipped).
+## The model is static (arms at sides), so movement is procedural
+## bob/sway and the holding arms + rifle are an overlay (model arms
+## clipped in the shader, texture preserved).
 
 const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
 const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
@@ -136,7 +138,8 @@ func _process(delta: float) -> void:
 	if _moving:
 		_bob_time += delta * 9.0
 	visual_root.position.y = absf(sin(_bob_time)) * 0.045 if _moving else 0.0
-	visual_root.rotation.z = sin(_bob_time) * 0.03 if _moving else 0.0
+	visual_root.rotation.z = sin(_bob_time) * 0.045 if _moving else 0.0
+	visual_root.rotation.x = 0.06 if _moving else 0.0
 	if _rifle_group != null:
 		var pitch := 0.0 if _target != null else -0.28
 		if _reload_timer > 0.0:
@@ -309,32 +312,84 @@ func _setup_visual() -> void:
 		_clip_model_arms(model)
 	else:
 		_setup_fallback_visual()
+	_add_soviet_details()
 	_add_rifle_and_arms()
 
 func _clip_model_arms(root: Node) -> void:
 	if root is MeshInstance3D:
 		var mi := root as MeshInstance3D
 		for surface in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(surface) as StandardMaterial3D
 			var shader := Shader.new()
 			shader.code = """
 shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform vec3 tint = vec3(1.08, 0.94, 0.72);
 varying vec3 local_pos;
-varying vec3 vcolor;
-void vertex() { local_pos = VERTEX; vcolor = COLOR.rgb; }
+void vertex() { local_pos = VERTEX; }
 void fragment() {
-	if (abs(local_pos.x) > 0.235 && local_pos.y < 0.55 && local_pos.y > -0.35) {
+	if (abs(local_pos.x) > 0.235 && local_pos.y < 0.58 && local_pos.y > -0.38) {
 		discard;
 	}
-	ALBEDO = vcolor;
-	ROUGHNESS = 0.95;
+	ALBEDO = texture(albedo_tex, UV).rgb * tint;
+	ROUGHNESS = 0.92;
 }
 """
 			var mat := ShaderMaterial.new()
 			mat.shader = shader
+			if src != null and src.albedo_texture != null:
+				mat.set_shader_parameter("albedo_tex", src.albedo_texture)
 			mi.set_surface_override_material(surface, mat)
 	for child in root.get_children():
 		_clip_model_arms(child)
+
+## Soviet identity overlay: SSh-40 style helmet dome over the model
+## helmet, red star on the chest, rolled greatcoat + backpack.
+func _add_soviet_details() -> void:
+	var khaki := _mat(Color(0.36, 0.35, 0.22))
+	var canvas := _mat(Color(0.45, 0.42, 0.30))
+	var helmet := MeshInstance3D.new()
+	helmet.name = "SovietHelmet"
+	var dome := SphereMesh.new()
+	dome.radius = 0.145
+	dome.height = 0.24
+	dome.radial_segments = 16
+	dome.rings = 8
+	helmet.mesh = dome
+	helmet.material_override = khaki
+	helmet.scale = Vector3(1.0, 0.68, 1.08)
+	helmet.position = Vector3(0, 1.75, 0.01)
+	visual_root.add_child(helmet)
+	var star := MeshInstance3D.new()
+	star.name = "RedStar"
+	var star_mesh := PrismMesh.new()
+	star_mesh.size = Vector3(0.07, 0.07, 0.012)
+	star.mesh = star_mesh
+	star.material_override = _mat(Color(0.72, 0.10, 0.08))
+	star.rotation.z = PI * 0.25
+	star.position = Vector3(-0.11, 1.42, -0.145)
+	visual_root.add_child(star)
+	var pack := MeshInstance3D.new()
+	pack.name = "Backpack"
+	var pack_mesh := BoxMesh.new()
+	pack_mesh.size = Vector3(0.34, 0.42, 0.16)
+	pack.mesh = pack_mesh
+	pack.material_override = canvas
+	pack.position = Vector3(0, 1.22, 0.20)
+	visual_root.add_child(pack)
+	var roll := MeshInstance3D.new()
+	roll.name = "GreatcoatRoll"
+	var roll_mesh := CylinderMesh.new()
+	roll_mesh.top_radius = 0.075
+	roll_mesh.bottom_radius = 0.075
+	roll_mesh.height = 0.42
+	roll_mesh.radial_segments = 10
+	roll.mesh = roll_mesh
+	roll.material_override = khaki
+	roll.rotation.z = PI * 0.5
+	roll.position = Vector3(0, 1.48, 0.21)
+	visual_root.add_child(roll)
 
 func _mat(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

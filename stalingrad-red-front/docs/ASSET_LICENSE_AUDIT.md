@@ -125,3 +125,20 @@ no MP40). The Fliegerfaust hand anti-aircraft weapon is an original
 procedural 9-tube viewmodel; the layered plane-engine loop and flak
 fire sound are original synthesis in `scripts/core/synth_audio.gd`.
 No new third-party assets were added in Phase 13.
+
+
+## Teammate model replacement (2026-12-25)
+
+Owner rejected the untextured Meshy 6 Lite teammate as not good enough.
+
+| Asset | Path | Source | License |
+|---|---|---|---|
+| World War II Soldier (Pvt. Volkov) | `assets/library/characters/soviet/teammate_soldier/soviet_teammate.glb` | mint.gg free library, https://mint.gg/free-3d-models/world-war-ii-soldier | CC0 1.0 Universal (no attribution required, commercial use allowed) |
+
+19348 triangles, 1.7 MB GLB, embedded PBR textures, static (unrigged).
+Re-tinted khaki-brown in shader; Soviet helmet dome, red star, backpack
+and greatcoat roll added in code; holding arms + Mosin overlay retained.
+Honest note: base uniform is generic WWII olive with M1-style helmet
+under the Soviet dome overlay, not a purpose-made Red Army model;
+no verified free rigged Soviet soldier was found (Sketchfab CC-BY
+Soviet models require account download).
