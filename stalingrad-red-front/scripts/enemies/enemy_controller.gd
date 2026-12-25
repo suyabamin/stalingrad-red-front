@@ -40,9 +40,12 @@ enum CombatState { IDLE, INVESTIGATE, CHASE, ATTACK, RELOAD, DEAD }
 @onready var visual_root: Node3D = $Visual
 
 var is_dead: bool = false
-## Phase 13 role: "rifleman" | "mp40" | "officer" (set by the
-## encounter manager before the node enters the tree).
+## Phase 13 role: "rifleman" | "mp40" | "officer" | "assault" (set
+## by the encounter manager before the node enters the tree).
 var role: String = "rifleman"
+## Uploaded-character visual: "wehrmacht" (CC-BY model) | "lowpoly"
+## (LowpolySoldier FBX) | "panzergrenadier" (derived GLB, assault).
+var visual_variant: String = "wehrmacht"
 var _burst_left: int = 0
 var _burst_pause: float = 0.0
 var _reposition_timer: float = 0.0
@@ -97,6 +100,18 @@ func _ready() -> void:
 ## officer (110) takes two.
 func _apply_role_stats() -> void:
 	match role:
+		"assault":
+			# Panzergrenadier assault: fast MP40 bursts, tougher
+			# than the MP40 gunner, still one Mosin shot (95 > 80
+			# means two hits at full health - deliberate elite).
+			health.maximum_health = 95
+			damage_per_shot = 8
+			fire_interval = 0.13
+			accuracy_spread = 0.050
+			magazine_capacity = 32
+			attack_range = 12.5
+			running_speed = 4.3
+			move_speed = 3.0
 		"officer":
 			health.maximum_health = 110
 			damage_per_shot = 10
@@ -127,7 +142,7 @@ func _apply_role_stats() -> void:
 	_reposition_timer = _rng.randf_range(2.5, 5.0) if _rng != null else 3.5
 
 func _burst_size() -> int:
-	return 4 if role == "mp40" else 3 if role == "officer" else 2
+	return 5 if role == "assault" else 4 if role == "mp40" else 3 if role == "officer" else 2
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -678,14 +693,37 @@ func _setup_procedural_visual() -> void:
 	_rifle_group.add_child(_enemy_flash_light)
 
 func _setup_downloaded_visual() -> bool:
-	var soldier := GLTFAssetLoader.instantiate_german_soldier()
+	var soldier: Node3D = null
+	match visual_variant:
+		"lowpoly":
+			soldier = GLTFAssetLoader.instantiate_lowpoly_soldier()
+		"panzergrenadier":
+			soldier = GLTFAssetLoader.instantiate_panzergrenadier()
+		_:
+			soldier = GLTFAssetLoader.instantiate_german_soldier()
+	if soldier == null and visual_variant != "wehrmacht":
+		# Uploaded variant missing/unimported: keep the Wehrmacht
+		# model rather than dropping to the procedural soldier.
+		soldier = GLTFAssetLoader.instantiate_german_soldier()
+		if soldier != null:
+			visual_variant = "wehrmacht"
 	if soldier == null:
 		return false
 	for child in visual_root.get_children():
 		if child is VisualInstance3D:
 			(child as VisualInstance3D).visible = false
 	visual_root.add_child(soldier)
-	_clip_model_arms(soldier)
+	# Clip bounds are in each model's local units (measured from the
+	# thumbnails/AABBs): Wehrmacht metres centred on origin,
+	# LowpolySoldier metres feet-at-origin T-pose, panzergrenadier
+	# centimetre-scale A-pose.
+	match visual_variant:
+		"lowpoly":
+			_clip_model_arms(soldier, 0.235, 1.05, 1.65)
+		"panzergrenadier":
+			_clip_model_arms(soldier, 12.5, 38.0, 82.0)
+		_:
+			_clip_model_arms(soldier, 0.255, -0.25, 0.62)
 	# STG 44 from the weapons pack, held at shoulder height. The pack
 	# part runs along +X with the muzzle at +X; rotation.y=+PI/2 turns
 	# the muzzle to -Z (Phase 7 fix: it previously pointed backwards
@@ -702,7 +740,7 @@ func _setup_downloaded_visual() -> bool:
 	_rifle_base_position = _rifle_group.position
 	visual_root.add_child(_rifle_group)
 	var stg: Node3D = null
-	if role == "mp40":
+	if role == "mp40" or role == "assault":
 		_build_mp40()
 	else:
 		stg = GLTFAssetLoader.instantiate_weapons_pack_part("STG 44_28")
@@ -738,7 +776,7 @@ func _setup_downloaded_visual() -> bool:
 	_enemy_flash.material_override = flash_mat
 	_enemy_flash.scale = Vector3(1.0, 1.0, 2.4)
 	# On the barrel tip (was 0.48 m below it).
-	_enemy_flash.position = Vector3(0.0, 0.16, -0.62) if role == "mp40" else Vector3(0.0, 0.30, -0.88)
+	_enemy_flash.position = Vector3(0.0, 0.16, -0.62) if role == "mp40" or role == "assault" else Vector3(0.0, 0.30, -0.88)
 	_enemy_flash.visible = false
 	_rifle_group.add_child(_enemy_flash)
 	_enemy_flash_light = OmniLight3D.new()
@@ -757,7 +795,8 @@ func _setup_downloaded_visual() -> bool:
 ## "extra hands". The soldier meshes are not arm-separable, so a
 ## clip shader discards arm-region vertices (|x| beyond the torso,
 ## below the shoulders) while preserving each surface's texture.
-func _clip_model_arms(root: Node) -> void:
+func _clip_model_arms(root: Node, clip_x: float = 0.255,
+		clip_y_low: float = -0.25, clip_y_high: float = 0.62) -> void:
 	if root is MeshInstance3D:
 		var mi := root as MeshInstance3D
 		for surface in mi.mesh.get_surface_count():
@@ -768,10 +807,13 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform vec4 albedo_tint : source_color = vec4(1.0);
+uniform float clip_x = 0.255;
+uniform float clip_y_low = -0.25;
+uniform float clip_y_high = 0.62;
 varying vec3 local_pos;
 void vertex() { local_pos = VERTEX; }
 void fragment() {
-	if (abs(local_pos.x) > 0.255 && local_pos.y < 0.62 && local_pos.y > -0.25) {
+	if (abs(local_pos.x) > clip_x && local_pos.y < clip_y_high && local_pos.y > clip_y_low) {
 		discard;
 	}
 	ALBEDO = texture(albedo_tex, UV).rgb * albedo_tint.rgb;
@@ -780,6 +822,9 @@ void fragment() {
 """
 			var mat := ShaderMaterial.new()
 			mat.shader = shader
+			mat.set_shader_parameter("clip_x", clip_x)
+			mat.set_shader_parameter("clip_y_low", clip_y_low)
+			mat.set_shader_parameter("clip_y_high", clip_y_high)
 			if original is StandardMaterial3D:
 				var std := original as StandardMaterial3D
 				if std.albedo_texture != null:
@@ -791,10 +836,16 @@ void fragment() {
 					tint = Color(0.62, 0.66, 0.72)
 				elif role == "mp40":
 					tint = Color(0.82, 0.95, 0.78)
+				elif role == "assault":
+					tint = Color(0.95, 1.0, 0.88)
+				if visual_variant == "lowpoly":
+					# Near-black source uniform: lift it so the
+					# variant reads against dark interiors.
+					tint = Color(1.45, 1.45, 1.55)
 				mat.set_shader_parameter("albedo_tint", std.albedo_color * tint)
 			mi.set_surface_override_material(surface, mat)
 	for child in root.get_children():
-		_clip_model_arms(child)
+		_clip_model_arms(child, clip_x, clip_y_low, clip_y_high)
 
 ## Phase 13 MP40 (original procedural build — the CC-BY weapons pack
 ## has no MP40): short receiver, long stick magazine, folding stock.
@@ -822,11 +873,20 @@ func _add_role_gear() -> void:
 		_enemy_box("OfficerMapCase", Vector3(0.20, 0.24, 0.06), Vector3(0.28, 0.02, -0.05), leather)
 		_enemy_box("OfficerBoardL", Vector3(0.13, 0.02, 0.06), Vector3(-0.24, 0.60, 0.0), canvas)
 		_enemy_box("OfficerBoardR", Vector3(0.13, 0.02, 0.06), Vector3(0.24, 0.60, 0.0), canvas)
-	elif role == "mp40":
+	elif role == "mp40" or role == "assault":
 		# Magazine pouches across the belt.
 		for i in 3:
 			_enemy_box("MP40Pouch%d" % i, Vector3(0.09, 0.16, 0.05), Vector3(-0.13 + float(i) * 0.13, 0.06, -0.19), canvas)
+		if role == "assault":
+			# Assault pack + bedroll so the panzergrenadier reads
+			# as the elite variant at distance.
+			_enemy_box("AssaultPack", Vector3(0.36, 0.42, 0.16), Vector3(0.0, 0.28, 0.21), canvas)
+			_enemy_cylinder("AssaultBedroll", 0.075, 0.42, Vector3(0.0, 0.54, 0.20), leather, Vector3(-PI * 0.5, 0.0, PI * 0.5))
 	else:
+		if visual_variant == "lowpoly":
+			# Light canvas pouches contrast the black uniform.
+			for i in 3:
+				_enemy_box("LowpolyPouch%d" % i, Vector3(0.09, 0.15, 0.05), Vector3(-0.13 + float(i) * 0.13, 0.04, -0.18), canvas)
 		# Rifleman bedroll across the back + stick grenade at the belt.
 		_enemy_cylinder("RiflemanBedroll", 0.075, 0.42, Vector3(0.0, 0.52, 0.20), canvas, Vector3(-PI * 0.5, 0.0, PI * 0.5))
 		_enemy_cylinder("RiflemanGrenade", 0.022, 0.20, Vector3(0.24, 0.02, -0.14), metal, Vector3(-PI * 0.5, 0.0, 0.0))
@@ -837,7 +897,12 @@ func _add_role_gear() -> void:
 ## Visual -> group local right (0.04, 0.02, 0.08), left (-0.44, 0.02, 0.08).
 ## Before, hands sat 0.25-0.49 m BELOW the rifle on hanging cylinders.
 func _add_holding_arms() -> void:
-	var uniform := _enemy_material(Color(0.27, 0.30, 0.24))
+	var uniform_color := Color(0.27, 0.30, 0.24)
+	if visual_variant == "lowpoly":
+		uniform_color = Color(0.13, 0.13, 0.14)
+	elif visual_variant == "panzergrenadier":
+		uniform_color = Color(0.34, 0.37, 0.29)
+	var uniform := _enemy_material(uniform_color)
 	var skin := _enemy_material(Color(0.72, 0.55, 0.42))
 	_arms_group = Node3D.new()
 	_arms_group.name = "HoldingArms"

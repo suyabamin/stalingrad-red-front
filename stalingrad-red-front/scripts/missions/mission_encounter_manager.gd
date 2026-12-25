@@ -4,6 +4,37 @@ class_name MissionEncounterManager
 
 const ENEMY_SCENE: PackedScene = preload("res://scenes/enemies/infantry_enemy.tscn")
 
+## Uploaded-character distribution, missions 1-6: [role, visual]
+## by spawn order within each encounter. Every mission fields all
+## three enemy models (Wehrmacht CC-BY, LowpolySoldier FBX,
+## panzergrenadier assault) inside the first four spawns, so even
+## the 3-4-man encounters show the full mix; later spawns repeat
+## the mission's emphasis. Set before entering the tree so _ready
+## builds the right stats/visual.
+const SPAWN_TABLES := {
+	"mission_01": [["officer", "wehrmacht"], ["rifleman", "lowpoly"],
+		["assault", "panzergrenadier"], ["rifleman", "wehrmacht"],
+		["mp40", "lowpoly"], ["assault", "panzergrenadier"]],
+	"mission_02": [["mp40", "lowpoly"], ["assault", "panzergrenadier"],
+		["officer", "wehrmacht"], ["rifleman", "lowpoly"],
+		["assault", "panzergrenadier"], ["rifleman", "wehrmacht"]],
+	"mission_03": [["rifleman", "lowpoly"], ["officer", "wehrmacht"],
+		["assault", "panzergrenadier"], ["mp40", "wehrmacht"],
+		["rifleman", "lowpoly"], ["assault", "panzergrenadier"]],
+	"mission_04": [["assault", "panzergrenadier"], ["rifleman", "wehrmacht"],
+		["mp40", "lowpoly"], ["officer", "wehrmacht"],
+		["assault", "panzergrenadier"], ["rifleman", "lowpoly"]],
+	"mission_05": [["officer", "wehrmacht"], ["assault", "panzergrenadier"],
+		["rifleman", "lowpoly"], ["mp40", "lowpoly"],
+		["assault", "panzergrenadier"], ["rifleman", "wehrmacht"]],
+	"mission_06": [["assault", "panzergrenadier"], ["mp40", "lowpoly"],
+		["officer", "wehrmacht"], ["assault", "panzergrenadier"],
+		["rifleman", "lowpoly"], ["officer", "wehrmacht"]],
+}
+
+static func spawn_table_for(mission_id: String) -> Array:
+	return SPAWN_TABLES.get(mission_id, SPAWN_TABLES["mission_01"])
+
 var _run_id := -1
 var _objective_id: StringName = &""
 var _encounter: EncounterDefinition
@@ -86,11 +117,10 @@ func _spawn_until_cap() -> void:
 		if actor == null:
 			push_error("Mission encounter enemy scene root is not CharacterBody3D.")
 			return
-		# Phase 13 roles by spawn order: officer leads, MP40 gunner
-		# second, riflemen after. Set before entering the tree so
-		# _ready builds the right stats/visual.
-		var roles := ["officer", "mp40", "rifleman", "rifleman", "mp40", "rifleman"]
-		actor.set("role", roles[_next_spawn % roles.size()])
+		var table := spawn_table_for(MissionManager.current_mission_id)
+		var entry: Array = table[_next_spawn % table.size()]
+		actor.set("role", entry[0])
+		actor.set("visual_variant", entry[1])
 		add_child(actor)
 		actor.position = spawn_position
 		var instance_id := actor.get_instance_id()

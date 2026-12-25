@@ -220,3 +220,104 @@ static func instantiate_stick_grenades() -> Node3D:
 		return root
 	root.free()
 	return null
+
+## Uploaded LowpolySoldier FBX (owner incoming_downloads, license
+## UNKNOWN - see docs/UPLOADED_ASSET_INTEGRATION_REPORT.md). 49-bone
+## Mixamo-style rig, no animations, T-pose, 1.78 m, feet at origin,
+## faces +Z. The enemy controller clips the T-pose arms in a shader
+## and adds holding arms on the rifle (same approach as Wehrmacht).
+static func instantiate_lowpoly_soldier() -> Node3D:
+	var path := "res://assets/library/incoming_downloads/german_soldie/LowpolySoldier/LowpolySoldier.fbx"
+	if not ResourceLoader.exists(path):
+		return null
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return null
+	var raw := packed.instantiate() as Node3D
+	if raw == null:
+		return null
+	var root := Node3D.new()
+	root.name = "LowpolySoldierVisual"
+	raw.name = "Model"
+	raw.scale = Vector3.ONE * 1.012
+	# Enemy Visual root sits at y=0.85; feet must land at enemy y=0.
+	raw.position = Vector3(0, -0.85, 0)
+	raw.rotation.y = PI
+	var tex_path := "res://assets/library/incoming_downloads/german_soldie/LowpolySoldier/LowpolySoldier_Texture.png"
+	if ResourceLoader.exists(tex_path):
+		var texture := load(tex_path) as Texture2D
+		if texture != null:
+			var material := StandardMaterial3D.new()
+			material.albedo_texture = texture
+			material.roughness = 0.95
+			# Surface overrides, not material_override: the enemy
+			# arm-clip shader replaces surface materials, and a
+			# material_override would take precedence over it.
+			for node in raw.find_children("*", "MeshInstance3D", true, false):
+				var mi := node as MeshInstance3D
+				if mi.mesh != null:
+					for surf in mi.mesh.get_surface_count():
+						mi.set_surface_override_material(surf, material)
+	root.add_child(raw)
+	_apply_visibility_range(root, 58.0)
+	return root
+
+## Uploaded ww2_panzergrenadier (CC0 per filename, source URL not
+## recorded). Derived GLB is a static A-pose, 95.6 units tall
+## (centimetre-scale), faces +Z, no skin/animations. Scaled to 1.80 m;
+## enemy controller clips the A-pose arms and overlays holding arms.
+static func instantiate_panzergrenadier() -> Node3D:
+	var root := Node3D.new()
+	root.name = "PanzergrenadierVisual"
+	var raw := instantiate_gltf("res://assets/library/derived/integrated/panzergrenadier.glb")
+	if raw != null:
+		raw.name = "Model"
+		raw.scale = Vector3.ONE * 0.018822
+		# AABB y -2.42..93.22 units: feet at enemy y=0 (Visual y=0.85).
+		raw.position = Vector3(0, -0.805, 0)
+		raw.rotation.y = PI
+		_fix_compatibility_materials(raw)
+		root.add_child(raw)
+		_apply_visibility_range(root, 58.0)
+		return root
+	root.free()
+	return null
+
+## Uploaded zorynka red-star sentinel (license UNKNOWN). Derived GLB:
+## Soviet soldier in a long greatcoat holding a rifle diagonally,
+## 1.90 m, centred on origin, faces +Z, static (no skin/animations).
+## Used as a friendly guard NPC; the baked rifle pose is kept, so no
+## holding-arms overlay is added. Teammate Visual root is at feet y=0.
+static func instantiate_red_star_sentinel() -> Node3D:
+	var root := Node3D.new()
+	root.name = "RedStarSentinelVisual"
+	var raw := instantiate_gltf("res://assets/library/derived/integrated/red-star-sentinel.glb")
+	if raw != null:
+		raw.name = "Model"
+		raw.scale = Vector3.ONE * 0.9476
+		raw.position = Vector3(0, 0.902, 0)
+		raw.rotation.y = PI
+		_fix_compatibility_materials(raw)
+		root.add_child(raw)
+		_apply_visibility_range(root, 58.0)
+		return root
+	root.free()
+	return null
+
+## Compatibility renderer: derived-GLB metallic/normal maps render
+## near-black; flatten them and lift albedo (same fix as
+## scripts/environment/integrated_assets.gd).
+static func _fix_compatibility_materials(raw: Node) -> void:
+	for node in raw.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for surf in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(surf)
+			if mat is StandardMaterial3D:
+				var fixed := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+				fixed.metallic = 0.0
+				fixed.roughness = 0.95
+				fixed.normal_enabled = false
+				fixed.albedo_color = Color(1.2, 1.2, 1.18)
+				mi.set_surface_override_material(surf, fixed)
