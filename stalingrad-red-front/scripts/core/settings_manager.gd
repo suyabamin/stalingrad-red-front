@@ -20,6 +20,8 @@ var resolution_index: int = 0
 var fullscreen: bool = false
 var vsync: bool = true
 var quality_index: int = 1
+var difficulty_index: int = 1
+const DIFFICULTIES: Array[String] = ["Recruit", "Soldier", "Veteran"]
 
 func _ready() -> void:
 	preload("res://scripts/core/input_setup.gd").configure()
@@ -45,6 +47,7 @@ func load_settings() -> bool:
 	fullscreen = bool(data.get("fullscreen", false))
 	vsync = bool(data.get("vsync", true))
 	quality_index = clampi(int(data.get("quality_index", 1)), 0, QUALITIES.size() - 1)
+	difficulty_index = clampi(int(data.get("difficulty_index", 1)), 0, DIFFICULTIES.size() - 1)
 	return true
 
 func save_settings() -> bool:
@@ -52,7 +55,7 @@ func save_settings() -> bool:
 		"mouse_sensitivity": mouse_sensitivity, "master_volume": master_volume,
 		"music_volume": music_volume, "sfx_volume": sfx_volume,
 		"resolution_index": resolution_index, "fullscreen": fullscreen,
-		"vsync": vsync, "quality_index": quality_index,
+		"vsync": vsync, "quality_index": quality_index, "difficulty_index": difficulty_index,
 	}
 	var file := FileAccess.open(save_path, FileAccess.WRITE)
 	if file == null:
@@ -88,7 +91,7 @@ func apply_and_save() -> void:
 	save_settings()
 
 func _ensure_audio_buses() -> void:
-	for bus_name in ["Music", "SFX"]:
+	for bus_name in ["Music", "SFX", "PlayerWeapons", "EnemyWeapons", "Explosions", "Environment", "Aircraft", "Vehicles", "Squad", "UI"]:
 		if AudioServer.get_bus_index(bus_name) == -1:
 			AudioServer.add_bus()
 			var idx := AudioServer.bus_count - 1
@@ -100,3 +103,9 @@ func _set_bus_volume(bus_name: String, linear: float) -> void:
 	if idx >= 0:
 		AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(linear, 0.0001)))
 		AudioServer.set_bus_mute(idx, linear <= 0.001)
+
+func difficulty_tuning() -> Dictionary:
+	match difficulty_index:
+		0: return {"enemy_damage": 0.55, "enemy_spread": 1.7, "detection": 0.8, "name": "Recruit"}
+		2: return {"enemy_damage": 1.35, "enemy_spread": 0.75, "detection": 1.15, "name": "Veteran"}
+		_: return {"enemy_damage": 1.0, "enemy_spread": 1.0, "detection": 1.0, "name": "Soldier"}

@@ -40,6 +40,7 @@ func _ready() -> void:
 	_resolution.item_selected.connect(func(i: int) -> void: SettingsManager.resolution_index = i; SettingsManager.apply_all())
 	_quality = _add_option(box, "Quality", SettingsManager.QUALITIES, SettingsManager.quality_index)
 	_quality.item_selected.connect(func(i: int) -> void: SettingsManager.quality_index = i; SettingsManager.apply_all())
+	_add_option(box, "Difficulty", SettingsManager.DIFFICULTIES, SettingsManager.difficulty_index).item_selected.connect(func(i: int) -> void: SettingsManager.difficulty_index = i; SettingsManager.apply_all())
 	_fullscreen = _add_check(box, "Fullscreen", SettingsManager.fullscreen)
 	_fullscreen.toggled.connect(func(on: bool) -> void: SettingsManager.fullscreen = on; SettingsManager.apply_all())
 	_vsync = _add_check(box, "VSync", SettingsManager.vsync)
