@@ -11,6 +11,7 @@ const MATERIAL_LIBRARY = preload("res://scripts/environment/environment_material
 const AMMO_PICKUP_SCRIPT = preload("res://scripts/interaction/ammo_pickup.gd")
 const FLAG_BUILDER = preload("res://scripts/environment/flag_builder.gd")
 const DESTROYED_CITY = preload("res://scripts/environment/destroyed_city.gd")
+const FACTORY_DISTRICT = preload("res://scripts/environment/factory_district.gd")
 
 # Route geometry per mission: half-width of the playable corridor and the
 # far end of the route. Objective trigger positions live in the mission
@@ -242,23 +243,10 @@ func _build_house() -> void:
 
 func _build_factory() -> void:
 	_label("FACTORY DISTRICT", Vector3(0, 6.4, 18))
-	# Industrial hall: pillar rows, machinery blocks, conveyor line,
-	# chimneys and a gantry visual over the route.
-	for row in range(6):
-		var z := 2.0 - float(row) * 18.0
-		for side in [-1.0, 1.0]:
-			_box("FactoryPillar", Vector3(1.1, 8.5, 1.1), Vector3(side * 7.5, 4.25, z), "dark_concrete")
-			_box("MachineBlock", Vector3(3.4, 1.7, 5.5), Vector3(side * 9.8, 0.85, z - 7.0), "rusted_metal")
-			_cylinder("MachineDrum", 0.85, 2.4, Vector3(side * 6.2, 1.2, z - 12.0), "metal")
-		_box("GantryBeam", Vector3(16.5, 0.6, 0.8), Vector3(0, 7.6, z), "metal", false)
-		_cover_row(z - 9.0, "metal", 3.0 if row % 2 == 0 else -3.0)
-	# Conveyor line down the west side.
-	_box("Conveyor", Vector3(1.6, 0.35, 78.0), Vector3(-10.8, 1.25, -42), "dark_concrete")
-	for i in range(9):
-		_box("ConveyorLeg", Vector3(0.25, 1.25, 0.25), Vector3(-10.8, 0.63, -6.0 - float(i) * 9.0), "metal")
-	# Chimneys outside the hall walls.
-	for entry in [[-17.0, -24.0, 17.0], [17.5, -58.0, 21.0], [-17.5, -88.0, 14.0]]:
-		_cylinder("Chimney", 1.7, entry[2], Vector3(entry[0], entry[2] * 0.5, entry[1]), "brick_dark", false)
+	# Mission 4 overhaul: one connected district (frontline -> street ->
+	# exterior/courtyard -> production hall -> railway yard -> bunker)
+	# built by factory_district.gd along the existing objective route.
+	_box_count += FACTORY_DISTRICT.build(_root, _half_width)
 	_rubble(14.0, 16, 6.4)
 
 func _build_encirclement() -> void:

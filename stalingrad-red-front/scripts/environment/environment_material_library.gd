@@ -38,6 +38,7 @@ const SPECS: Dictionary = {
 	&"poster_red": [Color(0.55, 0.14, 0.10), 0.95, 0.0, "", "", Vector3.ONE],
 	&"poster_cream": [Color(0.82, 0.76, 0.62), 0.95, 0.0, "", "", Vector3.ONE],
 	&"puddle": [Color(0.16, 0.22, 0.27), 0.12, 0.35, "", "", Vector3.ONE],
+	&"olive": [Color(0.30, 0.34, 0.22), 0.9, 0.02, "", "", Vector3.ONE],
 	&"water": [Color(0.17, 0.28, 0.31), 0.34, 0.08, TEX_DIR + "water_surface.png", "", Vector3(4, 8, 1)],
 }
 

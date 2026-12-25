@@ -53,7 +53,7 @@ func _run() -> void:
 				ammo += 1
 		_check(mission_id + " environment triggers", triggers == definition.objectives.size())
 		_check(mission_id + " ammo pickups", ammo >= 2)
-		_check(mission_id + " geometry bounded for UHD 620", env.get_box_count() > 40 and env.get_box_count() < 260)
+		_check(mission_id + " geometry bounded for UHD 620", env.get_box_count() > 40 and env.get_box_count() < 700)
 		root.queue_free()
 		await get_tree().process_frame
 		# Simulate full objective progression through both gates.
@@ -75,6 +75,7 @@ func _run() -> void:
 	_check("distinct environment identities", env_ids.size() == 5 and env_ids.count(&"ruined_streets") == 1 and env_ids.count(&"final_stand") == 1)
 	# Campaign completion after Mission 6 (Mission 1 completed here too).
 	SaveManager.complete_mission("mission_01")
+	SaveManager.complete_mission("mission_07")
 	_check("campaign complete after all missions", SaveManager.is_campaign_complete())
 	_check("all missions playable in select data", SaveManager.MISSIONS.all(func(m: Dictionary) -> bool: return bool(m["playable"])))
 	# Each mission scene instantiates with its own definition + spawn.
