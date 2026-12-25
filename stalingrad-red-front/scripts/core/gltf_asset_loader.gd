@@ -134,6 +134,9 @@ static func instantiate_soviet_teammate() -> Node3D:
 	return null
 
 ## Phase 12: CC0 vintage fighter (mint.gg) scaled to ~10.5 m span.
+## The raw model nose points +Z (tail fin at -Z, verified from mesh
+## bounds), while flight code orients -Z along velocity, so the model
+## must be turned PI or the plane flies tail-first.
 static func instantiate_fighter_plane() -> Node3D:
 	var root := Node3D.new()
 	root.name = "FighterPlaneVisual"
@@ -141,6 +144,7 @@ static func instantiate_fighter_plane() -> Node3D:
 	if raw != null:
 		raw.name = "Model"
 		raw.scale = Vector3.ONE * 5.5
+		raw.rotation.y = PI
 		root.add_child(raw)
 		return root
 	root.free()
