@@ -46,6 +46,10 @@ var gun_audio: AudioStreamPlayer
 var ai_planes: Array = [] # dicts: node,speed,health,faction,fire_cd,smoke,alive
 var projectiles: Array = [] # pooled dicts: node,vel,life,faction,active
 var _mats := {}
+var cockpit_group: Node3D
+var stick_node: Node3D
+var throttle_lever: Node3D
+var gauge_needles: Array = []
 
 func _mat(name: String, color: Color, rough: float = 0.85) -> StandardMaterial3D:
 	if _mats.has(name):
@@ -80,6 +84,48 @@ func _cyl(parent: Node3D, pos: Vector3, radius: float, height: float, mat: Mater
 	mi.rotation = rot
 	parent.add_child(mi)
 	return mi
+
+func _taper(parent: Node3D, pos: Vector3, r_top: float, r_bot: float, height: float, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = r_top
+	mesh.bottom_radius = r_bot
+	mesh.height = height
+	mesh.radial_segments = 16
+	mesh.material = mat
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+func _ellipsoid(parent: Node3D, pos: Vector3, scale_v: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	mesh.radial_segments = 18
+	mesh.rings = 10
+	mesh.material = mat
+	mi.mesh = mesh
+	mi.scale = scale_v * 2.0
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+func _glass_mat() -> StandardMaterial3D:
+	if _mats.has("glasspane"):
+		return _mats["glasspane"]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.55, 0.72, 0.8, 0.1)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.08
+	m.metallic = 0.35
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mats["glasspane"] = m
+	return m
+
 
 func _ready() -> void:
 	_build_environment()
@@ -193,59 +239,137 @@ func _figure(pos: Vector3, color: Color) -> void:
 	body.position = pos + Vector3(0, 0.9, 0)
 	add_child(body)
 
-## Original procedural fighter. Yak-1-style (soviet=true, green, red star
-## discs) or Bf 109-style (grey-green, yellow nose, black crosses).
+## Original procedural fighter, detailed pass: Yak-1-style (soviet=true,
+## green camo, red stars) or Bf 109-style (grey-green mottling, yellow
+## nose, Balkenkreuz). Tapered fuselage, glass canopy with frames,
+## 3-blade prop + spinner, exhaust stacks, gear doors, panel lines,
+## camo patches, nav lights, antenna wire.
 func _build_fighter(body_color: Color, wing_color: Color, soviet: bool) -> Node3D:
 	var root := Node3D.new()
-	var body := _mat("fbody" + str(body_color), body_color, 0.6)
-	var wing := _mat("fwing" + str(wing_color), wing_color, 0.65)
+	var body := _mat("fbody" + str(body_color), body_color, 0.55)
+	var wing := _mat("fwing" + str(wing_color), wing_color, 0.6)
+	var camo := _mat("fcamo" + str(soviet), body_color.darkened(0.32) if soviet else Color(0.3, 0.36, 0.3), 0.62)
+	var underside := _mat("funder" + str(soviet), Color(0.62, 0.68, 0.66) if soviet else Color(0.58, 0.64, 0.68), 0.65)
 	var dark := _mat("fdark", Color(0.13, 0.13, 0.13), 0.5)
-	# fuselage: tapered cylinders nose(-Z) to tail
-	_cyl(root, Vector3(0, 0, -1.2), 0.62, 4.6, body, Vector3(PI / 2, 0, 0))
-	_cyl(root, Vector3(0, 0.08, 2.2), 0.4, 3.4, body, Vector3(PI / 2, 0, 0))
-	_cyl(root, Vector3(0, 0.22, 4.4), 0.2, 1.8, body, Vector3(PI / 2, 0, 0))
-	# nose / spinner / prop
-	var nose_color := Color(0.75, 0.6, 0.12) if not soviet else Color(0.5, 0.12, 0.1)
-	_cyl(root, Vector3(0, 0, -3.7), 0.55, 0.7, _mat("nose" + str(nose_color), nose_color, 0.5), Vector3(PI / 2, 0, 0))
-	var prop_node := MeshInstance3D.new()
-	var prop_mesh := BoxMesh.new()
-	prop_mesh.size = Vector3(0.16, 3.1, 0.06)
-	prop_mesh.material = dark
-	prop_node.mesh = prop_mesh
-	prop_node.position = Vector3(0, 0, -4.15)
+	var metal := _mat("fmetal", Color(0.42, 0.44, 0.45), 0.35)
+	var line := _mat("fline", Color(0.1, 0.11, 0.1), 0.7)
+	# --- fuselage: smooth tapered segments, nose at -Z ---
+	_ellipsoid(root, Vector3(0, -0.08, -2.55), Vector3(0.52, 0.54, 1.25), body) # engine cowling
+	_ellipsoid(root, Vector3(0, -0.18, -0.35), Vector3(0.5, 0.46, 1.35), body)
+	_taper(root, Vector3(0, 0.12, 2.3), 0.2, 0.5, 3.2, body, Vector3(PI / 2, 0, 0))
+	_taper(root, Vector3(0, 0.26, 4.6), 0.07, 0.22, 1.7, body, Vector3(PI / 2, 0, 0))
+	_ellipsoid(root, Vector3(0, 0.34, 2.1), Vector3(0.28, 0.3, 1.25), body) # spine behind canopy
+	# cowling panel rings + top gun troughs
+	for z in [-3.25, -2.35, -1.35]:
+		_taper(root, Vector3(0, 0, z), 0.615, 0.615, 0.045, line, Vector3(PI / 2, 0, 0))
+	for sx in [-0.24, 0.24]:
+		_box(root, Vector3(sx, 0.56, -2.5), Vector3(0.13, 0.1, 1.5), camo)
+		_cyl(root, Vector3(sx, 0.58, -3.45), 0.035, 0.55, dark, Vector3(PI / 2, 0, 0)) # cowl gun
+	# chin intake + radiator bath
+	_box(root, Vector3(0, -0.58, -2.5), Vector3(0.52, 0.3, 1.1), camo)
+	_box(root, Vector3(0, -0.52, 0.7), Vector3(0.72, 0.26, 1.5), camo)
+	# exhaust stacks (3 per side, angled back)
+	for sx in [-1.0, 1.0]:
+		for i in range(3):
+			_cyl(root, Vector3(sx * 0.6, 0.16 - i * 0.05, -2.95 + i * 0.34), 0.055, 0.5, _mat("exhaust", Color(0.3, 0.2, 0.14), 0.45), Vector3(PI / 2.35, 0, sx * 0.35))
+	# --- spinner + 3-blade prop ---
+	var nose_color := Color(0.78, 0.62, 0.1) if not soviet else Color(0.55, 0.13, 0.1)
+	_taper(root, Vector3(0, 0, -3.78), 0.06, 0.42, 0.85, _mat("nose" + str(nose_color), nose_color, 0.4), Vector3(-PI / 2, 0, 0))
+	var prop_node := Node3D.new()
 	prop_node.name = "Prop"
+	prop_node.position = Vector3(0, 0, -4.02)
 	root.add_child(prop_node)
-	# canopy
-	var canopy := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.55
-	sphere.height = 1.1
-	sphere.material = _mat("canopy", Color(0.3, 0.45, 0.55), 0.15)
-	canopy.mesh = sphere
-	canopy.scale = Vector3(0.85, 0.8, 1.9)
-	canopy.position = Vector3(0, 0.62, 0.1)
-	root.add_child(canopy)
-	# wings (low-wing monoplane) + tail
-	_box(root, Vector3(0, -0.28, -0.7), Vector3(10.2, 0.16, 1.9), wing)
-	_box(root, Vector3(0, 0.32, 5.0), Vector3(3.4, 0.12, 1.0), wing)
-	_box(root, Vector3(0, 0.95, 5.1), Vector3(0.12, 1.5, 1.1), body)
-	# landing gear
-	for sx in [-1.7, 1.7]:
-		_cyl(root, Vector3(sx, -0.85, -0.9), 0.09, 0.9, dark)
-		_cyl(root, Vector3(sx, -1.25, -0.9), 0.42, 0.28, dark, Vector3(0, 0, PI / 2))
-	_cyl(root, Vector3(0, -0.55, 5.2), 0.2, 0.16, dark, Vector3(0, 0, PI / 2))
-	# exhausts + gun barrels
-	for sx in [-0.62, 0.62]:
-		_cyl(root, Vector3(sx, 0.12, -2.9), 0.07, 0.9, dark, Vector3(PI / 2, 0, 0))
-	# markings: red star discs / black crosses on wings+fuselage
-	var mark_color := Color(0.72, 0.1, 0.08) if soviet else Color(0.08, 0.08, 0.08)
-	var mark := _mat("mark" + str(mark_color), mark_color, 0.6)
-	for sx in [-3.6, 3.6]:
-		_cyl(root, Vector3(sx, -0.18, -0.7), 0.62, 0.05, mark)
-		if not soviet:
-			_box(root, Vector3(sx, -0.15, -0.7), Vector3(1.15, 0.05, 0.3), _mat("crossw", Color(0.85, 0.85, 0.82)))
-	for sx in [-0.64, 0.64]:
-		_cyl(root, Vector3(sx, 0.15, 2.6), 0.45, 0.05, mark, Vector3(0, 0, PI / 2))
+	for i in range(3):
+		var holder := Node3D.new()
+		holder.rotation.z = i * TAU / 3.0
+		prop_node.add_child(holder)
+		var blade := _box(holder, Vector3(0, 0.82, 0), Vector3(0.21, 1.55, 0.055), dark)
+		blade.rotation.y = 0.42 # pitch twist
+		_box(holder, Vector3(0, 1.5, 0.01), Vector3(0.22, 0.22, 0.06), _mat("proptip", Color(0.85, 0.7, 0.15), 0.5))
+	# --- canopy: transparent glass + frames + headrest ---
+	var canopy := _ellipsoid(root, Vector3(0, 0.66, 0.05), Vector3(0.42, 0.4, 1.05), _glass_mat())
+	canopy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_box(root, Vector3(0, 0.52, -0.78), Vector3(0.78, 0.5, 0.08), _glass_mat()).rotation.x = -0.5 # windscreen
+	for z in [-0.72, -0.05, 0.62]:
+		_box(root, Vector3(0, 0.98, z), Vector3(0.72, 0.07, 0.09), body) # frame arch top
+		for sx in [-0.4, 0.4]:
+			_box(root, Vector3(sx, 0.72, z), Vector3(0.07, 0.55, 0.09), body)
+	_box(root, Vector3(0, 1.13, -0.15), Vector3(0.06, 0.05, 1.1), body) # centre rail
+	_ellipsoid(root, Vector3(0, 0.78, 0.95), Vector3(0.2, 0.3, 0.42), camo) # armoured headrest fairing
+	# --- wings: centre section + tapered outer panels with dihedral ---
+	_box(root, Vector3(0, -0.34, -0.7), Vector3(3.4, 0.17, 2.0), wing)
+	for sx in [-1.0, 1.0]:
+		var panel := _box(root, Vector3(sx * 3.55, -0.2, -0.62), Vector3(3.9, 0.13, 1.62), wing)
+		panel.rotation.z = sx * 0.055
+		panel.rotation.y = sx * -0.045 # slight sweep
+		_ellipsoid(root, Vector3(sx * 5.45, -0.08, -0.55), Vector3(0.42, 0.075, 0.78), wing) # rounded tip
+		_box(root, Vector3(sx * 3.55, -0.29, -0.62), Vector3(3.85, 0.04, 1.55), underside) # pale underside
+		# aileron + flap hinge lines, cannon fairing
+		_box(root, Vector3(sx * 4.1, -0.11, 0.12), Vector3(2.5, 0.035, 0.05), line)
+		_box(root, Vector3(sx * 1.95, -0.23, 0.22), Vector3(1.7, 0.035, 0.05), line)
+		_ellipsoid(root, Vector3(sx * 2.15, -0.16, -1.15), Vector3(0.16, 0.13, 0.55), camo)
+		_cyl(root, Vector3(sx * 2.15, -0.14, -1.85), 0.04, 0.8, dark, Vector3(PI / 2, 0, 0)) # wing cannon
+		# nav light: red port / green starboard
+		var nav := _ellipsoid(root, Vector3(sx * 5.72, -0.06, -0.55), Vector3(0.09, 0.09, 0.16), _mat("nav" + str(sx), Color(0.9, 0.12, 0.1) if sx < 0 else Color(0.1, 0.85, 0.3), 0.3))
+		(nav.mesh.material as StandardMaterial3D).emission_enabled = true
+		(nav.mesh.material as StandardMaterial3D).emission = (nav.mesh.material as StandardMaterial3D).albedo_color
+	# camo patches on wings + fuselage top
+	var patch_rng := RandomNumberGenerator.new()
+	patch_rng.seed = 7 if soviet else 109
+	for i in range(9):
+		var px := patch_rng.randf_range(-4.9, 4.9)
+		var patch := _box(root, Vector3(px, -0.115 + absf(px) * 0.028, patch_rng.randf_range(-1.35, 0.05)), Vector3(patch_rng.randf_range(0.8, 1.7), 0.03, patch_rng.randf_range(0.5, 0.95)), camo)
+		patch.rotation.y = patch_rng.randf_range(-0.7, 0.7)
+	for i in range(4):
+		var patch2 := _box(root, Vector3(patch_rng.randf_range(-0.3, 0.3), 0.52 - i * 0.07, -1.6 + i * 1.5), Vector3(0.55, 0.05, 0.95), camo)
+		patch2.rotation.y = patch_rng.randf_range(-0.5, 0.5)
+	# --- tail: tapered tailplane, fin + rudder ---
+	for sx in [-1.0, 1.0]:
+		var tp := _box(root, Vector3(sx * 0.95, 0.36, 5.0), Vector3(1.95, 0.1, 0.95), wing)
+		tp.rotation.y = sx * -0.1
+		_ellipsoid(root, Vector3(sx * 1.92, 0.36, 5.05), Vector3(0.3, 0.06, 0.45), wing)
+	var fin := _box(root, Vector3(0, 0.95, 5.15), Vector3(0.11, 1.45, 1.15), body)
+	fin.rotation.x = 0.14
+	_box(root, Vector3(0, 0.92, 5.62), Vector3(0.13, 1.3, 0.06), line) # rudder hinge
+	_box(root, Vector3(0, 1.52, 5.3), Vector3(0.13, 0.34, 0.8), _mat("tailband", Color(0.78, 0.62, 0.1) if not soviet else Color(0.72, 0.1, 0.08), 0.55))
+	# --- landing gear: angled struts, hubs, doors, tailwheel ---
+	for sx in [-1.0, 1.0]:
+		var strut := _cyl(root, Vector3(sx * 1.62, -0.82, -0.95), 0.085, 1.05, metal)
+		strut.rotation.z = sx * 0.13
+		_cyl(root, Vector3(sx * 1.72, -1.28, -0.95), 0.44, 0.3, dark, Vector3(0, 0, PI / 2))
+		_cyl(root, Vector3(sx * 1.72, -1.28, -0.95), 0.2, 0.34, metal, Vector3(0, 0, PI / 2))
+		var door := _box(root, Vector3(sx * 1.48, -0.85, -0.95), Vector3(0.05, 0.95, 0.62), camo)
+		door.rotation.z = sx * 0.13
+	_cyl(root, Vector3(0, -0.42, 5.35), 0.2, 0.15, dark, Vector3(0, 0, PI / 2))
+	_cyl(root, Vector3(0, -0.18, 5.3), 0.05, 0.45, metal)
+	# pitot tube + antenna mast/wire
+	_cyl(root, Vector3(-3.4, -0.34, -1.75), 0.03, 0.85, metal, Vector3(PI / 2, 0, 0))
+	_cyl(root, Vector3(0, 1.12, 1.75), 0.03, 0.7, dark)
+	var wire := _cyl(root, Vector3(0, 1.38, 3.6), 0.008, 3.7, line, Vector3(PI / 2 - 0.06, 0, 0))
+	wire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# --- markings ---
+	if soviet:
+		for sx in [-3.7, 3.7]: # wing-top red stars with white outline
+			_cyl(root, Vector3(sx, -0.085, -0.62), 0.58, 0.03, _mat("starw", Color(0.88, 0.87, 0.82), 0.6))
+			_cyl(root, Vector3(sx, -0.07, -0.62), 0.5, 0.035, _mat("star", Color(0.75, 0.09, 0.07), 0.55))
+			for a in range(5):
+				var spike := _box(root, Vector3(sx + sin(a * TAU / 5.0) * 0.3, -0.05, -0.62 + cos(a * TAU / 5.0) * 0.3), Vector3(0.17, 0.03, 0.42), _mat("star", Color(0.75, 0.09, 0.07), 0.55))
+				spike.rotation.y = a * TAU / 5.0
+		for sx in [-1.0, 1.0]: # fuselage stars
+			_cyl(root, Vector3(sx * 0.42, 0.22, 2.7), 0.42, 0.04, _mat("starw", Color(0.88, 0.87, 0.82), 0.6), Vector3(0, 0, PI / 2))
+			_cyl(root, Vector3(sx * 0.44, 0.22, 2.7), 0.36, 0.045, _mat("star", Color(0.75, 0.09, 0.07), 0.55), Vector3(0, 0, PI / 2))
+	else:
+		for sx in [-3.7, 3.7]: # Balkenkreuz wing top
+			_box(root, Vector3(sx, -0.085, -0.62), Vector3(1.25, 0.03, 0.34), _mat("crossw", Color(0.87, 0.87, 0.84), 0.6))
+			_box(root, Vector3(sx, -0.085, -0.62), Vector3(0.34, 0.03, 1.25), _mat("crossw", Color(0.87, 0.87, 0.84), 0.6))
+			_box(root, Vector3(sx, -0.07, -0.62), Vector3(1.05, 0.035, 0.2), _mat("crossb", Color(0.07, 0.07, 0.07), 0.6))
+			_box(root, Vector3(sx, -0.07, -0.62), Vector3(0.2, 0.035, 1.05), _mat("crossb", Color(0.07, 0.07, 0.07), 0.6))
+		for sx in [-1.0, 1.0]: # fuselage crosses + yellow theatre band
+			_box(root, Vector3(sx * 0.43, 0.22, 2.7), Vector3(0.04, 0.3, 1.0), _mat("crossw", Color(0.87, 0.87, 0.84), 0.6))
+			_box(root, Vector3(sx * 0.43, 0.22, 2.7), Vector3(0.04, 1.0, 0.3), _mat("crossw", Color(0.87, 0.87, 0.84), 0.6))
+			_box(root, Vector3(sx * 0.45, 0.22, 2.7), Vector3(0.045, 0.18, 0.85), _mat("crossb", Color(0.07, 0.07, 0.07), 0.6))
+			_box(root, Vector3(sx * 0.45, 0.22, 2.7), Vector3(0.045, 0.85, 0.18), _mat("crossb", Color(0.07, 0.07, 0.07), 0.6))
+		_taper(root, Vector3(0, 0.18, 3.85), 0.31, 0.35, 0.5, _mat("tailband", Color(0.78, 0.62, 0.1), 0.55), Vector3(PI / 2, 0, 0))
 	return root
 
 func _build_cameras() -> void:
@@ -254,20 +378,109 @@ func _build_cameras() -> void:
 	add_child(walk_cam)
 	cockpit_cam = Camera3D.new()
 	cockpit_cam.fov = 74
-	cockpit_cam.position = Vector3(0, 0.95, 0.35)
+	cockpit_cam.position = Vector3(0, 1.14, 0.58)
 	plane.add_child(cockpit_cam)
-	# cockpit dashboard + gunsight (visible in cockpit view)
-	var dash := _box(plane, Vector3(0, 0.45, -0.85), Vector3(1.15, 0.62, 0.18), _mat("dash", Color(0.12, 0.13, 0.12), 0.5))
-	dash.rotation.x = -0.25
-	for i in range(6):
-		_cyl(plane, Vector3(-0.38 + (i % 3) * 0.38, 0.55 - (i / 3) * 0.3, -0.97), 0.11, 0.04, _mat("gauge", Color(0.75, 0.78, 0.72), 0.3), Vector3(PI / 2 - 0.25, 0, 0))
-	_box(plane, Vector3(0, 0.92, -1.05), Vector3(0.05, 0.3, 0.05), _mat("sight", Color(0.1, 0.1, 0.1)))
-	var reticle := _box(plane, Vector3(0, 1.1, -1.05), Vector3(0.34, 0.34, 0.02), _mat("reticle", Color(0.4, 0.8, 0.5, 0.35)))
-	(reticle.mesh.material as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_build_cockpit()
 	chase_cam = Camera3D.new()
 	chase_cam.fov = 68
 	add_child(chase_cam)
 	walk_cam.current = true
+
+## Detailed Yak-1 cockpit: tub, seat, instrument panel with live needles,
+## gunsight, stick, throttle quadrant, pedals, canopy frames, mirror.
+func _build_cockpit() -> void:
+	cockpit_group = Node3D.new()
+	cockpit_group.name = "Cockpit"
+	plane.add_child(cockpit_group)
+	var tub := _mat("cockpit_tub", Color(0.23, 0.27, 0.24), 0.8)
+	var panel := _mat("dash", Color(0.1, 0.11, 0.1), 0.55)
+	var leather := _mat("seat", Color(0.32, 0.2, 0.12), 0.85)
+	var metal := _mat("fmetal", Color(0.42, 0.44, 0.45), 0.35)
+	# tub walls, floor, coaming
+	for sx in [-0.52, 0.52]:
+		_box(cockpit_group, Vector3(sx, 0.42, 0.1), Vector3(0.09, 0.85, 1.9), tub)
+	_box(cockpit_group, Vector3(0, 0.02, 0.1), Vector3(1.0, 0.08, 1.9), tub)
+	var coaming := _box(cockpit_group, Vector3(0, 0.73, -0.74), Vector3(0.92, 0.09, 0.34), _mat("coaming", Color(0.16, 0.15, 0.13), 0.9))
+	coaming.rotation.x = 0.32
+	# seat + back + headrest + harness straps
+	_box(cockpit_group, Vector3(0, 0.28, 0.72), Vector3(0.62, 0.14, 0.6), leather)
+	var seat_back := _box(cockpit_group, Vector3(0, 0.72, 1.0), Vector3(0.62, 0.95, 0.14), leather)
+	seat_back.rotation.x = 0.16
+	_box(cockpit_group, Vector3(0, 1.28, 1.08), Vector3(0.34, 0.3, 0.16), leather)
+	for sx in [-0.16, 0.16]:
+		var strap := _box(cockpit_group, Vector3(sx, 0.78, 0.9), Vector3(0.11, 0.85, 0.04), _mat("harness", Color(0.45, 0.4, 0.26), 0.9))
+		strap.rotation.x = 0.16
+	# instrument panel
+	var dash := _box(cockpit_group, Vector3(0, 0.7, -0.54), Vector3(1.0, 0.62, 0.1), panel)
+	dash.rotation.x = -0.18
+	gauge_needles.clear()
+	var gauge_cols := [Color(0.82, 0.8, 0.72), Color(0.75, 0.78, 0.8), Color(0.85, 0.75, 0.6)]
+	for row in range(3):
+		for col in range(3):
+			var gx := -0.34 + col * 0.34
+			var gy := 0.92 - row * 0.2
+			var gz := -0.48 + row * 0.038
+			_cyl(cockpit_group, Vector3(gx, gy, gz), 0.088, 0.035, metal, Vector3(PI / 2 - 0.18, 0, 0)) # rim
+			_cyl(cockpit_group, Vector3(gx, gy, gz + 0.012), 0.072, 0.04, _mat("gauge" + str((row + col) % 3), gauge_cols[(row + col) % 3], 0.3), Vector3(PI / 2 - 0.18, 0, 0))
+			var needle := _box(cockpit_group, Vector3(gx, gy, gz + 0.04), Vector3(0.014, 0.11, 0.012), _mat("needle", Color(0.75, 0.12, 0.08), 0.4))
+			needle.rotation.x = -0.18
+			gauge_needles.append(needle)
+	# switches / warning lamps row
+	for i in range(6):
+		var lamp_col := Color(0.85, 0.2, 0.12) if i % 3 == 0 else (Color(0.2, 0.8, 0.3) if i % 3 == 1 else Color(0.9, 0.7, 0.2))
+		_ellipsoid(cockpit_group, Vector3(-0.4 + i * 0.16, 0.36, -0.55), Vector3(0.028, 0.028, 0.028), _mat("lamp" + str(i % 3), lamp_col, 0.3))
+	# compass ball on coaming
+	_ellipsoid(cockpit_group, Vector3(0.36, 0.92, -0.62), Vector3(0.07, 0.07, 0.07), _mat("compass", Color(0.15, 0.18, 0.2), 0.25))
+	# gunsight: mount, glass pane, reticle ring + dot
+	_box(cockpit_group, Vector3(0, 0.94, -0.78), Vector3(0.09, 0.22, 0.16), panel)
+	var sight_glass := _box(cockpit_group, Vector3(0, 1.12, -0.8), Vector3(0.3, 0.34, 0.015), _glass_mat())
+	sight_glass.rotation.x = -0.12
+	sight_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.085
+	torus.outer_radius = 0.1
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(1, 0.55, 0.2)
+	ring_mat.emission_enabled = true
+	ring_mat.emission = Color(1, 0.45, 0.12)
+	ring_mat.emission_energy_multiplier = 1.6
+	torus.material = ring_mat
+	ring.mesh = torus
+	ring.position = Vector3(0, 1.12, -0.79)
+	ring.rotation.x = PI / 2.0
+	cockpit_group.add_child(ring)
+	_ellipsoid(cockpit_group, Vector3(0, 1.12, -0.79), Vector3(0.014, 0.014, 0.014), ring_mat)
+	# control stick with grip + trigger
+	stick_node = Node3D.new()
+	stick_node.position = Vector3(0, 0.08, 0.12)
+	cockpit_group.add_child(stick_node)
+	_cyl(stick_node, Vector3(0, 0.26, 0), 0.035, 0.55, metal)
+	var grip := _box(stick_node, Vector3(0, 0.56, 0), Vector3(0.09, 0.2, 0.13), _mat("grip", Color(0.14, 0.12, 0.1), 0.7))
+	grip.rotation.x = 0.25
+	_box(stick_node, Vector3(0, 0.62, -0.08), Vector3(0.04, 0.1, 0.04), _mat("trigger", Color(0.7, 0.15, 0.1), 0.4))
+	# throttle quadrant (left wall) with moving lever
+	_box(cockpit_group, Vector3(-0.46, 0.52, -0.05), Vector3(0.12, 0.16, 0.62), panel)
+	throttle_lever = Node3D.new()
+	throttle_lever.position = Vector3(-0.46, 0.56, 0.18)
+	cockpit_group.add_child(throttle_lever)
+	var lever := _cyl(throttle_lever, Vector3(0, 0.11, 0), 0.025, 0.26, metal)
+	lever.rotation.x = 0.5
+	_ellipsoid(throttle_lever, Vector3(0, 0.22, -0.07), Vector3(0.055, 0.055, 0.055), _mat("grip", Color(0.14, 0.12, 0.1), 0.7))
+	# rudder pedals + side consoles with placards
+	for sx in [-0.2, 0.2]:
+		var pedal := _box(cockpit_group, Vector3(sx, 0.22, -0.48), Vector3(0.17, 0.26, 0.05), metal)
+		pedal.rotation.x = -0.45
+	for sx in [-0.5, 0.5]:
+		_box(cockpit_group, Vector3(sx, 0.66, 0.35), Vector3(0.1, 0.08, 0.9), panel)
+		_box(cockpit_group, Vector3(sx * 0.92, 0.72, 0.2), Vector3(0.02, 0.16, 0.3), _mat("placard", Color(0.8, 0.78, 0.68), 0.6))
+	# canopy frames around pilot + rear-view mirror
+	for z in [-0.78, 0.55]:
+		_box(cockpit_group, Vector3(0, 1.5, z), Vector3(0.98, 0.045, 0.06), tub)
+		for sx in [-0.5, 0.5]:
+			_box(cockpit_group, Vector3(sx, 1.14, z), Vector3(0.045, 0.74, 0.06), tub)
+	_box(cockpit_group, Vector3(0, 1.6, -0.35), Vector3(0.04, 0.04, 0.85), tub)
+	_box(cockpit_group, Vector3(0, 1.45, -0.72), Vector3(0.2, 0.08, 0.025), metal) # mirror
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -458,7 +671,7 @@ func step_flight(delta: float, inp: Dictionary) -> void:
 		_radio("Command: Bandits over the factory district! Wingmen joining you.")
 		_spawn_combat()
 	# prop spin + engine audio
-	var prop_node := plane.get_node_or_null("Prop") as MeshInstance3D
+	var prop_node := plane.get_node_or_null("Prop") as Node3D
 	if prop_node:
 		prop_node.rotation.z += delta * (4.0 + throttle * 55.0) * (1.0 if engine_on else 0.0)
 	engine_audio.pitch_scale = 0.55 + throttle * 0.9
@@ -562,7 +775,7 @@ func _step_ai(delta: float) -> void:
 		var fwd := -node.global_transform.basis.z
 		node.position += fwd * float(entry["speed"]) * delta
 		node.position.y = clampf(node.position.y, 18.0, 420.0)
-		var prop_node := node.get_node_or_null("Prop") as MeshInstance3D
+		var prop_node := node.get_node_or_null("Prop") as Node3D
 		if prop_node:
 			prop_node.rotation.z += delta * 48.0
 		(entry["smoke"] as CPUParticles3D).emitting = entry["health"] < 34.0
@@ -638,7 +851,19 @@ func _update_cameras_hud(delta: float) -> void:
 			chase_cam.look_at(plane.global_position + (-back) * 40.0, Vector3.UP)
 		else:
 			cockpit_cam.current = true
-			cockpit_cam.position = Vector3(0, 0.95, 0.35) + Vector3(0, sin(Time.get_ticks_msec() * 0.05) * 0.006 * throttle, 0)
+			var vib := sin(Time.get_ticks_msec() * 0.055) * 0.007 * throttle if engine_on else 0.0
+			cockpit_cam.position = Vector3(0, 1.14, 0.58) + Vector3(vib * 0.4, vib, 0)
+			if cockpit_group:
+				cockpit_group.position.y = vib * 0.55
+			if throttle_lever:
+				throttle_lever.position.z = lerpf(0.2, -0.28, throttle)
+			if stick_node:
+				var bank := clampf(plane.global_transform.basis.x.y, -1.0, 1.0)
+				stick_node.rotation.z = bank * 0.45
+				stick_node.rotation.x = clampf(-plane.global_transform.basis.z.y, -1.0, 1.0) * 0.35
+			for gi in range(gauge_needles.size()):
+				var frac: float = [speed / 145.0, clampf(plane.position.y / 300.0, 0, 1), throttle, plane_health / 100.0, ammo / 600.0, throttle * 0.9, clampf(speed / 90.0, 0, 1), 0.5 + plane.global_transform.basis.x.y * 0.5, throttle * 0.7][gi]
+				(gauge_needles[gi] as MeshInstance3D).rotation.z = lerpf(2.25, -2.25, clampf(frac, 0.0, 1.0))
 		var heading := int(rad_to_deg(atan2(-plane.global_transform.basis.z.x, plane.global_transform.basis.z.z)))
 		if heading < 0: heading += 360
 		hud.text = "IAS %d km/h   ALT %d m   HDG %03d\nTHR %d%%  RPM %d  GEAR %s\nAMMO %d  HULL %d%%  KILLS %d%s" % [

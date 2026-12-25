@@ -8,9 +8,9 @@ func _ready() -> void:
 	var m: Node = load("res://scenes/missions/mission_07_wings.tscn").instantiate()
 	add_child(m)
 	await get_tree().create_timer(0.6).timeout
-	m.player_pos = Vector3(18, 3.2, 72)
-	m.walk_yaw = 0.35
-	m.walk_pitch = -0.12
+	m.player_pos = Vector3(12, 2.9, 57)
+	m.walk_yaw = 0.62
+	m.walk_pitch = -0.09
 	await get_tree().create_timer(0.4).timeout
 	await RenderingServer.frame_post_draw
 	_save("mission7_airbase.png")
