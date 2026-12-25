@@ -18,28 +18,28 @@ const POLYHAVEN_DIR := TEX_DIR + "polyhaven/"
 
 ## id -> [albedo_color, roughness, metallic, diffuse_path, normal_path, uv1_scale]
 const SPECS: Dictionary = {
-	&"earth": [Color(0.75, 0.72, 0.68), 0.96, 0.0, POLYHAVEN_DIR + "burned_ground_01_Diffuse.jpg", POLYHAVEN_DIR + "burned_ground_01_nor_gl.jpg", Vector3(10, 20, 1)],
-	&"mud": [Color(0.37, 0.31, 0.23), 0.94, 0.0, TEX_DIR + "mud_surface.png", "", Vector3(14, 14, 1)],
-	&"road": [Color(0.8, 0.78, 0.75), 0.96, 0.0, POLYHAVEN_DIR + "road_damaged_Diffuse.jpg", POLYHAVEN_DIR + "road_damaged_nor_gl.jpg", Vector3(3, 30, 1)],
+	&"earth": [Color(0.52, 0.5, 0.46), 0.96, 0.0, POLYHAVEN_DIR + "burned_ground_01_Diffuse.jpg", POLYHAVEN_DIR + "burned_ground_01_nor_gl.jpg", Vector3(10, 20, 1)],
+	&"mud": [Color(1.18, 1.12, 1.02), 0.94, 0.0, TEX_DIR + "mud_surface.png", TEX_DIR + "mud_normal.png", Vector3(14, 14, 1)],
+	&"road": [Color(0.62, 0.6, 0.57), 0.96, 0.0, POLYHAVEN_DIR + "road_damaged_Diffuse.jpg", POLYHAVEN_DIR + "road_damaged_nor_gl.jpg", Vector3(3, 30, 1)],
 	&"brick": [Color(0.92, 0.88, 0.84), 0.96, 0.0, POLYHAVEN_DIR + "broken_brick_wall_Diffuse.jpg", POLYHAVEN_DIR + "broken_brick_wall_nor_gl.jpg", Vector3(3, 3, 1)],
 	&"brick_dark": [Color(0.62, 0.58, 0.55), 0.96, 0.0, POLYHAVEN_DIR + "factory_brick_Diffuse.jpg", POLYHAVEN_DIR + "factory_brick_nor_gl.jpg", Vector3(3, 3, 1)],
 	&"concrete": [Color(0.95, 0.93, 0.9), 0.96, 0.0, POLYHAVEN_DIR + "cracked_concrete_wall_Diffuse.jpg", POLYHAVEN_DIR + "cracked_concrete_wall_nor_gl.jpg", Vector3(2.5, 2.5, 1)],
 	&"dark_concrete": [Color(0.55, 0.53, 0.5), 0.96, 0.0, POLYHAVEN_DIR + "damaged_plaster_Diffuse.jpg", POLYHAVEN_DIR + "damaged_plaster_nor_gl.jpg", Vector3(2.5, 2.5, 1)],
-	&"wood": [Color(0.34, 0.26, 0.18), 0.92, 0.0, TEX_DIR + "timber_surface.png", "", Vector3(3, 3, 1)],
-	&"weathered_wood": [Color(0.32, 0.29, 0.23), 0.94, 0.0, TEX_DIR + "timber_surface.png", "", Vector3(3, 3, 1)],
+	&"wood": [Color(1.22, 1.16, 1.06), 0.92, 0.0, TEX_DIR + "timber_surface.png", TEX_DIR + "timber_normal.png", Vector3(3, 3, 1)],
+	&"weathered_wood": [Color(0.92, 0.9, 0.84), 0.94, 0.0, TEX_DIR + "timber_surface.png", TEX_DIR + "timber_normal.png", Vector3(3, 3, 1)],
 	&"metal": [Color(0.27, 0.29, 0.27), 0.72, 0.08, "", "", Vector3.ONE],
-	&"rusted_metal": [Color(0.34, 0.24, 0.17), 0.87, 0.06, TEX_DIR + "mud_surface.png", "", Vector3(3, 3, 1)],
+	&"rusted_metal": [Color(0.78, 0.56, 0.42), 0.82, 0.25, TEX_DIR + "mud_surface.png", TEX_DIR + "mud_normal.png", Vector3(3, 3, 1)],
 	&"rubble": [Color(0.9, 0.87, 0.83), 0.96, 0.0, POLYHAVEN_DIR + "rubble_Diffuse.jpg", POLYHAVEN_DIR + "rubble_nor_gl.jpg", Vector3(2, 2, 1)],
-	&"plaster": [Color(0.98, 0.95, 0.9), 0.96, 0.0, POLYHAVEN_DIR + "damaged_plaster_Diffuse.jpg", POLYHAVEN_DIR + "damaged_plaster_nor_gl.jpg", Vector3(2.5, 2.5, 1)],
+	&"plaster": [Color(0.82, 0.79, 0.74), 0.96, 0.0, POLYHAVEN_DIR + "damaged_plaster_Diffuse.jpg", POLYHAVEN_DIR + "damaged_plaster_nor_gl.jpg", Vector3(2.5, 2.5, 1)],
 	&"factory_brick": [Color(0.95, 0.9, 0.86), 0.96, 0.0, POLYHAVEN_DIR + "factory_brick_Diffuse.jpg", POLYHAVEN_DIR + "factory_brick_nor_gl.jpg", Vector3(3, 3, 1)],
 	&"burned": [Color(0.45, 0.42, 0.4), 0.96, 0.0, POLYHAVEN_DIR + "burned_ground_01_Diffuse.jpg", POLYHAVEN_DIR + "burned_ground_01_nor_gl.jpg", Vector3(3, 3, 1)],
-	&"window_dark": [Color(0.05, 0.045, 0.04), 1.0, 0.0, "", "", Vector3.ONE],
+	&"window_dark": [Color(0.07, 0.09, 0.11), 0.28, 0.1, "", "", Vector3.ONE],
 	&"dark": [Color(0.13, 0.12, 0.11), 0.9, 0.05, "", "", Vector3.ONE],
 	&"poster_red": [Color(0.55, 0.14, 0.10), 0.95, 0.0, "", "", Vector3.ONE],
 	&"poster_cream": [Color(0.82, 0.76, 0.62), 0.95, 0.0, "", "", Vector3.ONE],
-	&"puddle": [Color(0.16, 0.22, 0.27), 0.12, 0.35, "", "", Vector3.ONE],
+	&"puddle": [Color(0.2, 0.27, 0.33), 0.06, 0.0, "", "", Vector3.ONE],
 	&"olive": [Color(0.30, 0.34, 0.22), 0.9, 0.02, "", "", Vector3.ONE],
-	&"water": [Color(0.17, 0.28, 0.31), 0.34, 0.08, TEX_DIR + "water_surface.png", "", Vector3(4, 8, 1)],
+	&"water": [Color(1.35, 1.4, 1.4), 0.18, 0.0, TEX_DIR + "water_surface.png", TEX_DIR + "water_normal.png", Vector3(4, 8, 1)],
 }
 
 static var _materials: Dictionary = {}
@@ -109,6 +109,10 @@ static func get_material(material_id: StringName) -> StandardMaterial3D:
 	if normal != null:
 		material.normal_enabled = true
 		material.normal_texture = normal
+		material.normal_scale = 0.75
+	# (Roughness-from-diffuse was tried overnight and removed: the
+	# red channel of the ground/road diffuse is ~0.4, which turned
+	# the street glossy white under the sun.)
 	material.uv1_scale = spec[5]
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_materials[material_id] = material

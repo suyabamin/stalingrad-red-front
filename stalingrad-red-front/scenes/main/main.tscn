@@ -24,8 +24,20 @@ environment = ExtResource("5_env")
 
 [node name="Sunlight" type="DirectionalLight3D" parent="."]
 rotation = Vector3(-0.72, -0.55, 0)
-light_color = Color(1, 0.88, 0.76, 1)
-light_energy = 0.95
+light_color = Color(1, 0.86, 0.7, 1)
+light_energy = 1.35
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_normal_bias = 0.8
+shadow_blur = 1.3
+shadow_opacity = 0.85
+directional_shadow_mode = 1
+directional_shadow_max_distance = 58.0
+
+[node name="SkyFill" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.5, 2.4, 0)
+light_color = Color(0.62, 0.72, 0.85, 1)
+light_energy = 0.22
 shadow_enabled = false
 
 [node name="Battlefield" type="Node3D" parent="."]

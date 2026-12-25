@@ -7,7 +7,7 @@ extends RefCounted
 
 const LOADER = preload("res://scripts/core/gltf_asset_loader.gd")
 const COMBAT_EFFECTS = preload("res://scripts/effects/combat_effects.gd")
-const DIR := "res://assets/library/derived/integrated/"
+const DIR := "res://assets/library/derived/integrated/opt/"
 
 # file -> [scale, collision size]
 const SPECS := {
@@ -81,12 +81,12 @@ static func _place_one(root: Node3D, key: String, x: float, z: float, yaw: float
 			if mat is StandardMaterial3D:
 				var fixed := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 				fixed.metallic = 0.0
-				fixed.roughness = 0.95
-				fixed.normal_enabled = false
-				fixed.albedo_color = Color(1.35, 1.35, 1.3)
+				fixed.roughness = 0.88
+				fixed.normal_scale = 0.7
+				fixed.albedo_color = Color(1.12, 1.12, 1.08)
 				mi.set_surface_override_material(surf, fixed)
 	holder.add_child(model)
-	LOADER._apply_visibility_range(holder, 72.0)
+	LOADER._apply_visibility_range(holder, 72.0, true)
 	var body := StaticBody3D.new()
 	body.name = "Collision"
 	var shape := CollisionShape3D.new()

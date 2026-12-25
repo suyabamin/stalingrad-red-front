@@ -151,19 +151,41 @@ func _ready() -> void:
 func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.52, 0.56, 0.6)
-	env.ambient_light_color = Color(0.65, 0.68, 0.72)
-	env.ambient_light_energy = 0.55
+	# Overnight polish: same dawn-overcast sky/fog/grade as the
+	# campaign missions instead of a flat colour background.
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.3, 0.43, 0.6)
+	sky_mat.sky_horizon_color = Color(0.76, 0.68, 0.56)
+	sky_mat.sky_curve = 0.12
+	sky_mat.ground_bottom_color = Color(0.1, 0.1, 0.09)
+	sky_mat.ground_horizon_color = Color(0.4, 0.37, 0.32)
+	sky_mat.sun_angle_max = 18.0
+	sky_mat.sun_curve = 0.06
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.4
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.55, 0.57, 0.6)
+	env.fog_light_color = Color(0.52, 0.5, 0.45)
 	env.fog_density = 0.0009
+	env.fog_sky_affect = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.09
+	env.adjustment_saturation = 0.82
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, -30, 0)
-	sun.light_energy = 1.15
+	sun.light_color = Color(1, 0.86, 0.7)
+	sun.light_energy = 1.35
+	sun.shadow_normal_bias = 0.8
+	sun.shadow_blur = 1.3
+	sun.directional_shadow_max_distance = 160.0
 	sun.shadow_enabled = true
 	add_child(sun)
 	# ground (snow-dusted steppe)

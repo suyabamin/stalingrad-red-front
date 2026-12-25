@@ -1,31 +1,45 @@
 [gd_resource type="Environment" format=3 uid="uid://c7v6w8faq1m2p"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_atmosphere"]
-sky_top_color = Color(0.2, 0.26, 0.32, 1)
-sky_horizon_color = Color(0.48, 0.5, 0.48, 1)
-ground_bottom_color = Color(0.13, 0.14, 0.13, 1)
-ground_horizon_color = Color(0.34, 0.33, 0.3, 1)
+sky_top_color = Color(0.3, 0.43, 0.6, 1)
+sky_horizon_color = Color(0.76, 0.68, 0.56, 1)
+sky_curve = 0.12
+sky_energy_multiplier = 1.35
+ground_bottom_color = Color(0.1, 0.1, 0.09, 1)
+ground_horizon_color = Color(0.4, 0.37, 0.32, 1)
+ground_curve = 0.08
+sun_angle_max = 18.0
+sun_curve = 0.06
 
 [sub_resource type="Sky" id="Sky_atmosphere"]
 sky_material = SubResource("SkyMaterial_atmosphere")
+process_mode = 1
 
 [resource]
 background_mode = 2
 background_sky = SubResource("Sky_atmosphere")
 background_color = Color(0.22, 0.26, 0.3, 1)
 ambient_light_source = 3
-ambient_light_color = Color(0.53, 0.55, 0.56, 1)
-ambient_light_energy = 0.72
+ambient_light_color = Color(0.45, 0.5, 0.55, 1)
+ambient_light_energy = 0.38
+reflected_light_source = 1
 tonemap_mode = 2
+tonemap_exposure = 1.0
+tonemap_white = 5.0
+glow_enabled = true
+glow_intensity = 0.35
+glow_strength = 0.75
+glow_bloom = 0.06
+glow_hdr_threshold = 1.0
 fog_enabled = true
-fog_light_color = Color(0.44, 0.47, 0.5, 1)
-fog_light_energy = 0.85
-fog_density = 0.010
-fog_aerial_perspective = 0.25
-fog_sky_affect = 0.2
+fog_light_color = Color(0.52, 0.5, 0.45, 1)
+fog_light_energy = 0.9
+fog_density = 0.0085
+fog_aerial_perspective = 0.3
+fog_sky_affect = 0.35
 fog_height = 0.0
-fog_height_density = 0.015
+fog_height_density = 0.012
 adjustment_enabled = true
-adjustment_brightness = 1.02
-adjustment_contrast = 1.06
-adjustment_saturation = 0.88
+adjustment_brightness = 1.0
+adjustment_contrast = 1.09
+adjustment_saturation = 0.82
