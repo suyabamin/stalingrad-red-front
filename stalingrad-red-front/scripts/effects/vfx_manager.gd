@@ -17,7 +17,7 @@ const MAX_TRACERS := 24
 const MAX_MARKS := 32
 const MAX_SPRITES := 8
 const MAX_PERSISTENT_FIRES := 12
-const FIRE_LIGHT_RANGE := 38.0
+const FIRE_LIGHT_RANGE := 26.0
 
 const SOFT_TEX := "res://assets/textures/environment/particle_soft.png"
 const SHEETS := {
@@ -138,7 +138,7 @@ func _tick_fires(delta: float) -> void:
 			var sc: float = entry["scale"]
 			puff.position = Vector3(float(puff.get_meta("drift", 0.0)) * phase,
 				(1.1 + phase * 6.5) * sc, 0.0)
-			puff.pixel_size = (0.030 + phase * 0.062) * sc
+			puff.pixel_size = (0.026 + phase * 0.040) * sc
 			puff.frame = int(phase * 63.0) % 64
 			var pc: Color = puff.modulate
 			pc.a = 0.66 * intensity * sin(phase * PI)

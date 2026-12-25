@@ -381,6 +381,9 @@ func _build_placeholder_model() -> void:
 		_muzzle.position = Vector3(0.0, 0.045, -0.62) if data != null and data.automatic else Vector3(0.0, 0.045, -0.72)
 	_viewmodel.add_child(_muzzle)
 	_build_muzzle_flash()
+	# First-person viewmodel never casts into the shadow map.
+	for node in _viewmodel.find_children("*", "GeometryInstance3D", true, false):
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_downloaded_mosin() -> bool:
 	var model := GLTFAssetLoader.instantiate_mosin_viewmodel()
@@ -438,6 +441,7 @@ func _add_grip_hands(downloaded: bool) -> void:
 		_add_sleeve(hands_f, "Right", Vector3(0.045, -0.14, 0.14), Vector3(0.30, -0.38, 0.38), skin_f, sleeve_f, cuff_f)
 		_build_hand(hands_f, "LeftHand", Vector3(0.0, -0.055, -0.30), -1.0, skin_f, 0.075, 0.075, true)
 		_add_sleeve(hands_f, "Left", Vector3(-0.05, -0.13, -0.26), Vector3(-0.30, -0.42, 0.02), skin_f, sleeve_f, cuff_f)
+		preload("res://scripts/environment/static_batcher.gd").merge_subtree(hands_f)
 		return
 	var automatic: bool = data != null and data.automatic
 	var skin := _make_material(Color(0.76, 0.57, 0.43))
@@ -464,6 +468,7 @@ func _add_grip_hands(downloaded: bool) -> void:
 		_build_hand(hands, "LeftHand", fore, -1.0, skin, 0.030, 0.042, true)
 		_add_sleeve(hands, "Left", fore + Vector3(-0.045, -0.045, 0.04),
 			Vector3(-0.22, -0.34, 0.02), skin, sleeve, cuff)
+	preload("res://scripts/environment/static_batcher.gd").merge_subtree(hands)
 
 ## Cuff + sleeve from the wrist out of frame; the wrist sphere overlaps
 ## the palm so there is no floating gap between hand and sleeve.
@@ -673,7 +678,7 @@ func _build_muzzle_flash() -> void:
 	_muzzle_light.shadow_enabled = false
 	_muzzle_light.name = "MuzzleLight"
 	_muzzle_light.light_color = Color(1.0, 0.62, 0.22)
-	_muzzle_light.light_energy = 0.0
+	_muzzle_light.visible = false
 	_muzzle_light.omni_range = 6.0
 	_muzzle.add_child(_muzzle_light)
 
@@ -684,6 +689,7 @@ func _on_fired_visuals() -> void:
 		_muzzle_flash.visible = true
 		_muzzle_flash.rotation.z = randf() * TAU
 	if _muzzle_light != null:
+		_muzzle_light.visible = true
 		_muzzle_light.light_energy = 2.2
 	if _camera != null:
 		CombatEffects.spawn_muzzle_smoke(get_tree().current_scene, _muzzle_global(),
@@ -714,7 +720,7 @@ func _update_viewmodel(delta: float) -> void:
 			if _muzzle_flash != null:
 				_muzzle_flash.visible = false
 			if _muzzle_light != null:
-				_muzzle_light.light_energy = 0.0
+				_muzzle_light.visible = false
 	_kick = move_toward(_kick, 0.0, delta * 0.35)
 	var target_tilt := -0.38 if is_reloading else 0.0
 	_viewmodel.rotation.x = lerpf(_viewmodel.rotation.x, target_tilt - _kick * 1.4, clampf(delta * 10.0, 0.0, 1.0))

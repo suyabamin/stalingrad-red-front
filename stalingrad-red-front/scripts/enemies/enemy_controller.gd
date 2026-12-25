@@ -4,6 +4,7 @@ class_name EnemyController
 
 const SynthAudio = preload("res://scripts/core/synth_audio.gd")
 const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
+const STATIC_BATCHER = preload("res://scripts/environment/static_batcher.gd")
 const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
 # Phase 6: downloaded Wehrmacht soldier model (CC-BY, see
 # docs/ASSET_LICENSE_AUDIT.md) with an STG 44 from the CC-BY weapons
@@ -619,6 +620,7 @@ func _process(delta: float) -> void:
 				_enemy_flash.visible = false
 			if _enemy_flash_light != null:
 				_enemy_flash_light.light_energy = 0.0
+		_enemy_flash_light.visible = false
 
 func _on_fired_visuals() -> void:
 	_fire_kick = 0.10
@@ -627,6 +629,7 @@ func _on_fired_visuals() -> void:
 		_enemy_flash.visible = true
 		_enemy_flash.rotation.z = randf() * TAU
 	if _enemy_flash_light != null:
+		_enemy_flash_light.visible = true
 		_enemy_flash_light.light_energy = 1.8
 
 func _setup_procedural_visual() -> void:
@@ -694,6 +697,7 @@ func _setup_procedural_visual() -> void:
 	_enemy_flash_light.name = "EnemyMuzzleLight"
 	_enemy_flash_light.light_color = Color(1.0, 0.62, 0.22)
 	_enemy_flash_light.light_energy = 0.0
+	_enemy_flash_light.visible = false
 	_enemy_flash_light.omni_range = 7.0
 	_enemy_flash_light.position = _enemy_flash.position
 	_rifle_group.add_child(_enemy_flash_light)
@@ -790,6 +794,7 @@ func _setup_downloaded_visual() -> bool:
 	_enemy_flash_light.name = "EnemyMuzzleLight"
 	_enemy_flash_light.light_color = Color(1.0, 0.62, 0.22)
 	_enemy_flash_light.light_energy = 0.0
+	_enemy_flash_light.visible = false
 	_enemy_flash_light.omni_range = 7.0
 	_enemy_flash_light.position = _enemy_flash.position
 	_rifle_group.add_child(_enemy_flash_light)
@@ -931,6 +936,8 @@ func _add_holding_arms() -> void:
 	_enemy_joint("LeftElbowJoint", l_elbow, 0.050, uniform)
 	_build_enemy_hand("RightGripHand", r_hand, 1.0, skin, 0.026, 0.075, false)
 	_build_enemy_hand("LeftForegripHand", l_hand, -1.0, skin, 0.028, 0.045, true)
+	# ~36 finger/limb meshes -> 2 merged draws, culled past 30 m.
+	STATIC_BATCHER.merge_subtree(_arms_group, 30.0)
 
 ## Hand wrapped on the rifle: palm ellipsoid plus finger segments that
 ## follow the grip ellipse (under the pistol grip / over the handguard).

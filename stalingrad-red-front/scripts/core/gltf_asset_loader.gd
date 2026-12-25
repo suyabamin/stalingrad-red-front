@@ -46,12 +46,12 @@ static func instantiate_gltf(gltf_res_path: String) -> Node3D:
 ## Phase 9: distance-cull downloaded props/soldiers. Beyond this range
 ## (past fog readability) their many surfaces cost draw calls for
 ## nothing on a UHD 620.
-static func _apply_visibility_range(root: Node, end_distance: float) -> void:
+static func _apply_visibility_range(root: Node, end_distance: float, cast_shadow := false) -> void:
 	for node in root.find_children("*", "GeometryInstance3D", true, false):
 		var gi := node as GeometryInstance3D
 		gi.visibility_range_end = end_distance
 		gi.visibility_range_end_margin = 4.0
-		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 static func instantiate_weapons_pack_part(part_name: String) -> Node3D:
 	var pack := instantiate_gltf(WEAPONS_PACK)
@@ -98,7 +98,7 @@ static func instantiate_fps_arms() -> Node3D:
 static func instantiate_german_soldier() -> Node3D:
 	var root := Node3D.new()
 	root.name = "GermanSoldierVisual"
-	var raw := instantiate_gltf("res://assets/library/characters/german/wehrmacht_soldier/scene.gltf")
+	var raw := instantiate_gltf("res://assets/library/derived/opt/wehrmacht_soldier.glb")
 	if raw != null:
 		raw.name = "Model"
 		# Model is 2.0 m tall centred on its origin and faces +Z; scale to
@@ -108,7 +108,7 @@ static func instantiate_german_soldier() -> Node3D:
 		raw.position = Vector3(0, 0.05, 0)
 		raw.rotation.y = PI
 		root.add_child(raw)
-		_apply_visibility_range(root, 58.0)
+		_apply_visibility_range(root, 58.0, true)
 		return root
 	root.free()
 	return null
@@ -128,7 +128,7 @@ static func instantiate_soviet_teammate() -> Node3D:
 		raw.position = Vector3(0, 0.90, 0)
 		raw.rotation.y = PI
 		root.add_child(raw)
-		_apply_visibility_range(root, 58.0)
+		_apply_visibility_range(root, 58.0, true)
 		return root
 	root.free()
 	return null
@@ -140,7 +140,7 @@ static func instantiate_soviet_teammate() -> Node3D:
 static func instantiate_fighter_plane() -> Node3D:
 	var root := Node3D.new()
 	root.name = "FighterPlaneVisual"
-	var raw := instantiate_gltf("res://assets/library/vehicles/aircraft/vintage_fighter_plane.glb")
+	var raw := instantiate_gltf("res://assets/library/derived/opt/vintage_fighter_plane.glb")
 	if raw != null:
 		raw.name = "Model"
 		raw.scale = Vector3.ONE * 5.5
@@ -167,7 +167,7 @@ static func instantiate_aa_gun() -> Node3D:
 static func instantiate_panzer_i() -> Node3D:
 	var root := Node3D.new()
 	root.name = "PanzerI"
-	var raw := instantiate_gltf("res://assets/library/vehicles/tanks/pzkpfw_i_ausf_a/scene.gltf")
+	var raw := instantiate_gltf("res://assets/library/derived/opt/panzer_i.glb")
 	if raw != null:
 		raw.name = "Model"
 		# Raw model spans ~40 m; scale to the historical ~4.2 m length.
@@ -181,7 +181,7 @@ static func instantiate_panzer_i() -> Node3D:
 static func instantiate_crashed_hs129() -> Node3D:
 	var root := Node3D.new()
 	root.name = "CrashedHs129"
-	var raw := instantiate_gltf("res://assets/library/vehicles/destroyed_vehicles/crashed_hs129/scene.gltf")
+	var raw := instantiate_gltf("res://assets/library/derived/opt/crashed_hs129.glb")
 	if raw != null:
 		raw.name = "Model"
 		# Raw model spans ~1.8 m; scale to an ~11 m fuselage and tilt it
@@ -197,7 +197,7 @@ static func instantiate_crashed_hs129() -> Node3D:
 static func instantiate_city_ruins() -> Node3D:
 	var root := Node3D.new()
 	root.name = "CityRuinsFacade"
-	var raw := instantiate_gltf("res://assets/library/environment/rubble/city_ruins_environment/scene.gltf")
+	var raw := instantiate_gltf("res://assets/library/derived/opt/city_ruins.glb")
 	if raw != null:
 		raw.name = "Model"
 		# Raw environment spans ~300 m; scale down to a street facade.
@@ -259,7 +259,7 @@ static func instantiate_lowpoly_soldier() -> Node3D:
 					for surf in mi.mesh.get_surface_count():
 						mi.set_surface_override_material(surf, material)
 	root.add_child(raw)
-	_apply_visibility_range(root, 58.0)
+	_apply_visibility_range(root, 58.0, true)
 	return root
 
 ## Uploaded ww2_panzergrenadier (CC0 per filename, source URL not
@@ -278,7 +278,7 @@ static func instantiate_panzergrenadier() -> Node3D:
 		raw.rotation.y = PI
 		_fix_compatibility_materials(raw)
 		root.add_child(raw)
-		_apply_visibility_range(root, 58.0)
+		_apply_visibility_range(root, 58.0, true)
 		return root
 	root.free()
 	return null
@@ -299,7 +299,7 @@ static func instantiate_red_star_sentinel() -> Node3D:
 		raw.rotation.y = PI
 		_fix_compatibility_materials(raw)
 		root.add_child(raw)
-		_apply_visibility_range(root, 58.0)
+		_apply_visibility_range(root, 58.0, true)
 		return root
 	root.free()
 	return null

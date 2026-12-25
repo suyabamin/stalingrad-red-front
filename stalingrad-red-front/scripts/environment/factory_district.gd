@@ -88,6 +88,7 @@ func _cyl(label: String, radius: float, height: float, pos: Vector3, key: String
 func _label(text: String, pos: Vector3, size := 48) -> void:
 	_count += 1
 	var sign := Label3D.new()
+	sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sign.name = "FactorySign"
 	sign.visibility_range_end = 70.0
 	sign.text = text
@@ -384,6 +385,8 @@ func _smoke(pos: Vector3) -> void:
 	particles.scale_amount_max = 4.6
 	particles.color = Color(0.17, 0.16, 0.15, 0.32)
 	particles.visibility_range_end = 150.0
+	particles.fixed_fps = 15
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var quad := QuadMesh.new()
 	quad.size = Vector2(3.6, 3.6)
 	var mat := StandardMaterial3D.new()

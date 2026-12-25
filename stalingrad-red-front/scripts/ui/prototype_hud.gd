@@ -38,6 +38,7 @@ var hit_marker: Control
 var direction_label: Label
 var _hit_marker_alpha: float = 0.0
 var _hit_marker_killed: bool = false
+var _direction_timer: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -191,7 +192,10 @@ func _process(delta: float) -> void:
 	if absf(new_alpha - _damage_flash_alpha) > 0.001:
 		_damage_flash_alpha = new_alpha
 		damage_flash.color.a = _damage_flash_alpha
-	_update_direction()
+	_direction_timer -= delta
+	if _direction_timer <= 0.0:
+		_direction_timer = 0.12
+		_update_direction()
 	if _hit_marker_alpha > 0.0:
 		_hit_marker_alpha = maxf(0.0, _hit_marker_alpha - delta * 3.2)
 		var tick_color := Color(1.0, 0.25, 0.18, _hit_marker_alpha) if _hit_marker_killed else Color(1.0, 1.0, 1.0, _hit_marker_alpha)

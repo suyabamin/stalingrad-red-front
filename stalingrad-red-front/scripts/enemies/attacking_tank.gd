@@ -8,7 +8,7 @@ extends CharacterBody3D
 const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
 const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
 const SynthAudio = preload("res://scripts/core/synth_audio.gd")
-const MODEL_PATH := "res://assets/library/derived/integrated/panzer-iv.glb"
+const MODEL_PATH := "res://assets/library/derived/integrated/opt/panzer-iv.glb"
 const TANK_MISSIONS := ["mission_02", "mission_04", "mission_05", "mission_06"]
 const MAX_HEALTH := 420
 const DRIVE_SPEED := 2.3
@@ -98,7 +98,7 @@ func _build_visual() -> void:
 				fixed.albedo_color = Color(1.35, 1.35, 1.3)
 				mi.set_surface_override_material(surf, fixed)
 	add_child(_model)
-	GLTFAssetLoader._apply_visibility_range(self, 110.0)
+	GLTFAssetLoader._apply_visibility_range(self, 110.0, true)
 
 func _fallback_visual() -> void:
 	_model = Node3D.new()
@@ -190,6 +190,7 @@ func _build_turret() -> void:
 
 func _build_label() -> void:
 	_label = Label3D.new()
+	_label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_label.name = "TankNameLabel"
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.font_size = 96

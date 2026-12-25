@@ -18,7 +18,7 @@ const VFX_MANAGER = preload("res://scripts/effects/vfx_manager.gd")
 const PHASE_05B1_HOUSE := "res://assets/models/phase_5b/ruined_house_low_poly/scene.gltf"
 const PHASE_05B1_RUBBLE := "res://assets/models/phase_5b/rubble_pile_game_ready__2k_pbr/scene.gltf"
 const PHASE_05B1_SANDBAG := "res://assets/models/phase_5b/sandbag-wall-segment.glb"
-const PHASE_05B1_CRATE := "res://assets/models/phase_5b/old_military_crate_2k.gltf/old_military_crate_2k.gltf"
+const PHASE_05B1_CRATE := "res://assets/library/derived/opt/old_military_crate.glb"
 
 func _ready() -> void:
 	var mission_id := GameManager.selected_mission_id
@@ -75,6 +75,7 @@ func _add_pilot_model(label: String, model_path: String, at: Vector3, yaw: float
 	model.position = at
 	model.rotation.y = yaw
 	model.scale = model_scale
+	GLTFAssetLoader._apply_visibility_range(model, 72.0)
 	add_child(model)
 
 func _add_phase_05b1_pilot_visuals() -> void:
@@ -284,7 +285,8 @@ func _is_rubble_slot(position: Vector3) -> bool:
 
 func _label(text: String, position: Vector3, color := Color(0.91, 0.78, 0.54)) -> void:
 	var sign := Label3D.new()
-	sign.visibility_range_end = 55.0
+	sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sign.visibility_range_end = 36.0
 	sign.text = text
 	sign.position = position
 	sign.font_size = 48

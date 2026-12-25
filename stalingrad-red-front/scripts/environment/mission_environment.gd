@@ -122,7 +122,8 @@ func _cylinder(label: String, radius: float, height: float, position: Vector3, m
 
 func _label(text: String, position: Vector3) -> void:
 	var sign := Label3D.new()
-	sign.visibility_range_end = 55.0
+	sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sign.visibility_range_end = 36.0
 	sign.text = text
 	sign.position = position
 	sign.font_size = 48

@@ -14,14 +14,15 @@ extends RefCounted
 const MATERIAL_LIBRARY = preload("res://scripts/environment/environment_material_library.gd")
 const VFX_MANAGER = preload("res://scripts/effects/vfx_manager.gd")
 const GLTF_LOADER = preload("res://scripts/core/gltf_asset_loader.gd")
-const PROP_DIR := "res://assets/library/environment/polyhaven/"
+## Overnight polish: decimated derivatives (barrier 61k->3k faces etc.)
+const PROP_DIR := "res://assets/library/derived/props/"
 const PROPS := {
-	&"barrier": "concrete_road_barrier/concrete_road_barrier_1k.gltf",
-	&"ammo_box": "ammo_box/ammo_box_1k.gltf",
-	&"cannon": "cannon_01/cannon_01_1k.gltf",
-	&"crate": "wooden_military_crate/wooden_military_crate_1k.gltf",
-	&"jerrycan": "metal_jerrycan_green/metal_jerrycan_green_1k.gltf",
-	&"barrel": "barrel_03/barrel_03_1k.gltf",
+	&"barrier": "concrete_road_barrier.glb",
+	&"ammo_box": "ammo_box.glb",
+	&"cannon": "cannon_01.glb",
+	&"crate": "wooden_military_crate.glb",
+	&"jerrycan": "metal_jerrycan_green.glb",
+	&"barrel": "barrel_03.glb",
 }
 
 var _root: Node3D
@@ -39,6 +40,7 @@ static func dress(root: Node3D, half_width: float, end_z: float, seed_value: int
 	city._props(half_width, end_z)
 	city._smoke_columns(half_width, end_z)
 	city._phase12_details(half_width, end_z)
+	city._overnight_detail(half_width, end_z)
 	return city._count
 
 func _mat(key: String) -> StandardMaterial3D:
@@ -88,6 +90,7 @@ func _prop(key: StringName, label: String, pos: Vector3, yaw: float, scale_facto
 	node.position = pos
 	node.rotation.y = yaw
 	node.scale = Vector3.ONE * scale_factor
+	GLTF_LOADER._apply_visibility_range(node, 66.0, true)
 	_root.add_child(node)
 
 # Distant ruined skyline: tall broken silhouettes with dark window
@@ -279,6 +282,8 @@ func _smoke_columns(half_width: float, end_z: float) -> void:
 		particles.scale_amount_max = 4.2
 		particles.color = Color(0.16, 0.15, 0.14, 0.34)
 		particles.visibility_range_end = 130.0
+		particles.fixed_fps = 15
+		particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var quad := QuadMesh.new()
 		quad.size = Vector2(3.2, 3.2)
 		var mat := StandardMaterial3D.new()
@@ -330,3 +335,45 @@ func _phase12_details(half_width: float, end_z: float) -> void:
 			_box("ScatteredPaper", Vector3(0.34, 0.012, 0.46), Vector3(bx, 0.04, bz), "poster_cream", Vector3(0, _rng.randf_range(0, TAU), 0))
 		else:
 			_box("ScatteredBrick", Vector3(0.24, 0.11, 0.12), Vector3(bx, 0.06, bz), "brick", Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf_range(0, TAU), 0))
+
+
+## Overnight polish detail: scorch/ash ground patches, rubble spill at
+## facade bases, leaning charred beams and broken window frames.
+## All primitive + batched, so the extra detail costs ~0 draw calls.
+func _overnight_detail(half_width: float, end_z: float) -> void:
+	# Scorch and pale ash/snow-dusting patches break up the flat ground.
+	for i in 26:
+		var px := _rng.randf_range(-half_width + 1.5, half_width - 1.5)
+		var pz := _rng.randf_range(end_z + 10.0, 4.0)
+		var r := _rng.randf_range(1.0, 2.6)
+		_cyl("ScorchPatch", r, 0.03, Vector3(px, 0.025, pz), "burned" if i % 3 != 0 else "dark_concrete")
+	# Rubble spill tongues running from facade bases into the street.
+	for i in 18:
+		var side: float = -1.0 if i % 2 == 0 else 1.0
+		var bz := _rng.randf_range(end_z + 12.0, 16.0)
+		for j in 5:
+			var t := float(j) / 5.0
+			var bx: float = side * (half_width - 0.4 - t * _rng.randf_range(1.5, 3.2))
+			var s := _rng.randf_range(0.35, 0.9) * (1.0 - t * 0.5)
+			_box("RubbleSpill", Vector3(s, s * 0.55, s), Vector3(bx, s * 0.26, bz + _rng.randf_range(-1.2, 1.2)), "rubble", Vector3(0, _rng.randf_range(0, TAU), 0))
+	# Charred beams leaning on facades / across rubble.
+	for i in 14:
+		var side2: float = -1.0 if i % 2 == 0 else 1.0
+		var bz2 := _rng.randf_range(end_z + 14.0, 14.0)
+		_box("CharredBeam", Vector3(0.16, _rng.randf_range(3.2, 5.2), 0.2), Vector3(side2 * (half_width - 1.1), 1.5, bz2), "dark", Vector3(_rng.randf_range(-0.15, 0.15), 0, side2 * _rng.randf_range(0.35, 0.6)))
+	# Broken window frames: pale cross bars inside dark openings.
+	for i in 22:
+		var side3: float = -1.0 if i % 2 == 0 else 1.0
+		var wz := _rng.randf_range(end_z + 16.0, 12.0)
+		var wy := _rng.randf_range(2.2, 6.4)
+		var wx: float = side3 * (half_width + 0.62)
+		_box("WindowFrameV", Vector3(0.07, 1.5, 0.09), Vector3(wx, wy, wz), "weathered_wood")
+		_box("WindowFrameH", Vector3(0.07, 0.09, 1.05), Vector3(wx, wy, wz), "weathered_wood")
+	# Hanging shop signs, tilted, on the street shoulders.
+	for i in 8:
+		var side4: float = -1.0 if i % 2 == 0 else 1.0
+		var sz := -8.0 - float(i) * 13.0
+		if sz < end_z + 8.0:
+			continue
+		_box("SignBracket", Vector3(0.9, 0.06, 0.06), Vector3(side4 * (half_width - 0.2), 3.1, sz), "dark")
+		_box("HangingSign", Vector3(0.05, 0.85, 1.15), Vector3(side4 * (half_width - 0.62), 2.55, sz), "rusted_metal" if i % 2 == 0 else "poster_red", Vector3(0, 0, _rng.randf_range(-0.09, 0.09)))

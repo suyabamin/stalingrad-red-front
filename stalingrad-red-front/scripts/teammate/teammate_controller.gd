@@ -163,7 +163,7 @@ func _process(delta: float) -> void:
 		_flash_time -= delta
 		if _flash_time <= 0.0:
 			if _flash != null: _flash.visible = false
-			if _flash_light != null: _flash_light.light_energy = 0.0
+			if _flash_light != null: _flash_light.visible = false
 
 ## Guard post: ahead-left of the player on the route shoulder,
 ## facing down-route (-Z). Posted at mission/objective start so
@@ -248,6 +248,7 @@ func _fire() -> void:
 		_flash.visible = true
 		_flash.rotation.z = randf() * TAU
 	if _flash_light != null:
+		_flash_light.visible = true
 		_flash_light.light_energy = 1.8
 	_play_fire_audio()
 	var origin := global_position + Vector3.UP * 1.45
@@ -404,7 +405,7 @@ func _add_sentinel_flash() -> void:
 	_flash_light.name = "SentinelMuzzleLight"
 	_flash_light.shadow_enabled = false
 	_flash_light.light_color = Color(1.0, 0.62, 0.22)
-	_flash_light.light_energy = 0.0
+	_flash_light.visible = false
 	_flash_light.omni_range = 7.0
 	_flash_light.position = Vector3.ZERO
 	_rifle_group.add_child(_flash_light)
@@ -572,7 +573,7 @@ func _add_rifle_and_arms() -> void:
 	_flash_light.name = "TeammateMuzzleLight"
 	_flash_light.shadow_enabled = false
 	_flash_light.light_color = Color(1.0, 0.62, 0.22)
-	_flash_light.light_energy = 0.0
+	_flash_light.visible = false
 	_flash_light.omni_range = 7.0
 	_flash_light.position = _flash.position
 	_rifle_group.add_child(_flash_light)
@@ -586,6 +587,7 @@ func _add_rifle_and_arms() -> void:
 	_limb(arms, "LeftArm", Vector3(-0.40, 0.08, 0.10), Vector3(-0.30, -0.26, -0.18), 0.052, uniform)
 	_limb(arms, "LeftForearm", Vector3(-0.30, -0.26, -0.18), Vector3(-0.03, -0.10, -0.48), 0.044, uniform)
 	_ball(arms, "LeftHand", Vector3(0.0, -0.08, -0.52), 0.045, skin)
+	preload("res://scripts/environment/static_batcher.gd").merge_subtree(arms, 30.0)
 
 func _setup_fallback_visual() -> void:
 	var uniform := _mat(Color(0.42, 0.40, 0.27))
