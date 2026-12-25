@@ -15,6 +15,11 @@ const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
 const SynthAudio = preload("res://scripts/core/synth_audio.gd")
 
 @export var display_name := "Pvt. Volkov"
+## "volkov" follows the player; "sentinel" is the uploaded red-star
+## sentinel model posted as a stationary guard who aims/fires in
+## support and advances to a new guard post at each objective.
+@export var visual_variant := "volkov"
+@export var guard_mode := false
 @export_range(0.5, 10.0, 0.1) var follow_speed := 4.4
 @export_range(1.0, 40.0, 0.5) var engage_range := 26.0
 @export_range(1, 200, 1) var damage_per_shot := 34
@@ -44,6 +49,8 @@ var _rng := RandomNumberGenerator.new()
 var _stuck_timer := 0.0
 var _last_position := Vector3.ZERO
 var teleport_count := 0
+var guard_post := Vector3.ZERO
+var _posted := false
 static var _fire_stream: AudioStream
 
 func _ready() -> void:
@@ -61,7 +68,10 @@ func _ready() -> void:
 	name_label.pixel_size = 0.0042
 	name_label.modulate = Color(0.65, 1.0, 0.65)
 	_find_player()
-	_teleport_beside_player()
+	if guard_mode:
+		_post_guard.call_deferred()
+	else:
+		_teleport_beside_player()
 	_last_position = global_position
 	if MissionManager != null:
 		MissionManager.objective_started.connect(_on_objective_started)
@@ -87,6 +97,9 @@ func _physics_process(delta: float) -> void:
 		_reload_timer -= delta
 		if _reload_timer <= 0.0:
 			_magazine = 5
+	if guard_mode:
+		_guard_physics(delta)
+		return
 	var desired := _follow_position()
 	var to_desired := desired - global_position
 	to_desired.y = 0.0
@@ -151,6 +164,42 @@ func _process(delta: float) -> void:
 		if _flash_time <= 0.0:
 			if _flash != null: _flash.visible = false
 			if _flash_light != null: _flash_light.light_energy = 0.0
+
+## Guard post: ahead-left of the player on the route shoulder,
+## facing down-route (-Z). Posted at mission/objective start so
+## the sentinel covers the next encounter instead of trailing.
+func _post_guard() -> void:
+	if not is_instance_valid(_player):
+		_find_player()
+	if not is_instance_valid(_player):
+		return
+	guard_post = _player.global_position + Vector3(-4.2, 0.1, -16.0)
+	global_position = guard_post
+	velocity = Vector3.ZERO
+	rotation.y = 0.0
+	_posted = true
+	teleport_count += 1
+	_last_position = global_position
+	_stuck_timer = 0.0
+
+func _guard_physics(delta: float) -> void:
+	# Hold the post: gravity/settle only, aim at the target (or
+	# down-route when clear), fire support on the shared timer.
+	velocity = Vector3(0.0, velocity.y - 18.0 * delta, 0.0)
+	if is_on_floor():
+		velocity.y = -0.5
+	move_and_slide()
+	_moving = false
+	if _target != null and is_instance_valid(_target):
+		_face((_target.global_position - global_position).normalized(), delta)
+	else:
+		rotation.y = lerp_angle(rotation.y, 0.0, 3.0 * delta)
+	if _target != null and _reload_timer <= 0.0:
+		_fire_timer -= delta
+		if _fire_timer <= 0.0 and _has_los(_target):
+			_fire()
+	elif _fire_timer < 0.4:
+		_fire_timer = 0.4
 
 func _follow_position() -> Vector3:
 	# Front-right of the player, inside the view cone (basis.z is
@@ -289,7 +338,10 @@ func _rejoin() -> void:
 		visual_root.position = Vector3.ZERO
 		_magazine = 5
 		_reload_timer = 0.0
-	_teleport_beside_player()
+	if guard_mode:
+		_post_guard()
+	else:
+		_teleport_beside_player()
 
 func _teleport_beside_player() -> void:
 	if not is_instance_valid(_player):
@@ -306,6 +358,13 @@ func _teleport_beside_player() -> void:
 # --- Visual ---------------------------------------------------------------
 
 func _setup_visual() -> void:
+	if visual_variant == "sentinel":
+		var sentinel := GLTFAssetLoader.instantiate_red_star_sentinel()
+		if sentinel != null:
+			visual_root.add_child(sentinel)
+			_add_sentinel_flash()
+			return
+		# Fall through to the Volkov visual if the GLB is missing.
 	var model := GLTFAssetLoader.instantiate_soviet_teammate()
 	if model != null:
 		visual_root.add_child(model)
@@ -314,6 +373,41 @@ func _setup_visual() -> void:
 		_setup_fallback_visual()
 	_add_soviet_details()
 	_add_rifle_and_arms()
+
+## The sentinel model already holds its rifle diagonally across
+## the chest, so only a muzzle flash/light is added at the barrel
+## tip (measured from the thumbnail); no second rifle or arms.
+func _add_sentinel_flash() -> void:
+	_rifle_group = Node3D.new()
+	_rifle_group.name = "SentinelRifleGroup"
+	_rifle_group.position = Vector3(-0.25, 1.42, -0.30)
+	visual_root.add_child(_rifle_group)
+	_flash = MeshInstance3D.new()
+	_flash.name = "SentinelMuzzleFlash"
+	var flash_mesh := SphereMesh.new()
+	flash_mesh.radius = 0.06
+	flash_mesh.height = 0.12
+	flash_mesh.radial_segments = 8
+	flash_mesh.rings = 4
+	_flash.mesh = flash_mesh
+	var flash_mat := StandardMaterial3D.new()
+	flash_mat.albedo_color = Color(1.0, 0.72, 0.25)
+	flash_mat.emission_enabled = true
+	flash_mat.emission = Color(1.0, 0.55, 0.12)
+	flash_mat.emission_energy_multiplier = 3.0
+	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_flash.material_override = flash_mat
+	_flash.scale = Vector3(1, 1, 2.4)
+	_flash.visible = false
+	_rifle_group.add_child(_flash)
+	_flash_light = OmniLight3D.new()
+	_flash_light.name = "SentinelMuzzleLight"
+	_flash_light.shadow_enabled = false
+	_flash_light.light_color = Color(1.0, 0.62, 0.22)
+	_flash_light.light_energy = 0.0
+	_flash_light.omni_range = 7.0
+	_flash_light.position = Vector3.ZERO
+	_rifle_group.add_child(_flash_light)
 
 func _clip_model_arms(root: Node) -> void:
 	if root is MeshInstance3D:

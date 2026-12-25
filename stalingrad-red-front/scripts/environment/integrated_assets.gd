@@ -44,8 +44,10 @@ static func place(root: Node3D, environment_id: StringName, half_width: float, e
 				["pillbox", 1, -92.0, 3.14], ["rubble-pile-a", -1, -84.0, 0.9],
 				["car-wreck", -1, -24.0, 1.2]]
 		&"final_stand":
+			# Red-star sentinel is now a friendly guard NPC in
+			# every mission (main.tscn Sentinel), not a statue prop.
 			placements = [["pillbox", -1, -76.0, 3.14], ["t34", 1, -52.0, -0.3],
-				["red-star-sentinel", -1, -14.0, 0.0], ["rubble-pile-a", 1, -84.0, 0.4],
+				["rubble-pile-a", 1, -84.0, 0.4],
 				["barrel-fire", 1, -30.0, 0.0], ["wall-brick", -1, -64.0, 1.57]]
 	var count := 0
 	for entry in placements:

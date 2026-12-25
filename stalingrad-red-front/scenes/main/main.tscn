@@ -56,3 +56,12 @@ script = ExtResource("10_aa")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="AAGun"]
 position = Vector3(0, 0.8, 0)
 shape = SubResource("AACollision")
+
+[node name="Sentinel" parent="." instance=ExtResource("8_team")]
+position = Vector3(-4.2, 0.08, 6)
+display_name = "Zorynka - Red Star Sentinel"
+visual_variant = "sentinel"
+guard_mode = true
+engage_range = 30.0
+damage_per_shot = 14
+fire_interval = 2.4
