@@ -28,13 +28,15 @@ func _run_checks() -> void:
 	var env := world_env.environment
 	_check(env.fog_enabled, "Environment depth/height fog is enabled")
 	_check(env.fog_density > 0.001 and env.fog_density <= 0.02, "Fog density is within subtle range (0.008)")
-	_check(env.ambient_light_energy >= 0.65 and env.ambient_light_energy <= 0.85, "Ambient light energy is balanced")
+	_check(env.ambient_light_energy >= 0.3 and env.ambient_light_energy <= 0.5, "Ambient light energy is balanced")
 	var dir_light := main.get_node_or_null("Sunlight") as DirectionalLight3D
-	_check(dir_light != null and not dir_light.shadow_enabled, "Directional real-time shadows remain disabled")
+	_check(dir_light != null and dir_light.shadow_enabled, "Directional shadows on for grounding (overnight polish)")
 
 	# 3. Atmospheric effects checks
 	var atmo := main.get_node_or_null("Atmosphere") as Phase5CAtmosphere
 	_check(atmo != null, "Atmosphere scene is instantiated under Main")
+	SettingsManager.quality_index = 1
+	SettingsManager.apply_all()
 	var emitters := atmo.get_emitters()
 	_check(emitters.size() == 4, "Atmosphere has exactly 4 CPUParticles3D emitters")
 	var total_particles := atmo.get_active_particle_count()

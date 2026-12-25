@@ -20,6 +20,16 @@ var resolution_index: int = 0
 var fullscreen: bool = false
 var vsync: bool = true
 var quality_index: int = 1
+## Overnight polish: adaptive render-scale governor. The quality tier
+## sets the target scale; if the frame rate sags below ~50 fps in a
+## mission the internal resolution steps down (floor 0.45) and climbs
+## back when headroom returns, so a UHD 620 holds a smooth 60 fps
+## instead of stuttering at a fixed scale.
+var _base_scale: float = 0.75
+var _current_scale: float = 0.75
+var _gov_time: float = 0.0
+var _gov_frames: int = 0
+var _degrade_level: int = 0 # 0 full, 1 no MSAA/glow, 2 no shadows
 
 func _ready() -> void:
 	preload("res://scripts/core/input_setup.gd").configure()
@@ -78,10 +88,67 @@ func apply_all() -> void:
 	# scale (960x540 internal at 720p, upscaled) and Low at 0.55 —
 	# Phase 9's 0.85 still stuttered on the owner's PC with planes,
 	# teammate and denser encounters added since. High is native.
-	var scale: float = [0.55, 0.75, 1.0][quality_index]
+	_base_scale = [0.55, 0.75, 1.0][quality_index]
+	_current_scale = _base_scale
+	_degrade_level = 0
 	Engine.max_fps = 60
-	get_viewport().scaling_3d_scale = scale
+	get_viewport().scaling_3d_scale = _current_scale
+	# MSAA (FXAA is unavailable in Compatibility): Low off for speed,
+	# Medium 2x, High 4x. At 0.75 render scale 2x MSAA is cheap and
+	# removes most of the edge shimmer.
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality_index]
+	_apply_scene_quality()
 	settings_changed.emit()
+
+## Quality tier drives more than resolution: Low turns off sun shadows,
+## glow and half the atmosphere particles; Medium/High keep them.
+func _apply_scene_quality() -> void:
+	var scene := get_tree().current_scene
+	if scene == null:
+		return
+	var sun := scene.find_child("Sunlight", true, false) as DirectionalLight3D
+	if sun != null:
+		sun.shadow_enabled = quality_index > 0 and _degrade_level < 2
+	var world_env := scene.find_child("WorldEnvironment", true, false) as WorldEnvironment
+	if world_env != null and world_env.environment != null:
+		world_env.environment.glow_enabled = quality_index > 0 and _degrade_level < 1
+	var atmosphere := scene.find_child("Atmosphere", true, false)
+	if atmosphere != null and atmosphere.has_method("apply_low_quality"):
+		atmosphere.call("apply_low_quality", quality_index == 0)
+
+func _process(delta: float) -> void:
+	if Engine.max_fps <= 0 or get_tree().paused:
+		return
+	var scene := get_tree().current_scene
+	if scene == null or scene.find_child("Sunlight", true, false) == null:
+		return # menus stay at the tier scale
+	_gov_time += delta
+	_gov_frames += 1
+	if _gov_time < 2.0:
+		return
+	var fps := float(_gov_frames) / _gov_time
+	_gov_time = 0.0
+	_gov_frames = 0
+	_apply_scene_quality()
+	if fps < 50.0:
+		if _current_scale > 0.45:
+			_current_scale = maxf(0.45, _current_scale - 0.07)
+			get_viewport().scaling_3d_scale = _current_scale
+		elif _degrade_level < 2:
+			# Still slow at minimum scale: shed MSAA/glow, then shadows.
+			_degrade_level += 1
+			if _degrade_level >= 1:
+				get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+			_apply_scene_quality()
+	elif fps > 58.0:
+		if _current_scale < _base_scale:
+			_current_scale = minf(_base_scale, _current_scale + 0.05)
+			get_viewport().scaling_3d_scale = _current_scale
+		elif _degrade_level > 0:
+			_degrade_level -= 1
+			if _degrade_level < 1:
+				get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality_index]
+			_apply_scene_quality()
 
 func apply_and_save() -> void:
 	apply_all()
