@@ -76,6 +76,11 @@ func save_progress() -> bool:
 	return ok
 
 func is_unlocked(mission_id: String) -> bool:
+	# Mission 7 (air combat) is a standalone bonus mission: always
+	# available in Mission Select, even on an existing save that has
+	# not finished the campaign. Missions 2-6 keep normal progression.
+	if mission_id == "mission_07":
+		return true
 	return unlocked_missions.has(mission_id)
 
 func is_completed(mission_id: String) -> bool:
