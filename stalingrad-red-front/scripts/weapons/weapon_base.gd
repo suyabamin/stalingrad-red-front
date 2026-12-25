@@ -228,7 +228,11 @@ func _perform_hitscan() -> void:
 	var hit_normal: Vector3 = hit.get("normal", -direction)
 	var hit_enemy: bool = collider.has_method("apply_damage") and not collider.is_in_group("teammate")
 	if hit_enemy:
-		collider.call("apply_damage", data.damage)
+		if collider.is_in_group("enemy_tanks"):
+			# Armor: rifle/SMG rounds only chip a Panzer IV (Mosin 4, PPSh 1).
+			collider.call("apply_damage", maxi(1, data.damage / 20), "rifle")
+		else:
+			collider.call("apply_damage", data.damage)
 	CombatEffects.spawn_tracer(scene_root, _muzzle_global(), hit_position)
 	_spawn_impact(hit_position, hit_normal, hit_enemy)
 	if hit_enemy:
@@ -317,13 +321,18 @@ func _perform_flak_burst() -> void:
 			burst_at = hit.get("position", end)
 			var collider: Object = hit.get("collider") as Object
 			if collider != null and collider != _shooter and collider.has_method("apply_damage") and not collider.is_in_group("teammate"):
-				collider.call("apply_damage", data.damage)
+				if collider.is_in_group("enemy_tanks"):
+					collider.call("apply_damage", 10, "fliegerfaust") # shaped-charge pellets bite armor
+				else:
+					collider.call("apply_damage", data.damage)
 				any_hit = true
 				if collider is Node:
 					var health := (collider as Node).get_node_or_null("Health")
 					if health != null and bool(health.get("is_dead")):
 						any_kill = true
 				if collider != null and collider.is_in_group("enemy_planes") and bool(collider.get("is_dead")):
+					any_kill = true
+				if collider != null and collider.is_in_group("enemy_tanks") and bool(collider.get("is_dead")):
 					any_kill = true
 		CombatEffects.spawn_tracer(scene_root, _muzzle_global(), burst_at)
 		CombatEffects.spawn_flak_burst(scene_root, burst_at)

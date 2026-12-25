@@ -10,8 +10,8 @@ const DIR := "res://assets/library/derived/integrated/"
 
 # file -> [scale, collision size]
 const SPECS := {
-	"t34": [Vector3(5.8, 6.0, 3.9), Vector3(3.0, 2.4, 6.2)],
-	"panzer-iv": [Vector3(5.6, 5.8, 4.0), Vector3(2.9, 2.2, 6.2)],
+	"t34": [Vector3(5.8, 3.9, 6.5), Vector3(3.0, 2.4, 6.2)],
+	"panzer-iv": [Vector3(5.8, 5.0, 6.5), Vector3(2.9, 2.2, 6.2)],
 	"rubble-pile-a": [Vector3(4.5, 4.5, 3.2), Vector3(4.0, 1.8, 4.4)],
 	"pillbox": [Vector3(5.0, 5.0, 4.2), Vector3(4.1, 2.5, 4.4)],
 	"wall-brick": [Vector3(5.5, 5.5, 5.5), Vector3(4.1, 2.9, 1.2)],
@@ -66,11 +66,10 @@ static func _place_one(root: Node3D, key: String, x: float, z: float, yaw: float
 	holder.position = Vector3(x, 0.0, z)
 	holder.rotation.y = yaw
 	model.scale = spec[0]
-	# Derived GLBs carry a Z-up node rotation: length is on +Y in Godot.
-	# Rotate flat so height is +Y and length lies along Z.
-	if key != "red-star-sentinel":
-		model.rotation.x = PI * 0.5
-		model.position.y = spec[1].y * 0.5
+	# Derived GLBs are already Y-up with the base at y=0 (measured bounds:
+	# panzer-iv 0.50 wide x 0.54 high x 1.08 long). The old rotation.x=90
+	# tipped every placement on its face and sank it half underground,
+	# which is why the tanks were effectively invisible in game.
 	if key == "red-star-sentinel":
 		model.position.y = 1.52 # y-centred model on a plinth
 	# Compatibility renderer: source metallic/normal maps render near-black.

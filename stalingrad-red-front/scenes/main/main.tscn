@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/battlefield.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2"]
@@ -12,6 +12,7 @@
 
 [ext_resource type="Script" path="res://scripts/air/air_director.gd" id="9_air"]
 [ext_resource type="Script" path="res://scripts/air/aa_gun.gd" id="10_aa"]
+[ext_resource type="Script" path="res://scripts/enemies/attacking_tank.gd" id="11_tank"]
 
 [sub_resource type="BoxShape3D" id="AACollision"]
 size = Vector3(2.4, 1.6, 2.4)
@@ -65,3 +66,7 @@ guard_mode = true
 engage_range = 30.0
 damage_per_shot = 14
 fire_interval = 2.4
+
+[node name="AttackingTank" type="CharacterBody3D" parent="."]
+position = Vector3(0, 0, -18)
+script = ExtResource("11_tank")

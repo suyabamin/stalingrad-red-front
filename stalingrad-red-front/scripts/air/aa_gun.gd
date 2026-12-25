@@ -144,7 +144,7 @@ func _process(delta: float) -> void:
 	_yaw_node.rotation.y = _player.rotation.y
 	var head := _player.get_node_or_null("Head") as Node3D
 	var pitch := head.rotation.x if head != null else 0.0
-	_pitch_node.rotation.x = clampf(pitch, -0.15, 1.25)
+	_pitch_node.rotation.x = clampf(pitch, -0.35, 1.25) # -0.35: can depress onto the attacking tank
 	_fire_timer -= delta
 	if Input.is_action_pressed("fire") and _fire_timer <= 0.0:
 		_fire_timer = 0.14
@@ -173,9 +173,12 @@ func _fire() -> void:
 		end = hit.get("position", end)
 		var collider: Object = hit.get("collider")
 		var hit_plane: bool = collider != null and collider.is_in_group("enemy_planes")
-		CombatEffects.spawn_impact(scene_root, end, hit.get("normal", -dir), hit_plane)
+		var hit_tank: bool = collider != null and collider.is_in_group("enemy_tanks")
+		CombatEffects.spawn_impact(scene_root, end, hit.get("normal", -dir), hit_plane or hit_tank)
 		if hit_plane and collider.has_method("apply_damage"):
 			collider.call("apply_damage", 9)
+		elif hit_tank and collider.has_method("apply_damage"):
+			collider.call("apply_damage", 18, "aa") # AA is a real anti-tank answer
 	CombatEffects.spawn_tracer(scene_root, origin, end)
 	CombatEffects.spawn_muzzle_smoke(scene_root, origin, dir)
 	var audio := AudioStreamPlayer3D.new()

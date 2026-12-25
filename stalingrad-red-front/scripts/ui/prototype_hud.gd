@@ -108,7 +108,7 @@ func _ready() -> void:
 	direction_label.name = "ObjectiveDirection"
 	direction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	direction_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	direction_label.position = Vector2(-500, 14)
+	direction_label.position = Vector2(-320, 14) # centred (640 wide)
 	direction_label.custom_minimum_size = Vector2(640, 64)
 	direction_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	direction_label.add_theme_font_size_override("font_size", 26)
@@ -226,6 +226,10 @@ func _update_direction() -> void:
 	elif MissionManager.current_objective_location_reached:
 		action = "Objective point reached"
 	direction_label.text = "%s  OBJECTIVE %d/%d: %s  -  %dm\n%s" % [arrows[sector], MissionManager.current_objective_index + 1, MissionManager.get_objective_count(), objective.display_name, int(round(distance)), action]
+	# Attacking Panzer IV hint: how to actually kill it, plus its health.
+	for tank in get_tree().get_nodes_in_group("enemy_tanks"):
+		if not bool(tank.get("is_dead")):
+			direction_label.text += "\nPANZER IV ATTACKING (%d HP): AA gun (E) / Fliegerfaust (3) kill it - rifle barely scratches armor. Move when muzzle glows red!" % int(tank.get("health"))
 	direction_label.visible = true
 
 func show_hit_marker(killed: bool) -> void:
