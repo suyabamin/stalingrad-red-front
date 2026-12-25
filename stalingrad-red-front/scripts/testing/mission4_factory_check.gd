@@ -23,6 +23,9 @@ func _check(label: String, condition: bool) -> void:
 func _run() -> void:
 	var definition: MissionDefinition = load("res://resources/missions/mission_04.tres")
 	_check("mission_04 definition loads", definition != null and definition.environment_id == &"factory_district")
+	SaveManager.unlocked_missions = ["mission_01"]
+	_check("mission_04 always unlocked", SaveManager.is_unlocked("mission_04"))
+	_check("mission_02 still locked by progression", not SaveManager.is_unlocked("mission_02"))
 	var root := Node3D.new()
 	add_child(root)
 	var env := MissionEnvironment.build(root, definition)
