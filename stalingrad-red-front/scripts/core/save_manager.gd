@@ -13,6 +13,7 @@ const MISSIONS: Array[Dictionary] = [
 	{"id": "mission_04", "title": "Factory District", "playable": true},
 	{"id": "mission_05", "title": "Encirclement", "playable": true},
 	{"id": "mission_06", "title": "The Final Stand", "playable": true},
+	{"id": "mission_07", "title": "Wings Over Stalingrad", "playable": true},
 ]
 
 var save_path: String = SAVE_PATH

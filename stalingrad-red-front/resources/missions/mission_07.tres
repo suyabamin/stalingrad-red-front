@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/missions/mission_definition.gd" id="1_mission"]
+[ext_resource type="Script" path="res://scripts/missions/objective_definition.gd" id="2_objective"]
+
+[sub_resource type="Resource" id="Objective_board"]
+script = ExtResource("2_objective")
+objective_id = &"board_yak"
+display_name = "Board your Yak-1 at the airbase"
+description = "Walk to the fighter on the runway and press E."
+trigger_position = Vector3(0, 0, 40)
+
+[sub_resource type="Resource" id="Objective_takeoff"]
+script = ExtResource("2_objective")
+objective_id = &"takeoff"
+display_name = "Start engine (I) and take off"
+description = "Throttle W, lift off past 110 km/h."
+trigger_position = Vector3(0, 0, -140)
+
+[sub_resource type="Resource" id="Objective_dogfight"]
+script = ExtResource("2_objective")
+objective_id = &"dogfight"
+display_name = "Destroy the Luftwaffe fighters"
+description = "SPACE fires guns. Wingmen assist you."
+trigger_position = Vector3(0, 120, -700)
+
+[sub_resource type="Resource" id="Objective_land"]
+script = ExtResource("2_objective")
+objective_id = &"land"
+display_name = "Return to base and land"
+description = "G gear, B brake, stop on the runway."
+trigger_position = Vector3(0, 0, -40)
+
+[resource]
+script = ExtResource("1_mission")
+mission_id = &"mission_07"
+title = "Wings Over Stalingrad"
+historical_context = "Battle of Stalingrad, 1942-43. Soviet Yak-1 fighters contested the sky with Bf 109s of the Luftwaffe; this is a fictional sortie inspired by that air war."
+briefing = "Fictional orders: Scramble from the Volga airbase, engage the Luftwaffe fighters over the factory district with your wingmen, then return and land. Controls: E board, I engine, W/S throttle, mouse/A/D roll, arrows pitch, Q/E rudder, SPACE fire, G gear, B brake, C camera."
+objectives = Array[ExtResource("2_objective")]([SubResource("Objective_board"), SubResource("Objective_takeoff"), SubResource("Objective_dogfight"), SubResource("Objective_land")])
+environment_id = &"airbase"
+player_spawn = Vector3(14, 1.7, 58)

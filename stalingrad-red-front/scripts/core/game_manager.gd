@@ -8,6 +8,7 @@ signal player_died
 
 const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 const MISSION_SCENE := "res://scenes/main/main.tscn"
+const MISSION_07_SCENE := "res://scenes/missions/mission_07_wings.tscn"
 
 var current_player: Node3D
 var pending_checkpoint: Dictionary = {}
@@ -36,7 +37,7 @@ func start_mission_from_menu(mission_id: String = "mission_01") -> void:
 	selected_mission_id = mission_id
 	pending_checkpoint = {}
 	get_tree().paused = false
-	get_tree().change_scene_to_file(MISSION_SCENE)
+	get_tree().change_scene_to_file(MISSION_07_SCENE if mission_id == "mission_07" else MISSION_SCENE)
 
 func continue_from_checkpoint() -> bool:
 	if not SaveManager.has_checkpoint():

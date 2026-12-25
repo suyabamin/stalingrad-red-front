@@ -1,0 +1,663 @@
+extends Node3D
+## Mission 7: Wings Over Stalingrad. Self-contained playable air-combat
+## mission: walk the Soviet airbase, board a Yak-1-style fighter, start
+## engine, taxi, take off, dogfight Bf 109-style fighters with wingmen,
+## return and land. Native GDScript flight controller (Jaysestic could not
+## be verified as an available Godot framework - see docs).
+## Aircraft are original procedural models (no downloaded model had a
+## verified CC0/CC-BY license available in this pass).
+
+const SynthAudio = preload("res://scripts/core/synth_audio.gd")
+
+enum Stage { BOARD, TAKEOFF, COMBAT, RETURN, DONE, DEAD }
+
+var stage: int = Stage.BOARD
+var in_plane := false
+var engine_on := false
+var throttle := 0.0
+var speed := 0.0 # m/s forward
+var sink := 0.0
+var gear_down := true
+var brake := false
+var plane_health := 100.0
+var ammo := 600
+var kills := 0
+var external_cam := false
+var radio_text := ""
+var _fire_cd := 0.0
+var _radio_t := 0.0
+var _combat_spawned := false
+var _stall := false
+
+var plane: Node3D
+var prop: MeshInstance3D
+var cockpit_cam: Camera3D
+var chase_cam: Camera3D
+var walk_cam: Camera3D
+var player_pos := Vector3(14, 1.7, 58)
+var walk_yaw := 0.6
+var walk_pitch := -0.05
+var hud: Label
+var objective_label: Label
+var radio_label: Label
+var overlay: Label
+var engine_audio: AudioStreamPlayer
+var gun_audio: AudioStreamPlayer
+var ai_planes: Array = [] # dicts: node,speed,health,faction,fire_cd,smoke,alive
+var projectiles: Array = [] # pooled dicts: node,vel,life,faction,active
+var _mats := {}
+
+func _mat(name: String, color: Color, rough: float = 0.85) -> StandardMaterial3D:
+	if _mats.has(name):
+		return _mats[name]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	_mats[name] = m
+	return m
+
+func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, rot_y: float = 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = mat
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation.y = rot_y
+	parent.add_child(mi)
+	return mi
+
+func _cyl(parent: Node3D, pos: Vector3, radius: float, height: float, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 12
+	mesh.material = mat
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+func _ready() -> void:
+	_build_environment()
+	_build_airbase()
+	plane = _build_fighter(Color(0.32, 0.38, 0.28), Color(0.55, 0.58, 0.5), true)
+	plane.position = Vector3(0, 1.2, 40)
+	add_child(plane)
+	# parked fighters
+	for i in range(3):
+		var p := _build_fighter(Color(0.32, 0.38, 0.28), Color(0.55, 0.58, 0.5), true)
+		p.position = Vector3(-34 - i * 14, 1.2, 20 - i * 26)
+		p.rotation.y = 0.4 + i * 0.2
+		add_child(p)
+	_build_cameras()
+	_build_hud()
+	_build_audio()
+	_build_projectile_pool()
+	_set_objective("Walk to your Yak-1 and press E to board")
+	_radio("Tower: Volkov, your Yak is fuelled and armed. Good hunting.")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _build_environment() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.52, 0.56, 0.6)
+	env.ambient_light_color = Color(0.65, 0.68, 0.72)
+	env.ambient_light_energy = 0.55
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.55, 0.57, 0.6)
+	env.fog_density = 0.0009
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-38, -30, 0)
+	sun.light_energy = 1.15
+	sun.shadow_enabled = true
+	add_child(sun)
+	# ground (snow-dusted steppe)
+	_box(self, Vector3(0, -0.5, -400), Vector3(2400, 1, 2400), _mat("ground", Color(0.42, 0.44, 0.4)))
+	# Volga river to the east
+	_box(self, Vector3(330, 0.02, -400), Vector3(190, 0.1, 2200), _mat("river", Color(0.2, 0.32, 0.42), 0.25))
+	# runway along -Z
+	_box(self, Vector3(0, 0.06, -140), Vector3(26, 0.12, 440), _mat("runway", Color(0.23, 0.23, 0.24)))
+	for i in range(22):
+		_box(self, Vector3(0, 0.14, 60 - i * 20), Vector3(0.7, 0.05, 7), _mat("stripe", Color(0.85, 0.85, 0.8)))
+	# taxiway + apron
+	_box(self, Vector3(-28, 0.05, 30), Vector3(34, 0.1, 90), _mat("apron", Color(0.35, 0.35, 0.34)))
+	# Stalingrad skyline + smoke far north
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1942
+	for i in range(46):
+		var x := -420.0 + i * 19.0 + rng.randf_range(-5, 5)
+		var h := rng.randf_range(14, 52)
+		_box(self, Vector3(x, h * 0.5, -980 + rng.randf_range(-70, 70)), Vector3(rng.randf_range(12, 26), h, 16), _mat("city", Color(0.32, 0.31, 0.3)))
+	for i in range(9):
+		var smoke_mat := StandardMaterial3D.new()
+		smoke_mat.albedo_color = Color(0.16, 0.15, 0.15, 0.45)
+		smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_cyl(self, Vector3(-360 + i * 90, 85, -950 + rng.randf_range(-50, 50)), rng.randf_range(9, 17), 170, smoke_mat)
+
+func _build_airbase() -> void:
+	var brick := _mat("brick", Color(0.45, 0.3, 0.24))
+	var wood := _mat("wood", Color(0.42, 0.32, 0.2))
+	var dark := _mat("dark", Color(0.2, 0.2, 0.2))
+	var sand := _mat("sand", Color(0.55, 0.5, 0.38))
+	# hangars
+	for i in range(3):
+		var z := 46 - i * 52
+		_box(self, Vector3(-72, 5, z), Vector3(34, 10, 40), brick)
+		_box(self, Vector3(-72, 11.2, z), Vector3(36, 2.4, 42), dark)
+		_box(self, Vector3(-54.5, 4, z), Vector3(1, 8, 26), _mat("hangardoor", Color(0.25, 0.28, 0.25)))
+	# control tower
+	_box(self, Vector3(42, 9, 66), Vector3(8, 18, 8), brick)
+	_box(self, Vector3(42, 19.5, 66), Vector3(11, 3, 11), _mat("glass", Color(0.35, 0.5, 0.55), 0.2))
+	_box(self, Vector3(42, 21.6, 66), Vector3(12, 1, 12), dark)
+	_cyl(self, Vector3(42, 27, 66), 0.12, 10, dark)
+	# barracks, command, radio station
+	_box(self, Vector3(58, 3, 20), Vector3(22, 6, 12), wood)
+	_box(self, Vector3(58, 6.8, 20), Vector3(24, 1.6, 14), dark)
+	_box(self, Vector3(-58, 3, 84), Vector3(18, 6, 12), brick)
+	_cyl(self, Vector3(-48, 12, 84), 0.15, 24, dark)
+	# fuel storage + drums
+	for i in range(8):
+		_cyl(self, Vector3(52 + (i % 4) * 3.2, 1.1, -28 + (i / 4) * 3.2), 1.1, 2.2, _mat("fuel", Color(0.3, 0.35, 0.22)))
+	_cyl(self, Vector3(66, 3, -24), 3.4, 6, _mat("tank", Color(0.45, 0.47, 0.45)), Vector3(0, 0, PI / 2))
+	# ammo crates, sandbag AA position, searchlight
+	for i in range(6):
+		_box(self, Vector3(-24 + (i % 3) * 2.4, 0.8, 62 + (i / 3) * 2.4), Vector3(2, 1.6, 2), wood)
+	for i in range(10):
+		_box(self, Vector3(30 + cos(i * TAU / 10.0) * 6, 0.7, -6 + sin(i * TAU / 10.0) * 6), Vector3(3.4, 1.4, 1.4), sand, -i * TAU / 10.0)
+	_cyl(self, Vector3(30, 1.6, -6), 1.1, 1.6, dark, Vector3(PI / 3, 0, 0))
+	# perimeter fence posts
+	for i in range(30):
+		_box(self, Vector3(-95 + i * 6.5, 1.1, 105), Vector3(0.25, 2.2, 0.25), wood)
+	# ground crew figures
+	for pos in [Vector3(6, 0, 34), Vector3(-6, 0, 48), Vector3(-30, 0, 16), Vector3(38, 0, 58), Vector3(-52, 0, 44)]:
+		_figure(pos, Color(0.35, 0.36, 0.26))
+	# windsock
+	_cyl(self, Vector3(22, 4, 78), 0.12, 8, dark)
+	_cyl(self, Vector3(24, 7.6, 78), 0.55, 4, _mat("sock", Color(0.8, 0.45, 0.15)), Vector3(0, 0, PI / 2))
+
+func _figure(pos: Vector3, color: Color) -> void:
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.32
+	cap.height = 1.7
+	cap.material = _mat("crew" + str(color), color)
+	body.mesh = cap
+	body.position = pos + Vector3(0, 0.9, 0)
+	add_child(body)
+
+## Original procedural fighter. Yak-1-style (soviet=true, green, red star
+## discs) or Bf 109-style (grey-green, yellow nose, black crosses).
+func _build_fighter(body_color: Color, wing_color: Color, soviet: bool) -> Node3D:
+	var root := Node3D.new()
+	var body := _mat("fbody" + str(body_color), body_color, 0.6)
+	var wing := _mat("fwing" + str(wing_color), wing_color, 0.65)
+	var dark := _mat("fdark", Color(0.13, 0.13, 0.13), 0.5)
+	# fuselage: tapered cylinders nose(-Z) to tail
+	_cyl(root, Vector3(0, 0, -1.2), 0.62, 4.6, body, Vector3(PI / 2, 0, 0))
+	_cyl(root, Vector3(0, 0.08, 2.2), 0.4, 3.4, body, Vector3(PI / 2, 0, 0))
+	_cyl(root, Vector3(0, 0.22, 4.4), 0.2, 1.8, body, Vector3(PI / 2, 0, 0))
+	# nose / spinner / prop
+	var nose_color := Color(0.75, 0.6, 0.12) if not soviet else Color(0.5, 0.12, 0.1)
+	_cyl(root, Vector3(0, 0, -3.7), 0.55, 0.7, _mat("nose" + str(nose_color), nose_color, 0.5), Vector3(PI / 2, 0, 0))
+	var prop_node := MeshInstance3D.new()
+	var prop_mesh := BoxMesh.new()
+	prop_mesh.size = Vector3(0.16, 3.1, 0.06)
+	prop_mesh.material = dark
+	prop_node.mesh = prop_mesh
+	prop_node.position = Vector3(0, 0, -4.15)
+	prop_node.name = "Prop"
+	root.add_child(prop_node)
+	# canopy
+	var canopy := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.55
+	sphere.height = 1.1
+	sphere.material = _mat("canopy", Color(0.3, 0.45, 0.55), 0.15)
+	canopy.mesh = sphere
+	canopy.scale = Vector3(0.85, 0.8, 1.9)
+	canopy.position = Vector3(0, 0.62, 0.1)
+	root.add_child(canopy)
+	# wings (low-wing monoplane) + tail
+	_box(root, Vector3(0, -0.28, -0.7), Vector3(10.2, 0.16, 1.9), wing)
+	_box(root, Vector3(0, 0.32, 5.0), Vector3(3.4, 0.12, 1.0), wing)
+	_box(root, Vector3(0, 0.95, 5.1), Vector3(0.12, 1.5, 1.1), body)
+	# landing gear
+	for sx in [-1.7, 1.7]:
+		_cyl(root, Vector3(sx, -0.85, -0.9), 0.09, 0.9, dark)
+		_cyl(root, Vector3(sx, -1.25, -0.9), 0.42, 0.28, dark, Vector3(0, 0, PI / 2))
+	_cyl(root, Vector3(0, -0.55, 5.2), 0.2, 0.16, dark, Vector3(0, 0, PI / 2))
+	# exhausts + gun barrels
+	for sx in [-0.62, 0.62]:
+		_cyl(root, Vector3(sx, 0.12, -2.9), 0.07, 0.9, dark, Vector3(PI / 2, 0, 0))
+	# markings: red star discs / black crosses on wings+fuselage
+	var mark_color := Color(0.72, 0.1, 0.08) if soviet else Color(0.08, 0.08, 0.08)
+	var mark := _mat("mark" + str(mark_color), mark_color, 0.6)
+	for sx in [-3.6, 3.6]:
+		_cyl(root, Vector3(sx, -0.18, -0.7), 0.62, 0.05, mark)
+		if not soviet:
+			_box(root, Vector3(sx, -0.15, -0.7), Vector3(1.15, 0.05, 0.3), _mat("crossw", Color(0.85, 0.85, 0.82)))
+	for sx in [-0.64, 0.64]:
+		_cyl(root, Vector3(sx, 0.15, 2.6), 0.45, 0.05, mark, Vector3(0, 0, PI / 2))
+	return root
+
+func _build_cameras() -> void:
+	walk_cam = Camera3D.new()
+	walk_cam.fov = 72
+	add_child(walk_cam)
+	cockpit_cam = Camera3D.new()
+	cockpit_cam.fov = 74
+	cockpit_cam.position = Vector3(0, 0.95, 0.35)
+	plane.add_child(cockpit_cam)
+	# cockpit dashboard + gunsight (visible in cockpit view)
+	var dash := _box(plane, Vector3(0, 0.45, -0.85), Vector3(1.15, 0.62, 0.18), _mat("dash", Color(0.12, 0.13, 0.12), 0.5))
+	dash.rotation.x = -0.25
+	for i in range(6):
+		_cyl(plane, Vector3(-0.38 + (i % 3) * 0.38, 0.55 - (i / 3) * 0.3, -0.97), 0.11, 0.04, _mat("gauge", Color(0.75, 0.78, 0.72), 0.3), Vector3(PI / 2 - 0.25, 0, 0))
+	_box(plane, Vector3(0, 0.92, -1.05), Vector3(0.05, 0.3, 0.05), _mat("sight", Color(0.1, 0.1, 0.1)))
+	var reticle := _box(plane, Vector3(0, 1.1, -1.05), Vector3(0.34, 0.34, 0.02), _mat("reticle", Color(0.4, 0.8, 0.5, 0.35)))
+	(reticle.mesh.material as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	chase_cam = Camera3D.new()
+	chase_cam.fov = 68
+	add_child(chase_cam)
+	walk_cam.current = true
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	objective_label = _label(layer, Vector2(24, 18), 22, Color(1, 0.92, 0.7))
+	radio_label = _label(layer, Vector2(24, 660), 19, Color(0.75, 0.9, 1))
+	hud = _label(layer, Vector2(880, 540), 20, Color(0.9, 0.95, 0.9))
+	overlay = _label(layer, Vector2(340, 280), 34, Color(1, 0.95, 0.85))
+	overlay.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _label(parent: Node, pos: Vector2, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.position = pos
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("shadow_offset_x", 2)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	parent.add_child(l)
+	return l
+
+func _build_audio() -> void:
+	engine_audio = AudioStreamPlayer.new()
+	engine_audio.stream = SynthAudio.plane_engine_loop()
+	engine_audio.volume_db = -60
+	add_child(engine_audio)
+	gun_audio = AudioStreamPlayer.new()
+	gun_audio.stream = SynthAudio.ppsh_fire()
+	gun_audio.volume_db = -8
+	add_child(gun_audio)
+
+func _build_projectile_pool() -> void:
+	var tracer_mat := StandardMaterial3D.new()
+	tracer_mat.albedo_color = Color(1, 0.75, 0.3)
+	tracer_mat.emission_enabled = true
+	tracer_mat.emission = Color(1, 0.6, 0.15)
+	tracer_mat.emission_energy_multiplier = 3.0
+	for i in range(140):
+		var mi := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.09, 0.09, 2.6)
+		mesh.material = tracer_mat
+		mi.mesh = mesh
+		mi.visible = false
+		add_child(mi)
+		projectiles.append({"node": mi, "vel": Vector3.ZERO, "life": 0.0, "faction": "soviet", "active": false})
+
+func _set_objective(text: String) -> void:
+	objective_label.text = "OBJECTIVE: " + text
+
+func _radio(text: String) -> void:
+	radio_text = text
+	radio_label.text = "RADIO: " + text
+	_radio_t = 7.0
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var mm := event as InputEventMouseMotion
+		if in_plane:
+			plane.rotate_object_local(Vector3.RIGHT, clampf(mm.relative.y * 0.0016, -0.05, 0.05))
+			plane.rotate_object_local(Vector3.BACK, clampf(mm.relative.x * 0.0018, -0.05, 0.05))
+		else:
+			walk_yaw -= mm.relative.x * 0.0022
+			walk_pitch = clampf(walk_pitch - mm.relative.y * 0.0022, -1.2, 1.2)
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k := (event as InputEventKey).keycode
+		if k == KEY_ESCAPE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			GameManager.return_to_main_menu()
+		elif k == KEY_E and not in_plane:
+			board_plane()
+		elif k == KEY_I and in_plane:
+			start_engine()
+		elif k == KEY_X and in_plane and speed < 3.0 and plane.position.y <= 1.35:
+			exit_plane()
+		elif k == KEY_G and in_plane:
+			gear_down = not gear_down
+		elif k == KEY_C and in_plane:
+			external_cam = not external_cam
+
+func board_plane() -> bool:
+	if player_pos.distance_to(plane.position) > 16.0:
+		_radio("Crew chief: Your Yak is on the runway, comrade!")
+		return false
+	in_plane = true
+	_set_objective("Press I to start engine, W/S throttle, taxi and take off")
+	_radio("Crew chief: Clear prop! Start her up with I.")
+	return true
+
+func exit_plane() -> void:
+	in_plane = false
+	engine_on = false
+	throttle = 0
+	player_pos = plane.position + Vector3(6, 0.5, 0)
+	walk_cam.current = true
+
+func start_engine() -> void:
+	if in_plane and not engine_on:
+		engine_on = true
+		engine_audio.play()
+		_radio("Tower: Wind calm. Cleared for takeoff, runway north.")
+
+func _physics_process(delta: float) -> void:
+	if stage == Stage.DONE or stage == Stage.DEAD:
+		return
+	if in_plane:
+		var inp := {
+			"throttle_up": Input.is_key_pressed(KEY_W),
+			"throttle_down": Input.is_key_pressed(KEY_S),
+			"pitch_up": Input.is_key_pressed(KEY_DOWN),
+			"pitch_down": Input.is_key_pressed(KEY_UP),
+			"roll_left": Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT),
+			"roll_right": Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT),
+			"yaw_left": Input.is_key_pressed(KEY_Q),
+			"yaw_right": Input.is_key_pressed(KEY_E),
+			"fire": Input.is_key_pressed(KEY_SPACE),
+			"brake": Input.is_key_pressed(KEY_B),
+		}
+		step_flight(delta, inp)
+	else:
+		_step_walk(delta)
+	_step_ai(delta)
+	_step_projectiles(delta)
+	_update_cameras_hud(delta)
+
+func _step_walk(delta: float) -> void:
+	var dir := Vector3.ZERO
+	var fwd := Vector3(-sin(walk_yaw), 0, -cos(walk_yaw))
+	var right := Vector3(cos(walk_yaw), 0, -sin(walk_yaw))
+	if Input.is_key_pressed(KEY_W): dir += fwd
+	if Input.is_key_pressed(KEY_S): dir -= fwd
+	if Input.is_key_pressed(KEY_D): dir += right
+	if Input.is_key_pressed(KEY_A): dir -= right
+	var run := 9.0 if Input.is_key_pressed(KEY_SHIFT) else 5.0
+	player_pos += dir.normalized() * run * delta if dir.length() > 0 else Vector3.ZERO
+	player_pos.x = clampf(player_pos.x, -100, 110)
+	player_pos.z = clampf(player_pos.z, -160, 110)
+	player_pos.y = 1.7
+
+## Core flight model, also driven directly by headless tests.
+func step_flight(delta: float, inp: Dictionary) -> void:
+	if not engine_on:
+		throttle = move_toward(throttle, 0.0, delta)
+	else:
+		if inp.get("throttle_up", false): throttle = clampf(throttle + delta * 0.45, 0, 1)
+		if inp.get("throttle_down", false): throttle = clampf(throttle - delta * 0.55, 0, 1)
+	brake = bool(inp.get("brake", false))
+	var authority := clampf(speed / 40.0, 0.25, 1.0)
+	if inp.get("pitch_up", false): plane.rotate_object_local(Vector3.RIGHT, 0.85 * authority * delta)
+	if inp.get("pitch_down", false): plane.rotate_object_local(Vector3.RIGHT, -0.85 * authority * delta)
+	if inp.get("roll_left", false): plane.rotate_object_local(Vector3.BACK, -1.7 * authority * delta)
+	if inp.get("roll_right", false): plane.rotate_object_local(Vector3.BACK, 1.7 * authority * delta)
+	if inp.get("yaw_left", false): plane.rotate_object_local(Vector3.UP, 0.45 * authority * delta)
+	if inp.get("yaw_right", false): plane.rotate_object_local(Vector3.UP, -0.45 * authority * delta)
+	# thrust vs drag; gravity component along flight path
+	var forward := -plane.global_transform.basis.z
+	var thrust := throttle * 26.0 if engine_on else 0.0
+	var drag := 0.0038 * speed * speed + (2.2 if not gear_down else 3.4) * speed * 0.02
+	speed += (thrust - drag - forward.y * 9.8) * delta
+	if plane.position.y <= 1.35:
+		# rolling friction + wheel brakes
+		speed = move_toward(speed, 0.0, (18.0 if brake else 3.5) * delta)
+	speed = clampf(speed, 0.0, 145.0)
+	# lift / stall
+	var airborne := plane.position.y > 1.35
+	_stall = airborne and speed < 24.0
+	sink = clampf((26.0 - speed) * 0.55, 0.0, 14.0) if airborne else 0.0
+	var vel := forward * speed + Vector3.DOWN * sink
+	plane.position += vel * delta
+	# ground contact
+	if plane.position.y <= 1.45:
+		var was_airborne := airborne
+		plane.position.y = 1.2
+		if was_airborne and (sink > 7.0 or not gear_down) and speed > 18.0:
+			damage_plane(45.0, "hard landing")
+		if stage == Stage.TAKEOFF and speed > 5.0:
+			pass
+		# level the plane on ground roll
+		var b := plane.global_transform.basis
+		var flat_fwd := Vector3(forward.x, 0, forward.z).normalized()
+		if flat_fwd.length() > 0.1 and speed > 1.0:
+			var target := Basis.looking_at(flat_fwd, Vector3.UP)
+			plane.global_transform.basis = b.slerp(target, clampf(delta * 2.2, 0, 1)).orthonormalized()
+		_check_landing()
+	elif stage == Stage.TAKEOFF and plane.position.y > 14.0:
+		stage = Stage.COMBAT
+		_set_objective("Fly north to the combat zone - destroy the Luftwaffe fighters")
+		_radio("Command: Bandits over the factory district! Wingmen joining you.")
+		_spawn_combat()
+	# prop spin + engine audio
+	var prop_node := plane.get_node_or_null("Prop") as MeshInstance3D
+	if prop_node:
+		prop_node.rotation.z += delta * (4.0 + throttle * 55.0) * (1.0 if engine_on else 0.0)
+	engine_audio.pitch_scale = 0.55 + throttle * 0.9
+	engine_audio.volume_db = -26.0 + throttle * 16.0 if engine_on else -60.0
+	# weapons
+	_fire_cd -= delta
+	if inp.get("fire", false) and _fire_cd <= 0.0 and ammo > 0 and engine_on:
+		_fire_cd = 0.09
+		ammo -= 1
+		_fire_projectile(plane.global_position + forward * 5.0 + Vector3(0, 0.1, 0), forward * 420.0 + vel, "soviet")
+		if not gun_audio.playing:
+			gun_audio.play()
+
+func _check_landing() -> void:
+	if stage == Stage.RETURN and speed < 9.0 and absf(plane.position.x) < 22.0 and plane.position.z > -360.0 and plane.position.z < 90.0:
+		stage = Stage.DONE
+		engine_on = false
+		overlay.text = "MISSION COMPLETE\nWings Over Stalingrad\nKills: %d   Hull: %d%%\nPress ESC for menu" % [kills, int(plane_health)]
+		_set_objective("Landed safely. The Motherland thanks you, pilot.")
+		_radio("Tower: Welcome home, Volkov. Tea is waiting.")
+		SaveManager.complete_mission("mission_07")
+
+func damage_plane(amount: float, _why: String = "") -> void:
+	plane_health -= amount
+	if plane_health <= 0.0 and stage != Stage.DEAD:
+		stage = Stage.DEAD
+		overlay.text = "AIRCRAFT LOST\nPress ESC for menu, restart from Mission Select"
+		_radio("Command: We have lost a Yak...")
+
+func _spawn_combat() -> void:
+	if _combat_spawned:
+		return
+	_combat_spawned = true
+	var base := plane.position + Vector3(0, 55, -520)
+	for i in range(3):
+		_spawn_ai(base + Vector3(-70 + i * 70, i * 14, -i * 60), "german", 62.0)
+	for i in range(2):
+		_spawn_ai(plane.position + Vector3(-26 + i * 52, 8, 34), "soviet", 58.0)
+
+func _spawn_ai(pos: Vector3, faction: String, spd: float) -> Dictionary:
+	var node := _build_fighter(
+		Color(0.32, 0.38, 0.28) if faction == "soviet" else Color(0.36, 0.4, 0.38),
+		Color(0.55, 0.58, 0.5) if faction == "soviet" else Color(0.45, 0.5, 0.45),
+		faction == "soviet")
+	node.position = pos
+	node.rotation.y = PI if faction == "german" else 0.0
+	add_child(node)
+	var smoke := CPUParticles3D.new()
+	smoke.amount = 22
+	smoke.lifetime = 1.4
+	smoke.direction = Vector3(0, 0.4, 1)
+	smoke.spread = 18
+	smoke.initial_velocity_min = 4
+	smoke.initial_velocity_max = 9
+	smoke.scale_amount_min = 0.7
+	smoke.scale_amount_max = 1.8
+	smoke.color = Color(0.15, 0.14, 0.14, 0.55)
+	smoke.emitting = false
+	node.add_child(smoke)
+	var entry := {"node": node, "speed": spd, "health": 60.0, "faction": faction, "fire_cd": randf_range(0.5, 2.0), "smoke": smoke, "alive": true, "evade_t": randf_range(2.0, 5.0)}
+	ai_planes.append(entry)
+	return entry
+
+func _step_ai(delta: float) -> void:
+	for entry in ai_planes:
+		if not entry["alive"]:
+			# falling wreck
+			var n := entry["node"] as Node3D
+			if n.position.y > 1.0:
+				n.position += Vector3(0, -16, 0) * delta + (-n.global_transform.basis.z) * 22.0 * delta
+				n.rotate_object_local(Vector3.BACK, delta * 2.4)
+			continue
+		var node := entry["node"] as Node3D
+		var target_pos: Vector3
+		if entry["faction"] == "german":
+			# attack player, evade when damaged / periodically break
+			entry["evade_t"] -= delta
+			if entry["evade_t"] < 0.0:
+				entry["evade_t"] = randf_range(3.0, 6.0)
+			var evading: bool = entry["evade_t"] > 4.2 or entry["health"] < 22.0
+			target_pos = plane.position + (Vector3(120, 40, 160) if evading else Vector3.ZERO)
+		else:
+			# wingman: engage nearest german, else form on player
+			var nearest: Node3D = null
+			var best := 1e9
+			for other in ai_planes:
+				if other["alive"] and other["faction"] == "german":
+					var d: float = node.position.distance_to((other["node"] as Node3D).position)
+					if d < best:
+						best = d
+						nearest = other["node"]
+			target_pos = nearest.position if nearest else plane.position + Vector3(30, 6, 40)
+		var to_target := target_pos - node.position
+		var dist := to_target.length()
+		if dist > 1.0:
+			var desired := Basis.looking_at(to_target.normalized(), Vector3.UP)
+			# bank into turn
+			var turn := clampf(node.global_transform.basis.z.cross(to_target.normalized()).y, -1.0, 1.0)
+			desired = desired.rotated(desired.z, turn * 0.7)
+			node.global_transform.basis = node.global_transform.basis.slerp(desired, clampf(delta * 0.85, 0, 1)).orthonormalized()
+		var fwd := -node.global_transform.basis.z
+		node.position += fwd * float(entry["speed"]) * delta
+		node.position.y = clampf(node.position.y, 18.0, 420.0)
+		var prop_node := node.get_node_or_null("Prop") as MeshInstance3D
+		if prop_node:
+			prop_node.rotation.z += delta * 48.0
+		(entry["smoke"] as CPUParticles3D).emitting = entry["health"] < 34.0
+		# fire bursts when roughly aligned and in range
+		entry["fire_cd"] -= delta
+		var aligned := fwd.dot(to_target.normalized()) > 0.965 if dist > 1.0 else false
+		if aligned and dist < 340.0 and dist > 35.0 and entry["fire_cd"] <= 0.0:
+			entry["fire_cd"] = randf_range(0.55, 1.15)
+			for burst in range(3):
+				var spread := Vector3(randf_range(-0.012, 0.012), randf_range(-0.012, 0.012), 0)
+				_fire_projectile(node.position + fwd * 5.0, (fwd + spread).normalized() * 400.0, entry["faction"])
+
+func _fire_projectile(pos: Vector3, vel: Vector3, faction: String) -> void:
+	for p in projectiles:
+		if not p["active"]:
+			p["active"] = true
+			p["vel"] = vel
+			p["life"] = 2.6
+			p["faction"] = faction
+			var n := p["node"] as MeshInstance3D
+			n.position = pos
+			n.visible = true
+			if vel.length() > 1.0:
+				n.global_transform.basis = Basis.looking_at(vel.normalized(), Vector3.UP)
+			return
+
+func _step_projectiles(delta: float) -> void:
+	for p in projectiles:
+		if not p["active"]:
+			continue
+		p["life"] -= delta
+		var n := p["node"] as MeshInstance3D
+		n.position += (p["vel"] as Vector3) * delta
+		if p["life"] <= 0.0 or n.position.y < 0.0:
+			p["active"] = false
+			n.visible = false
+			continue
+		# hits
+		if p["faction"] == "german" and in_plane and n.position.distance_to(plane.position) < 6.5:
+			p["active"] = false
+			n.visible = false
+			damage_plane(2.2, "hit")
+			continue
+		for entry in ai_planes:
+			if entry["alive"] and entry["faction"] != p["faction"] and n.position.distance_to((entry["node"] as Node3D).position) < 7.0:
+				p["active"] = false
+				n.visible = false
+				damage_ai(entry, 9.0)
+				break
+
+func damage_ai(entry: Dictionary, amount: float) -> void:
+	entry["health"] -= amount
+	if entry["health"] <= 0.0 and entry["alive"]:
+		entry["alive"] = false
+		(entry["smoke"] as CPUParticles3D).emitting = true
+		if entry["faction"] == "german":
+			kills += 1
+			_radio("Wingman: Splash one! %d down." % kills)
+			if kills >= 3 and stage == Stage.COMBAT:
+				stage = Stage.RETURN
+				_set_objective("Return to base (south) and land on the runway - G gear, B brake")
+				_radio("Command: Sky is clear. Return to base and land, Volkov.")
+
+func _update_cameras_hud(delta: float) -> void:
+	_radio_t -= delta
+	if _radio_t <= 0.0:
+		radio_label.text = ""
+	if in_plane:
+		if external_cam:
+			chase_cam.current = true
+			var back := plane.global_transform.basis.z
+			chase_cam.global_position = plane.global_position + back * 24.0 + Vector3.UP * 6.0
+			chase_cam.look_at(plane.global_position + (-back) * 40.0, Vector3.UP)
+		else:
+			cockpit_cam.current = true
+			cockpit_cam.position = Vector3(0, 0.95, 0.35) + Vector3(0, sin(Time.get_ticks_msec() * 0.05) * 0.006 * throttle, 0)
+		var heading := int(rad_to_deg(atan2(-plane.global_transform.basis.z.x, plane.global_transform.basis.z.z)))
+		if heading < 0: heading += 360
+		hud.text = "IAS %d km/h   ALT %d m   HDG %03d\nTHR %d%%  RPM %d  GEAR %s\nAMMO %d  HULL %d%%  KILLS %d%s" % [
+			int(speed * 3.6), int(maxf(plane.position.y - 1.2, 0)), heading,
+			int(throttle * 100), int(600 + throttle * 1900), "DOWN" if gear_down else "UP",
+			ammo, int(maxf(plane_health, 0)), kills, "\n!! STALL !!" if _stall else ""]
+	else:
+		walk_cam.current = true
+		walk_cam.global_position = player_pos
+		walk_cam.rotation = Vector3(walk_pitch, walk_yaw, 0)
+		var d := player_pos.distance_to(plane.position)
+		hud.text = "WASD walk, mouse look, SHIFT run\n" + ("Press E to board your Yak-1" if d < 16.0 else "Your Yak-1 is %.0f m away" % d)
+	if stage == Stage.BOARD and in_plane and engine_on:
+		stage = Stage.TAKEOFF
+		_set_objective("Throttle up (W), steer with A/D, pull up (DOWN arrow / mouse) past 110 km/h")
+
+## Headless-test helper: board + start without input devices.
+func debug_board_and_start() -> void:
+	player_pos = plane.position + Vector3(5, 0.5, 0)
+	board_plane()
+	start_engine()
+	stage = Stage.TAKEOFF
