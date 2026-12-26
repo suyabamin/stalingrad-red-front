@@ -10,6 +10,8 @@ var pedal_l: Node3D
 var pedal_r: Node3D
 var horizon_ball: MeshInstance3D
 var compass_card: Node3D
+var detail_count := 0 # small detail pieces added (rivets, switches, cables...)
+var _rivets: Array[Vector3] = []
 var _mats := {}
 
 func _mat(n: String, c: Color, rough: float = 0.8, emission: float = 0.0) -> StandardMaterial3D:
@@ -73,18 +75,31 @@ func _label(parent: Node3D, pos: Vector3, text: String, size: int = 48) -> void:
 	l.position = pos
 	parent.add_child(l)
 
-## One round gauge: rim, dark face, tick marks, label, needle pivot.
-func _gauge(gname: String, pos: Vector3, label: String, radius: float = 0.085) -> void:
+## One round gauge: rim, dark face, ticks, numbers, bezel screws, needle.
+func _gauge(gname: String, pos: Vector3, label: String, radius: float = 0.085, nums: Array = []) -> void:
 	var metal := _mat("metal", Color(0.35, 0.36, 0.37), 0.4)
 	var face := _mat("face", Color(0.06, 0.065, 0.07), 0.35)
 	var tick := _mat("tick", Color(0.9, 0.88, 0.78), 0.4)
 	_cyl(self, pos, radius, 0.035, metal, Vector3(PI / 2 - 0.18, 0, 0))
 	_cyl(self, pos + Vector3(0, 0.004, 0.014), radius * 0.86, 0.038, face, Vector3(PI / 2 - 0.18, 0, 0))
-	for i in range(9):
-		var a := lerpf(2.25, -2.25, float(i) / 8.0)
-		var tp := pos + Vector3(-sin(a) * radius * 0.68, cos(a) * radius * 0.68, 0.036)
-		var t := _box(self, tp, Vector3(0.008, radius * 0.22, 0.006), tick)
+	for i in range(25): # minor ticks
+		var a := lerpf(2.25, -2.25, float(i) / 24.0)
+		var major := i % 3 == 0
+		var tp := pos + Vector3(-sin(a) * radius * 0.7, cos(a) * radius * 0.7, 0.036)
+		var t := _box(self, tp, Vector3(0.007 if major else 0.004, radius * (0.2 if major else 0.1), 0.006), tick)
 		t.rotation.z = a
+		detail_count += 1
+	for i in range(4): # red warning arc at top of scale
+		var a := lerpf(-1.7, -2.2, float(i) / 3.0)
+		var tp := pos + Vector3(-sin(a) * radius * 0.78, cos(a) * radius * 0.78, 0.036)
+		var t := _box(self, tp, Vector3(0.01, radius * 0.14, 0.006), _mat("redmark", Color(0.8, 0.16, 0.1), 0.4))
+		t.rotation.z = a
+	for i in range(nums.size()): # printed numbers around the dial
+		var a := lerpf(2.25, -2.25, float(i) / maxf(1.0, float(nums.size() - 1)))
+		_label(self, pos + Vector3(-sin(a) * radius * 0.48, cos(a) * radius * 0.48, 0.04), str(nums[i]), 30)
+	for sx in [-1.0, 1.0]: # bezel screws
+		for sy in [-1.0, 1.0]:
+			_rivets.append(pos + Vector3(sx * radius * 0.92, sy * radius * 0.92, 0.03))
 	var pivot := Node3D.new()
 	pivot.position = pos + Vector3(0, 0, 0.04)
 	pivot.rotation.x = -0.18
@@ -121,23 +136,23 @@ func _ready() -> void:
 	var dash := _box(self, Vector3(0, 0.72, -0.56), Vector3(1.14, 0.82, 0.09), panel)
 	dash.rotation.x = -0.18
 	# centre cluster (reference: airspeed / horizon / climb on top row)
-	_gauge("airspeed", Vector3(-0.2, 0.94, -0.5), "KM/H", 0.095)
+	_gauge("airspeed", Vector3(-0.2, 0.94, -0.5), "KM/H", 0.095, ["0","1","2","3","4","5"])
 	_gauge("horizon", Vector3(0.02, 0.94, -0.5), "HORIZON", 0.095)
-	_gauge("variometer", Vector3(0.24, 0.94, -0.5), "CLIMB", 0.085)
-	_gauge("altimeter", Vector3(-0.2, 0.68, -0.46), "ALT M", 0.08)
+	_gauge("variometer", Vector3(0.24, 0.94, -0.5), "CLIMB", 0.085, ["-","0","+"])
+	_gauge("altimeter", Vector3(-0.2, 0.68, -0.46), "ALT M", 0.08, ["0","2","4","6","8"])
 	_gauge("turn", Vector3(0.24, 0.68, -0.46), "TURN", 0.085)
 	# left column
 	_gauge("oxygen", Vector3(-0.46, 0.9, -0.5), "OXY", 0.062)
 	_gauge("clock", Vector3(-0.46, 0.68, -0.46), "CLOCK", 0.07)
 	_gauge("trim", Vector3(-0.46, 0.47, -0.43), "TRIM", 0.055)
 	# right column (reference: big RPM top right, boost/oil/rad below)
-	_gauge("rpm", Vector3(0.47, 0.96, -0.5), "RPM", 0.09)
+	_gauge("rpm", Vector3(0.47, 0.96, -0.5), "RPM x100", 0.09, ["0","5","10","15","20","25"])
 	_gauge("boost", Vector3(0.47, 0.74, -0.46), "BOOST", 0.062)
-	_gauge("temp", Vector3(0.4, 0.54, -0.43), "OIL C", 0.055)
+	_gauge("temp", Vector3(0.4, 0.54, -0.43), "OIL C", 0.055, ["0","70","140"])
 	_gauge("radtemp", Vector3(0.53, 0.54, -0.43), "RAD C", 0.055)
 	# bottom row
-	_gauge("fuel", Vector3(-0.2, 0.44, -0.42), "FUEL", 0.06)
-	_gauge("ammo", Vector3(0.02, 0.44, -0.42), "AMMO", 0.06)
+	_gauge("fuel", Vector3(-0.2, 0.44, -0.42), "FUEL", 0.06, ["0","1/2","F"])
+	_gauge("ammo", Vector3(0.02, 0.44, -0.42), "AMMO", 0.06, ["0","1/2","F"])
 	_gauge("pressure", Vector3(-0.34, 0.44, -0.42), "PRESS", 0.05)
 	# placards + switches like reference panel
 	for px in [-0.34, 0.36]:
@@ -241,6 +256,167 @@ func _ready() -> void:
 			lv.rotation.x = 0.4
 			_ell(self, Vector3(sx * 0.92, 0.82, -0.03 + i * 0.22), Vector3(0.032, 0.032, 0.032), _mat("grip", Color(0.13, 0.11, 0.09), 0.7))
 	_box(self, Vector3(0, 1.47, -0.74), Vector3(0.2, 0.08, 0.025), metal) # mirror
+	_details()
+
+## --- detail pass: rivets, switches, placards, cables, wear (original) ---
+func _seg(a: Vector3, b: Vector3, r: float, mat: Material) -> void:
+	var d := b - a
+	var mi := _cyl(self, (a + b) * 0.5, r, d.length(), mat)
+	mi.look_at_from_position((a + b) * 0.5, b, Vector3.UP)
+	mi.rotation_degrees.x += 90.0
+	detail_count += 1
+
+func _cable(pts: Array, r: float, mat: Material) -> void:
+	for i in range(pts.size() - 1):
+		_seg(pts[i], pts[i + 1], r, mat)
+
+func _placard(pos: Vector3, size: Vector2, title: String, lines: Array, rot_y: float = 0.0) -> void:
+	var holder := Node3D.new()
+	holder.position = pos
+	holder.rotation.y = rot_y
+	add_child(holder)
+	_box(holder, Vector3.ZERO, Vector3(size.x, size.y, 0.012), _mat("placard", Color(0.8, 0.77, 0.66), 0.6))
+	_label(holder, Vector3(0, size.y * 0.32, 0.012), title, 34)
+	for i in range(lines.size()):
+		_label(holder, Vector3(0, size.y * 0.05 - i * 0.035, 0.012), str(lines[i]), 26)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			_rivets.append(pos + Vector3(sx * size.x * 0.44, sy * size.y * 0.4, 0.01).rotated(Vector3.UP, rot_y))
+	detail_count += 1
+
+func _toggle(pos: Vector3, on: bool) -> void:
+	_cyl(self, pos, 0.016, 0.02, _mat("metal", Color(0.35, 0.36, 0.37), 0.4), Vector3(PI / 2 - 0.18, 0, 0))
+	var lever := _cyl(self, pos + Vector3(0, 0.018 if on else -0.018, 0.035), 0.007, 0.055, _mat("steel", Color(0.6, 0.62, 0.64), 0.3))
+	lever.rotation.x = 0.9 if on else 2.2
+	_ell(self, pos + Vector3(0, 0.04 if on else -0.04, 0.055), Vector3(0.013, 0.013, 0.013), _mat("grip", Color(0.13, 0.11, 0.09), 0.7))
+	detail_count += 1
+
+func _details() -> void:
+	var tub := _mat("tub", Color(0.36, 0.42, 0.3), 0.8)
+	var dark := _mat("panel", Color(0.05, 0.055, 0.05), 0.5)
+	var metal := _mat("metal", Color(0.35, 0.36, 0.37), 0.4)
+	var steel := _mat("steel", Color(0.6, 0.62, 0.64), 0.3)
+	var rubber := _mat("rubber", Color(0.1, 0.1, 0.1), 0.95)
+	var copper := _mat("copper", Color(0.55, 0.32, 0.16), 0.45)
+	var worn := _mat("worn", Color(0.52, 0.5, 0.42), 0.9) # chipped paint / scuffs
+	var scuff := _mat("scuff", Color(0.16, 0.15, 0.13), 0.95)
+	# panel perimeter screws + placards with printed warnings
+	for i in range(11):
+		_rivets.append(Vector3(-0.52 + i * 0.104, 1.11, -0.55))
+		_rivets.append(Vector3(-0.52 + i * 0.104, 0.33, -0.43))
+	for i in range(6):
+		_rivets.append(Vector3(-0.55, 0.4 + i * 0.13, -0.46))
+		_rivets.append(Vector3(0.55, 0.4 + i * 0.13, -0.46))
+	_placard(Vector3(-0.34, 1.08, -0.53), Vector2(0.2, 0.08), "MAX SPEED", ["DIVE 650 KM/H"])
+	_placard(Vector3(0.36, 1.08, -0.53), Vector2(0.2, 0.08), "WARNING", ["GEAR DOWN < 220"])
+	_placard(Vector3(-0.46, 0.33, -0.42), Vector2(0.16, 0.07), "MAGNETO", ["1  2  BOTH"])
+	# toggle switch rows + circuit breakers under the gauges
+	var sw_labels := ["PITOT", "LIGHTS", "RADIO", "PUMP", "GUNS", "BOMBS"]
+	for i in range(6):
+		var x := -0.42 + i * 0.17
+		_toggle(Vector3(x, 0.27, -0.42), i % 2 == 0)
+		_label(self, Vector3(x, 0.2, -0.42), sw_labels[i], 24)
+	for i in range(8):
+		_cyl(self, Vector3(0.3 + (i % 4) * 0.07, 0.3 - (i / 4) * 0.07, -0.42), 0.018, 0.025, rubber, Vector3(PI / 2 - 0.18, 0, 0))
+		detail_count += 1
+	_label(self, Vector3(0.4, 0.16, -0.42), "FUSES", 24)
+	# gunsight detail: dials, knobs, cable, reticle cross lines
+	for sx in [-0.09, 0.09]:
+		_cyl(self, Vector3(sx, 1.02, -0.7), 0.035, 0.03, steel, Vector3(0, 0, PI / 2))
+		for i in range(6):
+			_rivets.append(Vector3(sx, 1.02 + sin(i * TAU / 6.0) * 0.03, -0.7 + cos(i * TAU / 6.0) * 0.03))
+	_label(self, Vector3(0, 0.98, -0.6), "SIGHT", 26)
+	_cable([Vector3(0.06, 0.95, -0.72), Vector3(0.18, 0.8, -0.62), Vector3(0.3, 0.55, -0.5), Vector3(0.42, 0.35, -0.44)], 0.012, rubber)
+	var ret := _mat("reticle", Color(1, 0.9, 0.6), 0.3, 1.4)
+	_box(self, Vector3(0, 1.3, -0.805), Vector3(0.2, 0.004, 0.004), ret)
+	_box(self, Vector3(0, 1.3, -0.805), Vector3(0.004, 0.2, 0.004), ret)
+	# stick boot gaiter rings + floor ribs, heel plates, wear
+	for i in range(4):
+		_cyl(self, Vector3(0, 0.05 + i * 0.045, -0.02), 0.11 - i * 0.018, 0.04, rubber)
+	for i in range(7):
+		_box(self, Vector3(-0.42 + i * 0.14, 0.045, 0.1), Vector3(0.05, 0.012, 1.7), scuff)
+		detail_count += 1
+	for sx in [-0.2, 0.2]:
+		_box(self, Vector3(sx, 0.05, -0.32), Vector3(0.24, 0.015, 0.34), worn)
+		for i in range(4): # pedal ribs + toe strap
+			_box(self, Vector3(sx, 0.1 + i * 0.08, -0.56 + i * 0.035), Vector3(0.17, 0.02, 0.02), steel)
+		_box(self, Vector3(sx, 0.34, -0.44), Vector3(0.18, 0.05, 0.02), _mat("leather", Color(0.3, 0.19, 0.11), 0.9))
+	_seg(Vector3(-0.2, 0.16, -0.48), Vector3(0.2, 0.16, -0.48), 0.02, steel) # pedal torque tube
+	# side walls: ribs, cables, pipes, oxygen hose, radio, map case
+	for sx in [-0.49, 0.49]:
+		for i in range(5):
+			_box(self, Vector3(sx, 0.48, -0.75 + i * 0.42), Vector3(0.03, 0.95, 0.05), tub)
+			detail_count += 1
+		_cable([Vector3(sx, 0.88, -0.8), Vector3(sx, 0.82, -0.2), Vector3(sx, 0.86, 0.4), Vector3(sx, 0.8, 0.95)], 0.014, rubber)
+		_cable([Vector3(sx, 0.78, -0.8), Vector3(sx, 0.74, 0.0), Vector3(sx, 0.78, 0.95)], 0.01, copper)
+		for i in range(9): # cable clamps
+			_rivets.append(Vector3(sx, 0.85, -0.75 + i * 0.21))
+		for i in range(6): # paint wear patches on sills
+			_box(self, Vector3(sx * 0.92, 1.02, -0.8 + i * 0.34), Vector3(0.13, 0.008, 0.12), worn)
+			detail_count += 1
+	# oxygen hose (corrugated rings) right wall + regulator box
+	for i in range(10):
+		var t := float(i) / 9.0
+		_cyl(self, Vector3(0.46, lerpf(0.95, 0.55, t), lerpf(-0.45, 0.25, t)), 0.032, 0.035, rubber, Vector3(0.9, 0, 0))
+		detail_count += 1
+	_box(self, Vector3(0.47, 0.98, -0.5), Vector3(0.08, 0.14, 0.14), dark)
+	_label(self, Vector3(0.42, 0.98, -0.5), "O2", 30)
+	# radio box + knobs left rear, map case right rear
+	_box(self, Vector3(-0.46, 0.42, 0.78), Vector3(0.1, 0.34, 0.42), dark)
+	for i in range(3):
+		_cyl(self, Vector3(-0.4, 0.52 - i * 0.11, 0.68), 0.032, 0.03, steel, Vector3(0, 0, PI / 2))
+	_label(self, Vector3(-0.4, 0.64, 0.78), "RADIO", 26)
+	_box(self, Vector3(0.47, 0.45, 0.72), Vector3(0.06, 0.4, 0.34), _mat("leather", Color(0.3, 0.19, 0.11), 0.9))
+	_box(self, Vector3(0.435, 0.55, 0.72), Vector3(0.015, 0.2, 0.26), _mat("placard", Color(0.8, 0.77, 0.66), 0.6))
+	# throttle quadrant: gate slots + mixture/prop levers with colour knobs
+	for i in range(5):
+		_box(self, Vector3(-0.47, 0.605, -0.24 + i * 0.13), Vector3(0.13, 0.012, 0.03), steel)
+	var knob_cols := [Color(0.75, 0.18, 0.12), Color(0.2, 0.35, 0.75)]
+	for i in range(2):
+		var lv := _cyl(self, Vector3(-0.47, 0.62, 0.32 + i * 0.16), 0.016, 0.24, metal)
+		lv.rotation.x = 0.45
+		_ell(self, Vector3(-0.47, 0.74, 0.26 + i * 0.16), Vector3(0.045, 0.04, 0.07), _mat("knob%d" % i, knob_cols[i], 0.5))
+	_label(self, Vector3(-0.4, 0.62, 0.4), "MIX PROP", 24)
+	# seat detail: cushion seams, parachute pack, harness buckle + adjusters
+	for i in range(3):
+		_box(self, Vector3(-0.18 + i * 0.18, 0.34, 0.72), Vector3(0.02, 0.02, 0.52), scuff)
+	_box(self, Vector3(0, 0.42, 0.9), Vector3(0.46, 0.34, 0.12), _mat("harness", Color(0.44, 0.39, 0.25), 0.9))
+	_box(self, Vector3(0, 0.62, 0.83), Vector3(0.11, 0.11, 0.035), steel) # buckle
+	for sx in [-0.16, 0.16]:
+		_box(self, Vector3(sx, 0.95, 0.9), Vector3(0.13, 0.09, 0.03), steel)
+	_placard(Vector3(0, 1.32, 0.98), Vector2(0.3, 0.1), "IL-2", ["NO STEP"])
+	# canopy rails, sliding handle, latch, windscreen bolts, mirror bracket
+	for sx in [-0.52, 0.52]:
+		_box(self, Vector3(sx, 1.04, 0.1), Vector3(0.035, 0.03, 1.9), steel)
+		for i in range(8):
+			_rivets.append(Vector3(sx, 1.06, -0.75 + i * 0.24))
+		_seg(Vector3(sx, 1.12, 0.42), Vector3(sx, 1.12, 0.62), 0.014, steel)
+	_box(self, Vector3(0.3, 1.06, -0.68), Vector3(0.1, 0.04, 0.16), metal) # latch
+	for i in range(9):
+		_rivets.append(Vector3(-0.42 + i * 0.105, 1.5, -0.82))
+	_seg(Vector3(0, 1.52, -0.8), Vector3(0, 1.44, -0.75), 0.012, steel)
+	# compass cardinal letters
+	_label(self, Vector3(0, 0.39, -0.26), "N", 28)
+	_label(self, Vector3(0.09, 0.3, -0.26), "E", 28)
+	_label(self, Vector3(-0.09, 0.3, -0.26), "W", 28)
+	# flush rivets/screws as ONE MultiMesh (performance)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var sm := SphereMesh.new()
+	sm.radius = 0.011
+	sm.height = 0.022
+	sm.radial_segments = 8
+	sm.rings = 4
+	sm.material = steel
+	mm.mesh = sm
+	mm.instance_count = _rivets.size()
+	for i in range(_rivets.size()):
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, _rivets[i]))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "CockpitRivets"
+	mmi.multimesh = mm
+	add_child(mmi)
+	detail_count += _rivets.size()
 
 func _glass() -> StandardMaterial3D:
 	if _mats.has("glass"):

@@ -33,5 +33,7 @@ func _ready() -> void:
 	_check("pedal responds to yaw", absf(cp.pedal_l.position.z + 0.5) > 0.03)
 	_check("throttle lever forward", cp.throttle_lever.position.z < 0.0)
 	_check("cockpit camera current", m.cockpit_cam.current)
+	_check("cockpit detail pieces >300", cp.detail_count > 300)
+	_check("rivets multimesh present", cp.get_node_or_null("CockpitRivets") != null)
 	print("IL2 COCKPIT CHECK: %d passed, %d failed" % [_p, _f])
 	get_tree().quit(0 if _f == 0 else 1)
