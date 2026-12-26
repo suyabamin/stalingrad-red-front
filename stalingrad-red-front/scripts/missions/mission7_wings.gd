@@ -450,6 +450,7 @@ func _build_cameras() -> void:
 ## Original Il-2-inspired cockpit (scripts/air/il2_cockpit.gd).
 func _build_cockpit() -> void:
 	cockpit = Il2Cockpit.new()
+	cockpit.position.z = -0.3
 	plane.add_child(cockpit)
 	cockpit_group = cockpit
 	stick_node = cockpit.stick_node
@@ -835,9 +836,10 @@ func _update_cameras_hud(delta: float) -> void:
 	if _radio_t <= 0.0:
 		radio_label.text = ""
 	if in_plane:
-		var interior := plane.find_child("Interior_Interior_0", true, false) as Node3D
-		if interior:
-			interior.visible = external_cam
+		for part_name in ["Interior_Interior_0", "Cube_Material.002_0", "Cables_Cables_0"]:
+			var part := plane.find_child(part_name, true, false) as Node3D
+			if part:
+				part.visible = external_cam
 		if external_cam:
 			chase_cam.current = true
 			var back := plane.global_transform.basis.z
@@ -846,8 +848,8 @@ func _update_cameras_hud(delta: float) -> void:
 		else:
 			cockpit_cam.current = true
 			var vib := sin(Time.get_ticks_msec() * 0.055) * 0.007 * throttle if engine_on else 0.0
-			cockpit_cam.position = Vector3(0, 1.42, 0.42) + Vector3(vib * 0.4, vib, 0)
-			cockpit_cam.rotation = Vector3(_head.y - 0.07, _head.x, 0)
+			cockpit_cam.position = Vector3(0, 1.42, -0.14) + Vector3(vib * 0.4, vib, 0)
+			cockpit_cam.rotation = Vector3(_head.y - 0.32, _head.x, 0)
 			if cockpit_group:
 				cockpit_group.position.y = vib * 0.55
 			var heading0 := int(rad_to_deg(atan2(-plane.global_transform.basis.z.x, plane.global_transform.basis.z.z)))
