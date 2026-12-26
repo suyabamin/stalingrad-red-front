@@ -78,6 +78,7 @@ var engine_temp := 15.0
 var _ctl := Vector3.ZERO # pitch, roll, yaw input -1..1
 var _head := Vector2.ZERO # cockpit look yaw/pitch (hold right mouse)
 var _prev_y := 1.2
+var city_stats := {"buildings": 0, "windows": 0, "chimneys": 0, "trees": 0}
 
 func _mat(name: String, color: Color, rough: float = 0.85) -> StandardMaterial3D:
 	if _mats.has(name):
@@ -241,7 +242,7 @@ func _build_environment() -> void:
 	var city_mats: Array = []
 	# Tint duplicates so buildings keep brick/concrete colour even if a
 	# texture ever fails to load (never white boxes again).
-	for spec in [[&"brick", Color(0.58, 0.4, 0.32)], [&"brick_dark", Color(0.46, 0.32, 0.26)], [&"dark_concrete", Color(0.42, 0.4, 0.38)], [&"factory_brick", Color(0.52, 0.36, 0.28)]]:
+	for spec in [[&"brick", Color(0.42, 0.28, 0.21)], [&"brick_dark", Color(0.34, 0.23, 0.18)], [&"dark_concrete", Color(0.3, 0.29, 0.27)], [&"factory_brick", Color(0.38, 0.25, 0.19)]]:
 		var cm := EnvironmentMaterialLibrary.get_material(spec[0]).duplicate() as StandardMaterial3D
 		cm.albedo_color = spec[1]
 		city_mats.append(cm)
@@ -254,11 +255,185 @@ func _build_environment() -> void:
 		_box(self, Vector3(x, h + 0.8, z), Vector3(w + 1.2, 1.6, 17.2), _mat("roof", Color(0.16, 0.13, 0.12)))
 		if i % 3 == 0:
 			_box(self, Vector3(x, h * 0.55, z + 8.15), Vector3(w * 0.72, h * 0.62, 0.3), _mat("windows", Color(0.08, 0.11, 0.14), 0.3))
+	_build_city_detail(rng, city_mats)
 	for i in range(7):
 		var smoke_mat := StandardMaterial3D.new()
 		smoke_mat.albedo_color = Color(0.12, 0.12, 0.13, 0.16)
 		smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_cyl(self, Vector3(-340 + i * 105, 78, -720 + rng.randf_range(-40, 40)), rng.randf_range(6, 11), 150, smoke_mat)
+
+## Dense Stalingrad city north of the airfield: ~250 varied buildings
+## (brick/concrete, flat + pitched roofs, window strips, chimneys,
+## ruined lots), factory halls + tall chimneys west, grain silos by
+## the Volga, a church tower, a river bridge, street grid and avenue
+## trees. Everything is MultiMesh-batched: hundreds of buildings cost
+## only a handful of draw calls (UHD 620 friendly), no collision.
+func _mm(mesh: Mesh, mat: Material, transforms: Array, label: String) -> void:
+	if transforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		mm.set_instance_transform(i, transforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = label
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+
+func _xf(pos: Vector3, size: Vector3, rot := Vector3.ZERO) -> Transform3D:
+	return Transform3D(Basis.from_euler(rot).scaled(size), pos)
+
+func _build_city_detail(rng: RandomNumberGenerator, city_mats: Array) -> void:
+	var unit_box := BoxMesh.new()
+	unit_box.size = Vector3.ONE
+	var unit_cyl := CylinderMesh.new()
+	unit_cyl.top_radius = 0.5
+	unit_cyl.bottom_radius = 0.5
+	unit_cyl.height = 1.0
+	unit_cyl.radial_segments = 12
+	var unit_sphere := SphereMesh.new()
+	unit_sphere.radius = 0.5
+	unit_sphere.height = 1.0
+	unit_sphere.radial_segments = 10
+	unit_sphere.rings = 6
+	var bodies: Array = [[], [], [], []]
+	var roofs: Array = []
+	var windows: Array = []
+	var chimneys: Array = []
+	var rubble: Array = []
+	var roads: Array = []
+	# Street grid: avenues running north + cross streets.
+	for i in range(11):
+		roads.append(_xf(Vector3(-740 + i * 92, 0.05, -730), Vector3(13, 0.1, 560)))
+	for i in range(10):
+		roads.append(_xf(Vector3(-280, 0.05, -470 - i * 58), Vector3(980, 0.1, 11)))
+	# Building blocks between the streets.
+	for col in range(20):
+		for row in range(11):
+			var x := -718.0 + col * 46.0 + rng.randf_range(-3, 3)
+			var z := -492.0 - row * 58.0 + rng.randf_range(-3, 3)
+			if x > 195.0:
+				continue # keep the river bank clear
+			if rng.randf() < 0.13:
+				# Bombed-out lot: rubble mound + broken wall stubs.
+				rubble.append(_xf(Vector3(x, 1.1, z), Vector3(rng.randf_range(20, 30), 2.2, rng.randf_range(18, 28)), Vector3(0, rng.randf_range(-0.4, 0.4), 0)))
+				bodies[rng.randi() % 4].append(_xf(Vector3(x - 9, 3.2, z), Vector3(2.2, 6.4, 20)))
+				bodies[rng.randi() % 4].append(_xf(Vector3(x + 8, 2.2, z + 6), Vector3(16, 4.4, 2.2)))
+				continue
+			var centre := clampf(1.0 - absf(x + 160.0) / 620.0, 0.0, 1.0)
+			var h := rng.randf_range(13, 30) + centre * rng.randf_range(0, 30)
+			var ruined := rng.randf() < 0.22
+			if ruined:
+				h *= rng.randf_range(0.45, 0.7)
+			var w := rng.randf_range(24, 38)
+			var d := rng.randf_range(22, 36)
+			bodies[rng.randi() % 4].append(_xf(Vector3(x, h * 0.5, z), Vector3(w, h, d)))
+			city_stats["buildings"] += 1
+			if ruined:
+				# Jagged broken top slab, tilted.
+				roofs.append(_xf(Vector3(x + rng.randf_range(-4, 4), h + 0.7, z), Vector3(w * 0.55, 1.6, d * 0.8), Vector3(0, 0, rng.randf_range(-0.09, 0.09))))
+				rubble.append(_xf(Vector3(x, 0.8, z + d * 0.62), Vector3(w * 0.8, 1.6, 7)))
+			elif rng.randf() < 0.45:
+				# Pitched roof: two sloped slabs.
+				var rh := rng.randf_range(3.0, 5.5)
+				var slope := atan2(rh, d * 0.5)
+				var slab := sqrt(rh * rh + d * d * 0.25) + 1.0
+				roofs.append(_xf(Vector3(x, h + rh * 0.5, z - d * 0.25), Vector3(w + 1.4, 0.5, slab), Vector3(slope, 0, 0)))
+				roofs.append(_xf(Vector3(x, h + rh * 0.5, z + d * 0.25), Vector3(w + 1.4, 0.5, slab), Vector3(-slope, 0, 0)))
+			else:
+				roofs.append(_xf(Vector3(x, h + 0.7, z), Vector3(w + 1.4, 1.4, d + 1.4)))
+			# Window strips on the south face, one per floor.
+			var floors := int(h / 4.2)
+			for f in range(floors):
+				if rng.randf() < 0.18:
+					continue
+				windows.append(_xf(Vector3(x, 3.0 + f * 4.2, z + d * 0.5 + 0.16), Vector3(w * rng.randf_range(0.6, 0.85), 1.9, 0.3)))
+				city_stats["windows"] += 1
+			# Rooftop chimneys / vents.
+			for c in range(rng.randi_range(0, 2)):
+				chimneys.append(_xf(Vector3(x + rng.randf_range(-w * 0.35, w * 0.35), h + 2.2, z + rng.randf_range(-d * 0.3, d * 0.3)), Vector3(1.6, 4.4, 1.6)))
+				city_stats["chimneys"] += 1
+	# Factory district (west): long halls, sawtooth roofs, tall chimneys.
+	var factory_chimneys: Array = []
+	for i in range(6):
+		var fx := -830.0 + (i % 2) * 95.0
+		var fz := -560.0 - int(i / 2) * 150.0
+		bodies[3].append(_xf(Vector3(fx, 11, fz), Vector3(84, 22, 46)))
+		city_stats["buildings"] += 1
+		for s in range(5):
+			roofs.append(_xf(Vector3(fx - 32 + s * 16, 24.5, fz), Vector3(15, 0.6, 48), Vector3(0, 0, 0.32)))
+		for f in range(4):
+			windows.append(_xf(Vector3(fx, 4.5 + f * 4.6, fz + 23.2), Vector3(72, 2.4, 0.3)))
+		factory_chimneys.append(_xf(Vector3(fx + 48, 38, fz - 14), Vector3(7, 76, 7)))
+		factory_chimneys.append(_xf(Vector3(fx + 48, 30, fz + 16), Vector3(5.5, 60, 5.5)))
+		city_stats["chimneys"] += 2
+	# Grain elevator + silos on the Volga bank (Stalingrad landmark).
+	bodies[2].append(_xf(Vector3(168, 30, -640), Vector3(26, 60, 30)))
+	roofs.append(_xf(Vector3(168, 61.5, -640), Vector3(28, 3, 32)))
+	city_stats["buildings"] += 1
+	var silos: Array = []
+	for i in range(6):
+		silos.append(_xf(Vector3(140 + (i % 3) * 17, 19, -592 - int(i / 3) * 19), Vector3(15, 38, 15)))
+	# Church: nave, tower, spire, dome.
+	bodies[0].append(_xf(Vector3(-96, 10, -586), Vector3(30, 20, 44)))
+	roofs.append(_xf(Vector3(-96, 23, -597), Vector3(32, 0.6, 26), Vector3(0.5, 0, 0)))
+	roofs.append(_xf(Vector3(-96, 23, -575), Vector3(32, 0.6, 26), Vector3(-0.5, 0, 0)))
+	bodies[0].append(_xf(Vector3(-96, 26, -560), Vector3(11, 52, 11)))
+	city_stats["buildings"] += 1
+	var spire := CylinderMesh.new()
+	spire.top_radius = 0.02
+	spire.bottom_radius = 0.5
+	spire.height = 1.0
+	spire.radial_segments = 10
+	_mm(spire, _mat("spire", Color(0.16, 0.3, 0.26), 0.6), [_xf(Vector3(-96, 60, -560), Vector3(13, 17, 13))], "CityChurchSpire")
+	_mm(unit_sphere, _mat("dome", Color(0.2, 0.36, 0.3), 0.5), [_xf(Vector3(-96, 29, -592), Vector3(17, 13, 17))], "CityChurchDome")
+	for f in range(5):
+		windows.append(_xf(Vector3(-96, 8 + f * 9.0, -554.3), Vector3(3.2, 5.0, 0.3)))
+	# Volga bridge: deck, piers, truss sides, end towers.
+	var bridge: Array = [_xf(Vector3(335, 13, -640), Vector3(330, 2.4, 15))]
+	for i in range(6):
+		bridge.append(_xf(Vector3(205 + i * 52, 5.5, -640), Vector3(7, 11, 11)))
+	for side in [-7.2, 7.2]:
+		bridge.append(_xf(Vector3(335, 18.5, -640 + side), Vector3(330, 1.2, 1.2)))
+		for i in range(16):
+			bridge.append(_xf(Vector3(185 + i * 20, 16, -640 + side), Vector3(1.1, 6.5, 1.1), Vector3(0, 0, 0.5 if i % 2 == 0 else -0.5)))
+	_mm(unit_box, _mat("bridge_steel", Color(0.24, 0.27, 0.29), 0.55), bridge, "CityBridge")
+	bodies[2].append(_xf(Vector3(196, 17, -640), Vector3(12, 34, 20)))
+	bodies[2].append(_xf(Vector3(474, 17, -640), Vector3(12, 34, 20)))
+	# Avenue trees inside the city.
+	var trunks: Array = []
+	var crowns: Array = []
+	for i in range(150):
+		var tx := -740.0 + (i % 11) * 92.0 + (9.0 if i % 2 == 0 else -9.0)
+		var tz := -470.0 - float(i / 11) * 38.0 + rng.randf_range(-6, 6)
+		var th := rng.randf_range(6.0, 10.0)
+		trunks.append(_xf(Vector3(tx, th * 0.3, tz), Vector3(0.7, th * 0.6, 0.7)))
+		crowns.append(_xf(Vector3(tx, th * 0.82, tz), Vector3(rng.randf_range(4.5, 7), th * 0.62, rng.randf_range(4.5, 7))))
+		city_stats["trees"] += 1
+	# Water tower + factory cranes.
+	silos.append(_xf(Vector3(-430, 26, -700), Vector3(13, 13, 13)))
+	factory_chimneys.append(_xf(Vector3(-430, 10, -700), Vector3(3.5, 20, 3.5)))
+	var cranes: Array = []
+	for i in range(3):
+		var cx := -760.0 + i * 70.0
+		cranes.append(_xf(Vector3(cx, 20, -505), Vector3(2.2, 40, 2.2)))
+		cranes.append(_xf(Vector3(cx + 13, 39, -505), Vector3(30, 1.6, 1.6), Vector3(0, 0, 0.18)))
+	_mm(unit_box, _mat("crane", Color(0.3, 0.26, 0.2), 0.6), cranes, "CityCranes")
+	for i in range(4):
+		_mm(unit_box, city_mats[i], bodies[i], "CityBuildings" + str(i))
+	_mm(unit_box, _mat("city_roof", Color(0.11, 0.09, 0.08)), roofs, "CityRoofs")
+	_mm(unit_box, _mat("city_windows", Color(0.07, 0.1, 0.13), 0.3), windows, "CityWindows")
+	_mm(unit_box, _mat("city_chimney", Color(0.4, 0.28, 0.22)), chimneys, "CityChimneys")
+	_mm(unit_cyl, _mat("factory_chimney", Color(0.42, 0.3, 0.24)), factory_chimneys, "CityFactoryChimneys")
+	_mm(unit_cyl, _mat("silo", Color(0.52, 0.5, 0.46)), silos, "CitySilos")
+	_mm(unit_box, _mat("city_rubble", Color(0.36, 0.32, 0.28)), rubble, "CityRubble")
+	_mm(unit_box, _mat("city_road", Color(0.21, 0.2, 0.19)), roads, "CityRoads")
+	_mm(unit_cyl, _mat("trunk", Color(0.24, 0.17, 0.11)), trunks, "CityTreeTrunks")
+	_mm(unit_sphere, _mat("leaf", Color(0.13, 0.28, 0.12)), crowns, "CityTreeCrowns")
 
 ## Procedural grass texture: multi-scale value noise in greens/browns so
 ## the steppe reads as grassland from the air instead of flat cream.

@@ -18,6 +18,9 @@ func _run() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check("airbase built (nodes>80)", m.get_child_count() > 80)
+	_check("dense city buildings %d" % m.city_stats["buildings"], m.city_stats["buildings"] >= 180)
+	_check("city windows/chimneys/trees", m.city_stats["windows"] >= 500 and m.city_stats["chimneys"] >= 60 and m.city_stats["trees"] >= 100)
+	_check("city multimesh batches present", m.get_node_or_null("CityBuildings0") != null and m.get_node_or_null("CityBridge") != null and m.get_node_or_null("CitySilos") != null)
 	_check("starts on foot", not m.in_plane)
 	m.debug_board_and_start()
 	_check("boarded + engine on", m.in_plane and m.engine_on)

@@ -34,6 +34,7 @@ static func dress(root: Node3D, half_width: float, end_z: float, seed_value: int
 	city._root = root
 	city._rng.seed = seed_value
 	city._skyline(half_width, end_z)
+	city._distant_city_ring(half_width, end_z)
 	city._facade_detail(half_width, end_z)
 	city._rubble_and_craters(half_width, end_z)
 	city._sandbags_and_barricades(half_width, end_z)
@@ -124,6 +125,41 @@ func _skyline(half_width: float, end_z: float) -> void:
 		var x: float = -half_width - 8.0 + float(i) * (half_width * 2.0 + 16.0) / 5.0
 		_box("SkylineRuinFar", Vector3(10.0, h, 8.0), Vector3(x, h * 0.5, end_z - 16.0),
 			tones[i % tones.size()])
+
+# Second, taller city row behind the skyline + landmarks (church
+# tower, factory chimneys, silo) so missions 1-6 sit inside a real
+# city, not a single row of ruins. Render-only, static-batched.
+func _distant_city_ring(half_width: float, end_z: float) -> void:
+	var tones := ["brick_dark"]
+	for side in [-1.0, 1.0]:
+		var z := 30.0
+		while z > end_z - 30.0:
+			var depth := _rng.randf_range(12.0, 20.0)
+			var h := _rng.randf_range(14.0, 30.0)
+			var x: float = side * (half_width + _rng.randf_range(34.0, 46.0))
+			var tone: String = tones[_rng.randi() % tones.size()]
+			_box("CityRingBuilding", Vector3(13.0, h, depth), Vector3(x, h * 0.5, z - depth * 0.5), tone)
+			_box("CityRingRoof", Vector3(13.8, 1.2, depth + 0.8), Vector3(x, h + 0.6, z - depth * 0.5), "brick_dark")
+			if _rng.randf() < 0.5:
+				_box("CityRingChimney", Vector3(1.4, 3.6, 1.4),
+					Vector3(x + _rng.randf_range(-3, 3), h + 2.4, z - depth * 0.5), "brick_dark")
+			z -= depth + _rng.randf_range(3.0, 9.0)
+	# Far skyline row behind the final objective, taller.
+	for i in range(9):
+		var h := _rng.randf_range(15.0, 32.0)
+		var x: float = -half_width - 26.0 + float(i) * (half_width * 2.0 + 52.0) / 8.0
+		_box("CityRingFar", Vector3(14.0, h, 10.0), Vector3(x, h * 0.5, end_z - 38.0), tones[i % tones.size()])
+		_box("CityRingFarRoof", Vector3(14.8, 1.2, 10.8), Vector3(x, h + 0.6, end_z - 38.0), "brick_dark")
+	# Landmarks: church tower left, factory chimneys + silo right.
+	_box("CityChurchTower", Vector3(7.0, 30.0, 7.0), Vector3(-half_width - 30.0, 15.0, end_z * 0.55), "brick_dark")
+	_box("CityChurchSpire", Vector3(5.0, 11.0, 5.0), Vector3(-half_width - 30.0, 35.5, end_z * 0.55), "dark_concrete", Vector3(0, 0.78, 0))
+	_box("CityChurchNave", Vector3(11.0, 11.0, 20.0), Vector3(-half_width - 30.0, 5.5, end_z * 0.55 - 14.0), "brick_dark")
+	for i in range(3):
+		_cyl("CityFactoryChimney", 1.9, 42.0 - i * 6.0,
+			Vector3(half_width + 38.0 + i * 9.0, (42.0 - i * 6.0) * 0.5, end_z * 0.45 - i * 16.0), "brick_dark")
+	_box("CityFactoryHall", Vector3(16.0, 13.0, 44.0), Vector3(half_width + 40.0, 6.5, end_z * 0.45 - 8.0), "brick_dark")
+	_cyl("CitySilo", 5.5, 30.0, Vector3(half_width + 34.0, 15.0, end_z * 0.8), "brick_dark")
+	_cyl("CitySilo", 5.5, 26.0, Vector3(half_width + 46.0, 13.0, end_z * 0.8), "brick_dark")
 
 # Window holes, exposed floor slabs and broken caps along the corridor
 # edges so the street reads as bombed apartment blocks, not blank walls.
