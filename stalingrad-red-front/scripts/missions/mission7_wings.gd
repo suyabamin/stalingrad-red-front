@@ -186,11 +186,11 @@ func _build_environment() -> void:
 	# Overnight polish: same dawn-overcast sky/fog/grade as the
 	# campaign missions instead of a flat colour background.
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.3, 0.43, 0.6)
-	sky_mat.sky_horizon_color = Color(0.76, 0.68, 0.56)
+	sky_mat.sky_top_color = Color(0.13, 0.3, 0.52)
+	sky_mat.sky_horizon_color = Color(0.52, 0.6, 0.64)
 	sky_mat.sky_curve = 0.12
 	sky_mat.ground_bottom_color = Color(0.1, 0.1, 0.09)
-	sky_mat.ground_horizon_color = Color(0.4, 0.37, 0.32)
+	sky_mat.ground_horizon_color = Color(0.28, 0.36, 0.22)
 	sky_mat.sun_angle_max = 18.0
 	sky_mat.sun_curve = 0.06
 	var sky := Sky.new()
@@ -198,17 +198,17 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.4
+	env.ambient_light_energy = 0.32
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.52, 0.5, 0.45)
-	env.fog_density = 0.0009
-	env.fog_sky_affect = 0.55
+	env.fog_light_color = Color(0.36, 0.42, 0.47)
+	env.fog_density = 0.00045
+	env.fog_sky_affect = 0.3
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.09
-	env.adjustment_saturation = 0.82
+	env.adjustment_saturation = 1.05
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
@@ -220,10 +220,15 @@ func _build_environment() -> void:
 	sun.directional_shadow_max_distance = 160.0
 	sun.shadow_enabled = true
 	add_child(sun)
-	# ground (snow-dusted steppe)
-	_box(self, Vector3(0, -0.5, -400), Vector3(2400, 1, 2400), _mat("ground", Color(0.42, 0.44, 0.4)))
-	# Volga river to the east
-	_box(self, Vector3(330, 0.02, -400), Vector3(190, 0.1, 2200), _mat("river", Color(0.2, 0.32, 0.42), 0.25))
+	# ground: green steppe grass (procedural texture, not flat cream)
+	_box(self, Vector3(0, -0.5, -700), Vector3(5200, 1, 5200), _grass_material())
+	_build_terrain_detail()
+	# Volga river to the east: deep blue water with sandy banks
+	_box(self, Vector3(330, -0.02, -400), Vector3(214, 0.08, 2200), _mat("bank", Color(0.45, 0.38, 0.26)))
+	var river_mat := EnvironmentMaterialLibrary.get_material(&"water").duplicate() as StandardMaterial3D
+	river_mat.albedo_color = Color(0.35, 0.55, 0.75)
+	river_mat.uv1_scale = Vector3(6, 60, 1)
+	_box(self, Vector3(330, 0.04, -400), Vector3(190, 0.1, 2200), river_mat)
 	# runway along -Z
 	_box(self, Vector3(0, 0.06, -140), Vector3(26, 0.12, 440), _mat("runway", Color(0.23, 0.23, 0.24)))
 	for i in range(22):
@@ -233,15 +238,93 @@ func _build_environment() -> void:
 	# Stalingrad skyline + smoke far north
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1942
-	for i in range(46):
-		var x := -420.0 + i * 19.0 + rng.randf_range(-5, 5)
-		var h := rng.randf_range(14, 52)
-		_box(self, Vector3(x, h * 0.5, -980 + rng.randf_range(-70, 70)), Vector3(rng.randf_range(12, 26), h, 16), _mat("city", Color(0.32, 0.31, 0.3)))
-	for i in range(9):
+	var city_mats: Array = []
+	# Tint duplicates so buildings keep brick/concrete colour even if a
+	# texture ever fails to load (never white boxes again).
+	for spec in [[&"brick", Color(0.58, 0.4, 0.32)], [&"brick_dark", Color(0.46, 0.32, 0.26)], [&"dark_concrete", Color(0.42, 0.4, 0.38)], [&"factory_brick", Color(0.52, 0.36, 0.28)]]:
+		var cm := EnvironmentMaterialLibrary.get_material(spec[0]).duplicate() as StandardMaterial3D
+		cm.albedo_color = spec[1]
+		city_mats.append(cm)
+	for i in range(64):
+		var x := -460.0 + i * 15.0 + rng.randf_range(-4, 4)
+		var h := rng.randf_range(12, 46)
+		var z := -700.0 + rng.randf_range(-90, 90)
+		var w := rng.randf_range(11, 22)
+		_box(self, Vector3(x, h * 0.5, z), Vector3(w, h, 16), city_mats[i % city_mats.size()])
+		_box(self, Vector3(x, h + 0.8, z), Vector3(w + 1.2, 1.6, 17.2), _mat("roof", Color(0.16, 0.13, 0.12)))
+		if i % 3 == 0:
+			_box(self, Vector3(x, h * 0.55, z + 8.15), Vector3(w * 0.72, h * 0.62, 0.3), _mat("windows", Color(0.08, 0.11, 0.14), 0.3))
+	for i in range(7):
 		var smoke_mat := StandardMaterial3D.new()
-		smoke_mat.albedo_color = Color(0.16, 0.15, 0.15, 0.45)
+		smoke_mat.albedo_color = Color(0.12, 0.12, 0.13, 0.16)
 		smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_cyl(self, Vector3(-360 + i * 90, 85, -950 + rng.randf_range(-50, 50)), rng.randf_range(9, 17), 170, smoke_mat)
+		_cyl(self, Vector3(-340 + i * 105, 78, -720 + rng.randf_range(-40, 40)), rng.randf_range(6, 11), 150, smoke_mat)
+
+## Procedural grass texture: multi-scale value noise in greens/browns so
+## the steppe reads as grassland from the air instead of flat cream.
+func _grass_material() -> StandardMaterial3D:
+	if _mats.has("grass"):
+		return _mats["grass"]
+	var size := 256
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1943
+	var coarse: Array = []
+	for i in range(33 * 33):
+		coarse.append(rng.randf())
+	for y in range(size):
+		for x in range(size):
+			var gx := float(x) / size * 32.0
+			var gy := float(y) / size * 32.0
+			var x0 := int(gx) % 32
+			var y0 := int(gy) % 32
+			var fx: float = gx - floorf(gx)
+			var fy: float = gy - floorf(gy)
+			var n: float = lerpf(lerpf(coarse[y0 * 33 + x0], coarse[y0 * 33 + x0 + 1], fx), lerpf(coarse[(y0 + 1) * 33 + x0], coarse[(y0 + 1) * 33 + x0 + 1], fx), fy)
+			var grain := rng.randf() * 0.16
+			var c := Color(0.16 + n * 0.14 + grain, 0.3 + n * 0.2 + grain, 0.1 + n * 0.07)
+			if n > 0.72:
+				c = Color(0.42 + grain, 0.36 + grain, 0.16) # dry patches
+			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.roughness = 0.96
+	m.uv1_scale = Vector3(160, 160, 1)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_mats["grass"] = m
+	return m
+
+## Field patches, dirt roads and tree lines so the terrain has real
+## structure from dogfight altitude (all flat/cheap, no collision).
+func _build_terrain_detail() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 27
+	var field_colors := [Color(0.24, 0.38, 0.14), Color(0.5, 0.42, 0.18), Color(0.34, 0.26, 0.15), Color(0.18, 0.32, 0.16), Color(0.44, 0.34, 0.2)]
+	for i in range(70):
+		var x := rng.randf_range(-900, 180)
+		var z := rng.randf_range(-1050, 320)
+		if absf(x) < 90 and z > -420 and z < 160:
+			continue # keep the airfield clear
+		var patch := _box(self, Vector3(x, 0.03, z), Vector3(rng.randf_range(90, 240), 0.06, rng.randf_range(70, 200)), _mat("field" + str(i % field_colors.size()), field_colors[i % field_colors.size()]))
+		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in range(5):
+		var road := _box(self, Vector3(-520 + i * 190, 0.06, -380), Vector3(9, 0.08, 1500), _mat("dirtroad", Color(0.4, 0.33, 0.23)))
+		road.rotation.y = rng.randf_range(-0.22, 0.22)
+		road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var trunk := _mat("trunk", Color(0.24, 0.17, 0.11))
+	var leaf := _mat("leaf", Color(0.13, 0.28, 0.12))
+	var leaf2 := _mat("leaf2", Color(0.2, 0.36, 0.14))
+	for i in range(150):
+		var along_river := i < 80
+		var x := rng.randf_range(205, 232) if along_river else rng.randf_range(-850, 160)
+		var z := rng.randf_range(-1000, 300)
+		if absf(x) < 100 and z > -420 and z < 160:
+			continue
+		var h := rng.randf_range(5.0, 9.0)
+		_cyl(self, Vector3(x, h * 0.28, z), 0.32, h * 0.56, trunk)
+		var crown := _ellipsoid(self, Vector3(x, h * 0.78, z), Vector3(rng.randf_range(1.8, 2.8), h * 0.34, rng.randf_range(1.8, 2.8)), leaf if i % 2 == 0 else leaf2)
+		crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_airbase() -> void:
 	var brick := _mat("brick", Color(0.45, 0.3, 0.24))
