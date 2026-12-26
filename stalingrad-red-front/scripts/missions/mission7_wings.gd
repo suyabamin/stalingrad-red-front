@@ -1,7 +1,7 @@
 extends Node3D
 const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
 ## Mission 7: Wings Over Stalingrad. Self-contained playable air-combat
-## mission: walk the Soviet airbase, board a Yak-1-style fighter, start
+## mission: walk the Soviet airbase, board the Soviet Il-2-style fighter, start
 ## engine, taxi, take off, dogfight Bf 109-style fighters with wingmen,
 ## return and land. Native GDScript flight controller (Jaysestic could not
 ## be verified as an available Godot framework - see docs).
@@ -13,6 +13,7 @@ const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
 const SynthAudio = preload("res://scripts/core/synth_audio.gd")
 const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
 const ZeppelinScript = preload("res://scripts/air/zeppelin.gd")
+const Il2Cockpit = preload("res://scripts/air/il2_cockpit.gd")
 
 enum Stage { BOARD, TAKEOFF, COMBAT, RETURN, DONE, DEAD }
 
@@ -55,6 +56,12 @@ var cockpit_group: Node3D
 var stick_node: Node3D
 var throttle_lever: Node3D
 var gauge_needles: Array = []
+var cockpit: Node3D
+var fuel := 1.0
+var engine_temp := 15.0
+var _ctl := Vector3.ZERO # pitch, roll, yaw input -1..1
+var _head := Vector2.ZERO # cockpit look yaw/pitch (hold right mouse)
+var _prev_y := 1.2
 
 func _mat(name: String, color: Color, rough: float = 0.85) -> StandardMaterial3D:
 	if _mats.has(name):
@@ -153,7 +160,7 @@ func _ready() -> void:
 	_build_hud()
 	_build_audio()
 	_build_projectile_pool()
-	_set_objective("Walk to your Yak-1 and press E to board")
+	_set_objective("Walk to your Il-2 and press E to board")
 	_radio("Tower: Volkov, your Yak is fuelled and armed. Good hunting.")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -432,7 +439,7 @@ func _build_cameras() -> void:
 	add_child(walk_cam)
 	cockpit_cam = Camera3D.new()
 	cockpit_cam.fov = 74
-	cockpit_cam.position = Vector3(0, 1.14, 0.58)
+	cockpit_cam.position = Vector3(0, 1.42, 0.42)
 	plane.add_child(cockpit_cam)
 	_build_cockpit()
 	chase_cam = Camera3D.new()
@@ -440,101 +447,13 @@ func _build_cameras() -> void:
 	add_child(chase_cam)
 	walk_cam.current = true
 
-## Detailed Yak-1 cockpit: tub, seat, instrument panel with live needles,
-## gunsight, stick, throttle quadrant, pedals, canopy frames, mirror.
+## Original Il-2-inspired cockpit (scripts/air/il2_cockpit.gd).
 func _build_cockpit() -> void:
-	cockpit_group = Node3D.new()
-	cockpit_group.name = "Cockpit"
-	plane.add_child(cockpit_group)
-	var tub := _mat("cockpit_tub", Color(0.23, 0.27, 0.24), 0.8)
-	var panel := _mat("dash", Color(0.1, 0.11, 0.1), 0.55)
-	var leather := _mat("seat", Color(0.32, 0.2, 0.12), 0.85)
-	var metal := _mat("fmetal", Color(0.42, 0.44, 0.45), 0.35)
-	# tub walls, floor, coaming
-	for sx in [-0.52, 0.52]:
-		_box(cockpit_group, Vector3(sx, 0.42, 0.1), Vector3(0.09, 0.85, 1.9), tub)
-	_box(cockpit_group, Vector3(0, 0.02, 0.1), Vector3(1.0, 0.08, 1.9), tub)
-	var coaming := _box(cockpit_group, Vector3(0, 0.73, -0.74), Vector3(0.92, 0.09, 0.34), _mat("coaming", Color(0.16, 0.15, 0.13), 0.9))
-	coaming.rotation.x = 0.32
-	# seat + back + headrest + harness straps
-	_box(cockpit_group, Vector3(0, 0.28, 0.72), Vector3(0.62, 0.14, 0.6), leather)
-	var seat_back := _box(cockpit_group, Vector3(0, 0.72, 1.0), Vector3(0.62, 0.95, 0.14), leather)
-	seat_back.rotation.x = 0.16
-	_box(cockpit_group, Vector3(0, 1.28, 1.08), Vector3(0.34, 0.3, 0.16), leather)
-	for sx in [-0.16, 0.16]:
-		var strap := _box(cockpit_group, Vector3(sx, 0.78, 0.9), Vector3(0.11, 0.85, 0.04), _mat("harness", Color(0.45, 0.4, 0.26), 0.9))
-		strap.rotation.x = 0.16
-	# instrument panel
-	var dash := _box(cockpit_group, Vector3(0, 0.7, -0.54), Vector3(1.0, 0.62, 0.1), panel)
-	dash.rotation.x = -0.18
-	gauge_needles.clear()
-	var gauge_cols := [Color(0.82, 0.8, 0.72), Color(0.75, 0.78, 0.8), Color(0.85, 0.75, 0.6)]
-	for row in range(3):
-		for col in range(3):
-			var gx := -0.34 + col * 0.34
-			var gy := 0.92 - row * 0.2
-			var gz := -0.48 + row * 0.038
-			_cyl(cockpit_group, Vector3(gx, gy, gz), 0.088, 0.035, metal, Vector3(PI / 2 - 0.18, 0, 0)) # rim
-			_cyl(cockpit_group, Vector3(gx, gy, gz + 0.012), 0.072, 0.04, _mat("gauge" + str((row + col) % 3), gauge_cols[(row + col) % 3], 0.3), Vector3(PI / 2 - 0.18, 0, 0))
-			var needle := _box(cockpit_group, Vector3(gx, gy, gz + 0.04), Vector3(0.014, 0.11, 0.012), _mat("needle", Color(0.75, 0.12, 0.08), 0.4))
-			needle.rotation.x = -0.18
-			gauge_needles.append(needle)
-	# switches / warning lamps row
-	for i in range(6):
-		var lamp_col := Color(0.85, 0.2, 0.12) if i % 3 == 0 else (Color(0.2, 0.8, 0.3) if i % 3 == 1 else Color(0.9, 0.7, 0.2))
-		_ellipsoid(cockpit_group, Vector3(-0.4 + i * 0.16, 0.36, -0.55), Vector3(0.028, 0.028, 0.028), _mat("lamp" + str(i % 3), lamp_col, 0.3))
-	# compass ball on coaming
-	_ellipsoid(cockpit_group, Vector3(0.36, 0.92, -0.62), Vector3(0.07, 0.07, 0.07), _mat("compass", Color(0.15, 0.18, 0.2), 0.25))
-	# gunsight: mount, glass pane, reticle ring + dot
-	_box(cockpit_group, Vector3(0, 0.94, -0.78), Vector3(0.09, 0.22, 0.16), panel)
-	var sight_glass := _box(cockpit_group, Vector3(0, 1.12, -0.8), Vector3(0.3, 0.34, 0.015), _glass_mat())
-	sight_glass.rotation.x = -0.12
-	sight_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.085
-	torus.outer_radius = 0.1
-	var ring_mat := StandardMaterial3D.new()
-	ring_mat.albedo_color = Color(1, 0.55, 0.2)
-	ring_mat.emission_enabled = true
-	ring_mat.emission = Color(1, 0.45, 0.12)
-	ring_mat.emission_energy_multiplier = 1.6
-	torus.material = ring_mat
-	ring.mesh = torus
-	ring.position = Vector3(0, 1.12, -0.79)
-	ring.rotation.x = PI / 2.0
-	cockpit_group.add_child(ring)
-	_ellipsoid(cockpit_group, Vector3(0, 1.12, -0.79), Vector3(0.014, 0.014, 0.014), ring_mat)
-	# control stick with grip + trigger
-	stick_node = Node3D.new()
-	stick_node.position = Vector3(0, 0.08, 0.12)
-	cockpit_group.add_child(stick_node)
-	_cyl(stick_node, Vector3(0, 0.26, 0), 0.035, 0.55, metal)
-	var grip := _box(stick_node, Vector3(0, 0.56, 0), Vector3(0.09, 0.2, 0.13), _mat("grip", Color(0.14, 0.12, 0.1), 0.7))
-	grip.rotation.x = 0.25
-	_box(stick_node, Vector3(0, 0.62, -0.08), Vector3(0.04, 0.1, 0.04), _mat("trigger", Color(0.7, 0.15, 0.1), 0.4))
-	# throttle quadrant (left wall) with moving lever
-	_box(cockpit_group, Vector3(-0.46, 0.52, -0.05), Vector3(0.12, 0.16, 0.62), panel)
-	throttle_lever = Node3D.new()
-	throttle_lever.position = Vector3(-0.46, 0.56, 0.18)
-	cockpit_group.add_child(throttle_lever)
-	var lever := _cyl(throttle_lever, Vector3(0, 0.11, 0), 0.025, 0.26, metal)
-	lever.rotation.x = 0.5
-	_ellipsoid(throttle_lever, Vector3(0, 0.22, -0.07), Vector3(0.055, 0.055, 0.055), _mat("grip", Color(0.14, 0.12, 0.1), 0.7))
-	# rudder pedals + side consoles with placards
-	for sx in [-0.2, 0.2]:
-		var pedal := _box(cockpit_group, Vector3(sx, 0.22, -0.48), Vector3(0.17, 0.26, 0.05), metal)
-		pedal.rotation.x = -0.45
-	for sx in [-0.5, 0.5]:
-		_box(cockpit_group, Vector3(sx, 0.66, 0.35), Vector3(0.1, 0.08, 0.9), panel)
-		_box(cockpit_group, Vector3(sx * 0.92, 0.72, 0.2), Vector3(0.02, 0.16, 0.3), _mat("placard", Color(0.8, 0.78, 0.68), 0.6))
-	# canopy frames around pilot + rear-view mirror
-	for z in [-0.78, 0.55]:
-		_box(cockpit_group, Vector3(0, 1.5, z), Vector3(0.98, 0.045, 0.06), tub)
-		for sx in [-0.5, 0.5]:
-			_box(cockpit_group, Vector3(sx, 1.14, z), Vector3(0.045, 0.74, 0.06), tub)
-	_box(cockpit_group, Vector3(0, 1.6, -0.55), Vector3(0.04, 0.04, 0.45), tub)
-	_box(cockpit_group, Vector3(0, 1.45, -0.72), Vector3(0.2, 0.08, 0.025), metal) # mirror
+	cockpit = Il2Cockpit.new()
+	plane.add_child(cockpit)
+	cockpit_group = cockpit
+	stick_node = cockpit.stick_node
+	throttle_lever = cockpit.throttle_lever
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -594,7 +513,10 @@ func _radio(text: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mm := event as InputEventMouseMotion
-		if in_plane:
+		if in_plane and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+			_head.x = clampf(_head.x - mm.relative.x * 0.0022, -2.4, 2.4)
+			_head.y = clampf(_head.y - mm.relative.y * 0.0022, -0.7, 0.9)
+		elif in_plane:
 			plane.rotate_object_local(Vector3.RIGHT, clampf(mm.relative.y * 0.0016, -0.05, 0.05))
 			plane.rotate_object_local(Vector3.BACK, clampf(mm.relative.x * 0.0018, -0.05, 0.05))
 		else:
@@ -683,6 +605,16 @@ func step_flight(delta: float, inp: Dictionary) -> void:
 		if inp.get("throttle_up", false): throttle = clampf(throttle + delta * 0.45, 0, 1)
 		if inp.get("throttle_down", false): throttle = clampf(throttle - delta * 0.55, 0, 1)
 	brake = bool(inp.get("brake", false))
+	_ctl = Vector3(
+		(1.0 if inp.get("pitch_up", false) else 0.0) - (1.0 if inp.get("pitch_down", false) else 0.0),
+		(1.0 if inp.get("roll_right", false) else 0.0) - (1.0 if inp.get("roll_left", false) else 0.0),
+		(1.0 if inp.get("yaw_right", false) else 0.0) - (1.0 if inp.get("yaw_left", false) else 0.0))
+	if engine_on:
+		fuel = maxf(fuel - delta * (0.0004 + throttle * 0.0016), 0.0)
+		if fuel <= 0.0:
+			engine_on = false
+			_radio("Engine coughs and dies - fuel empty!")
+	engine_temp = move_toward(engine_temp, 15.0 + (95.0 * throttle if engine_on else 0.0), delta * 4.0)
 	var authority := clampf(speed / 40.0, 0.25, 1.0)
 	if inp.get("pitch_up", false): plane.rotate_object_local(Vector3.RIGHT, 0.85 * authority * delta)
 	if inp.get("pitch_down", false): plane.rotate_object_local(Vector3.RIGHT, -0.85 * authority * delta)
@@ -755,7 +687,7 @@ func damage_plane(amount: float, _why: String = "") -> void:
 	if plane_health <= 0.0 and stage != Stage.DEAD:
 		stage = Stage.DEAD
 		overlay.text = "AIRCRAFT LOST\nPress ESC for menu, restart from Mission Select"
-		_radio("Command: We have lost a Yak...")
+		_radio("Command: We have lost the Il-2...")
 
 func _spawn_combat() -> void:
 	if _combat_spawned:
@@ -903,6 +835,9 @@ func _update_cameras_hud(delta: float) -> void:
 	if _radio_t <= 0.0:
 		radio_label.text = ""
 	if in_plane:
+		var interior := plane.find_child("Interior_Interior_0", true, false) as Node3D
+		if interior:
+			interior.visible = external_cam
 		if external_cam:
 			chase_cam.current = true
 			var back := plane.global_transform.basis.z
@@ -911,30 +846,36 @@ func _update_cameras_hud(delta: float) -> void:
 		else:
 			cockpit_cam.current = true
 			var vib := sin(Time.get_ticks_msec() * 0.055) * 0.007 * throttle if engine_on else 0.0
-			cockpit_cam.position = Vector3(0, 1.14, 0.58) + Vector3(vib * 0.4, vib, 0)
+			cockpit_cam.position = Vector3(0, 1.42, 0.42) + Vector3(vib * 0.4, vib, 0)
+			cockpit_cam.rotation = Vector3(_head.y - 0.07, _head.x, 0)
 			if cockpit_group:
 				cockpit_group.position.y = vib * 0.55
-			if throttle_lever:
-				throttle_lever.position.z = lerpf(0.2, -0.28, throttle)
-			if stick_node:
-				var bank := clampf(plane.global_transform.basis.x.y, -1.0, 1.0)
-				stick_node.rotation.z = bank * 0.45
-				stick_node.rotation.x = clampf(-plane.global_transform.basis.z.y, -1.0, 1.0) * 0.35
-			for gi in range(gauge_needles.size()):
-				var frac: float = [speed / 145.0, clampf(plane.position.y / 300.0, 0, 1), throttle, plane_health / 100.0, ammo / 600.0, throttle * 0.9, clampf(speed / 90.0, 0, 1), 0.5 + plane.global_transform.basis.x.y * 0.5, throttle * 0.7][gi]
-				(gauge_needles[gi] as MeshInstance3D).rotation.z = lerpf(2.25, -2.25, clampf(frac, 0.0, 1.0))
+			var heading0 := int(rad_to_deg(atan2(-plane.global_transform.basis.z.x, plane.global_transform.basis.z.z)))
+			if heading0 < 0: heading0 += 360
+			var vario := (plane.position.y - _prev_y) / maxf(delta, 0.001)
+			_prev_y = plane.position.y
+			if cockpit and cockpit.has_method("update_cockpit"):
+				cockpit.update_cockpit({
+					"speed_kmh": speed * 3.6, "alt_m": maxf(plane.position.y - 1.2, 0.0),
+					"rpm": (600.0 + throttle * 1900.0) if engine_on else 0.0,
+					"temp_c": engine_temp, "fuel": fuel, "vario_ms": vario,
+					"ammo_frac": ammo / 600.0, "heading_deg": heading0,
+					"pitch_in": _ctl.x, "roll_in": _ctl.y, "yaw_in": _ctl.z,
+					"throttle": throttle,
+					"bank": clampf(plane.global_transform.basis.x.y, -1.0, 1.0),
+					"pitch_att": clampf(-plane.global_transform.basis.z.y, -1.0, 1.0)})
 		var heading := int(rad_to_deg(atan2(-plane.global_transform.basis.z.x, plane.global_transform.basis.z.z)))
 		if heading < 0: heading += 360
-		hud.text = "IAS %d km/h   ALT %d m   HDG %03d\nTHR %d%%  RPM %d  GEAR %s\nAMMO %d  HULL %d%%  KILLS %d%s" % [
+		hud.text = "IAS %d km/h   ALT %d m   HDG %03d\nTHR %d%%  RPM %d  GEAR %s\nAMMO %d  HULL %d%%  FUEL %d%%  KILLS %d%s" % [
 			int(speed * 3.6), int(maxf(plane.position.y - 1.2, 0)), heading,
 			int(throttle * 100), int(600 + throttle * 1900), "DOWN" if gear_down else "UP",
-			ammo, int(maxf(plane_health, 0)), kills, "\n!! STALL !!" if _stall else ""]
+			ammo, int(maxf(plane_health, 0)), int(fuel * 100), kills, "\n!! STALL !!" if _stall else ""]
 	else:
 		walk_cam.current = true
 		walk_cam.global_position = player_pos
 		walk_cam.rotation = Vector3(walk_pitch, walk_yaw, 0)
 		var d := player_pos.distance_to(plane.position)
-		hud.text = "WASD walk, mouse look, SHIFT run\n" + ("Press E to board your Yak-1" if d < 16.0 else "Your Yak-1 is %.0f m away" % d)
+		hud.text = "WASD walk, mouse look, SHIFT run\n" + ("Press E to board your Il-2" if d < 16.0 else "Your Il-2 is %.0f m away" % d)
 	if stage == Stage.BOARD and in_plane and engine_on:
 		stage = Stage.TAKEOFF
 		_set_objective("Throttle up (W), steer with A/D, pull up (DOWN arrow / mouse) past 110 km/h")
