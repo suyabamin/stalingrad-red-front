@@ -21,6 +21,7 @@ func _run() -> void:
 	_check("starts on foot", not m.in_plane)
 	m.debug_board_and_start()
 	_check("boarded + engine on", m.in_plane and m.engine_on)
+	_check("external chase view default (whole plane, not cockpit)", m.external_cam)
 	# takeoff roll: full throttle, pitch up after speed builds
 	var dt := 1.0 / 30.0
 	for i in range(30 * 40):
@@ -29,6 +30,12 @@ func _run() -> void:
 			break
 	_check("takeoff airborne alt=%.1f speed=%.1f" % [m.plane.position.y, m.speed], m.plane.position.y > 14.0)
 	_check("combat spawned 3 german + 2 wingmen", m.ai_planes.size() == 5)
+	_check("lead point predicts ahead of bandit", m.lead_point() != Vector3.INF)
+	var ammo_before: int = m.ammo
+	for i in range(30):
+		m.step_flight(dt, {"fire": true, "throttle_up": true})
+	_check("fast twin-gun firing ammo %d->%d" % [ammo_before, m.ammo], ammo_before - m.ammo >= 12)
+	_check("more speed thrust", m.speed > 40.0)
 	# gear + stall behaviour
 	m.gear_down = false
 	_check("gear retracts", not m.gear_down)

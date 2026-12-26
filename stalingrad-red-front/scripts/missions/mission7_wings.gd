@@ -26,7 +26,9 @@ var sink := 0.0
 var gear_down := true
 var brake := false
 var plane_health := 100.0
-var ammo := 600
+var ammo := 1600
+const MAX_AMMO := 1600
+const PROJ_SPEED := 560.0
 var kills := 0
 var wave := 0 # Luftwaffe wave currently engaged (1, then 2)
 var score := 0
@@ -35,7 +37,7 @@ var total_bandits := 7 # 3 in wave 1 + 4 in wave 2
 var _wave_delay := -1.0 # seconds until next wave spawns
 var _radio_cd := 0.0
 var _warned_low_hull := false
-var external_cam := false
+var external_cam := true # dogfight default: external chase view, whole plane visible; C toggles cockpit
 var radio_text := ""
 var _fire_cd := 0.0
 var _radio_t := 0.0
@@ -56,6 +58,13 @@ var radio_label: Label
 var overlay: Label
 var engine_audio: AudioStreamPlayer
 var gun_audio: AudioStreamPlayer
+var hit_audio: AudioStreamPlayer
+var lead_label: Label
+var hit_label: Label
+var _hit_t := 0.0
+var _gun_side := 1.0
+var _chase_pos := Vector3.ZERO
+var _chase_init := false
 var ai_planes: Array = [] # dicts: node,speed,health,faction,fire_cd,smoke,alive
 var projectiles: Array = [] # pooled dicts: node,vel,life,faction,active
 var _mats := {}
@@ -472,6 +481,12 @@ func _build_hud() -> void:
 	hud = _label(layer, Vector2(880, 540), 20, Color(0.9, 0.95, 0.9))
 	overlay = _label(layer, Vector2(340, 280), 34, Color(1, 0.95, 0.85))
 	overlay.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lead_label = _label(layer, Vector2(640, 360), 30, Color(1, 0.85, 0.25))
+	lead_label.text = "◇"
+	lead_label.visible = false
+	hit_label = _label(layer, Vector2(632, 330), 26, Color(1, 0.35, 0.2))
+	hit_label.text = "✕ HIT"
+	hit_label.visible = false
 
 func _label(parent: Node, pos: Vector2, size: int, color: Color) -> Label:
 	var l := Label.new()
@@ -491,24 +506,30 @@ func _build_audio() -> void:
 	add_child(engine_audio)
 	gun_audio = AudioStreamPlayer.new()
 	gun_audio.stream = SynthAudio.ppsh_fire()
-	gun_audio.volume_db = -8
+	gun_audio.volume_db = -6
+	gun_audio.max_polyphony = 10
 	add_child(gun_audio)
+	hit_audio = AudioStreamPlayer.new()
+	hit_audio.stream = SynthAudio.impact_masonry()
+	hit_audio.volume_db = -10
+	hit_audio.max_polyphony = 6
+	add_child(hit_audio)
 
 func _build_projectile_pool() -> void:
 	var tracer_mat := StandardMaterial3D.new()
 	tracer_mat.albedo_color = Color(1, 0.75, 0.3)
 	tracer_mat.emission_enabled = true
 	tracer_mat.emission = Color(1, 0.6, 0.15)
-	tracer_mat.emission_energy_multiplier = 3.0
+	tracer_mat.emission_energy_multiplier = 4.5
 	var german_mat := StandardMaterial3D.new()
 	german_mat.albedo_color = Color(1, 0.35, 0.15)
 	german_mat.emission_enabled = true
 	german_mat.emission = Color(1, 0.22, 0.08)
 	german_mat.emission_energy_multiplier = 3.0
-	for i in range(140):
+	for i in range(240):
 		var mi := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.09, 0.09, 2.6)
+		mesh.size = Vector3(0.13, 0.13, 4.2)
 		mesh.material = tracer_mat
 		mi.mesh = mesh
 		mi.visible = false
@@ -530,8 +551,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_head.x = clampf(_head.x - mm.relative.x * 0.0022, -2.4, 2.4)
 			_head.y = clampf(_head.y - mm.relative.y * 0.0022, -0.7, 0.9)
 		elif in_plane:
-			plane.rotate_object_local(Vector3.RIGHT, clampf(mm.relative.y * 0.0016, -0.05, 0.05))
-			plane.rotate_object_local(Vector3.BACK, clampf(mm.relative.x * 0.0018, -0.05, 0.05))
+			plane.rotate_object_local(Vector3.RIGHT, clampf(mm.relative.y * 0.0026, -0.09, 0.09))
+			plane.rotate_object_local(Vector3.BACK, clampf(mm.relative.x * 0.0030, -0.09, 0.09))
 		else:
 			walk_yaw -= mm.relative.x * 0.0022
 			walk_pitch = clampf(walk_pitch - mm.relative.y * 0.0022, -1.2, 1.2)
@@ -556,6 +577,8 @@ func board_plane() -> bool:
 		_radio("Crew chief: Your Yak is on the runway, comrade!")
 		return false
 	in_plane = true
+	external_cam = true
+	_chase_init = false
 	_set_objective("Press I to start engine, W/S throttle, taxi and take off")
 	_radio("Crew chief: Clear prop! Start her up with I.")
 	return true
@@ -586,7 +609,7 @@ func _physics_process(delta: float) -> void:
 			"roll_right": Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT),
 			"yaw_left": Input.is_key_pressed(KEY_Q),
 			"yaw_right": Input.is_key_pressed(KEY_E),
-			"fire": Input.is_key_pressed(KEY_SPACE),
+			"fire": Input.is_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT),
 			"brake": Input.is_key_pressed(KEY_B),
 		}
 		step_flight(delta, inp)
@@ -615,8 +638,8 @@ func step_flight(delta: float, inp: Dictionary) -> void:
 	if not engine_on:
 		throttle = move_toward(throttle, 0.0, delta)
 	else:
-		if inp.get("throttle_up", false): throttle = clampf(throttle + delta * 0.45, 0, 1)
-		if inp.get("throttle_down", false): throttle = clampf(throttle - delta * 0.55, 0, 1)
+		if inp.get("throttle_up", false): throttle = clampf(throttle + delta * 0.85, 0, 1)
+		if inp.get("throttle_down", false): throttle = clampf(throttle - delta * 0.95, 0, 1)
 	brake = bool(inp.get("brake", false))
 	_ctl = Vector3(
 		(1.0 if inp.get("pitch_up", false) else 0.0) - (1.0 if inp.get("pitch_down", false) else 0.0),
@@ -628,22 +651,22 @@ func step_flight(delta: float, inp: Dictionary) -> void:
 			engine_on = false
 			_radio("Engine coughs and dies - fuel empty!")
 	engine_temp = move_toward(engine_temp, 15.0 + (95.0 * throttle if engine_on else 0.0), delta * 4.0)
-	var authority := clampf(speed / 40.0, 0.25, 1.0)
-	if inp.get("pitch_up", false): plane.rotate_object_local(Vector3.RIGHT, 0.85 * authority * delta)
-	if inp.get("pitch_down", false): plane.rotate_object_local(Vector3.RIGHT, -0.85 * authority * delta)
-	if inp.get("roll_left", false): plane.rotate_object_local(Vector3.BACK, -1.7 * authority * delta)
-	if inp.get("roll_right", false): plane.rotate_object_local(Vector3.BACK, 1.7 * authority * delta)
-	if inp.get("yaw_left", false): plane.rotate_object_local(Vector3.UP, 0.45 * authority * delta)
-	if inp.get("yaw_right", false): plane.rotate_object_local(Vector3.UP, -0.45 * authority * delta)
+	var authority := clampf(speed / 30.0, 0.4, 1.15)
+	if inp.get("pitch_up", false): plane.rotate_object_local(Vector3.RIGHT, 1.3 * authority * delta)
+	if inp.get("pitch_down", false): plane.rotate_object_local(Vector3.RIGHT, -1.3 * authority * delta)
+	if inp.get("roll_left", false): plane.rotate_object_local(Vector3.BACK, -2.7 * authority * delta)
+	if inp.get("roll_right", false): plane.rotate_object_local(Vector3.BACK, 2.7 * authority * delta)
+	if inp.get("yaw_left", false): plane.rotate_object_local(Vector3.UP, 0.75 * authority * delta)
+	if inp.get("yaw_right", false): plane.rotate_object_local(Vector3.UP, -0.75 * authority * delta)
 	# thrust vs drag; gravity component along flight path
 	var forward := -plane.global_transform.basis.z
-	var thrust := throttle * 26.0 if engine_on else 0.0
-	var drag := 0.0038 * speed * speed + (2.2 if not gear_down else 3.4) * speed * 0.02
+	var thrust := throttle * 40.0 if engine_on else 0.0
+	var drag := 0.0025 * speed * speed + (2.2 if not gear_down else 3.4) * speed * 0.02
 	speed += (thrust - drag - forward.y * 9.8) * delta
 	if plane.position.y <= 1.35:
 		# rolling friction + wheel brakes
 		speed = move_toward(speed, 0.0, (18.0 if brake else 3.5) * delta)
-	speed = clampf(speed, 0.0, 145.0)
+	speed = clampf(speed, 0.0, 185.0)
 	# lift / stall
 	var airborne := plane.position.y > 1.35
 	_stall = airborne and speed < 24.0
@@ -675,16 +698,18 @@ func step_flight(delta: float, inp: Dictionary) -> void:
 	if prop_node:
 		var axis := Vector3.RIGHT if str(prop_node.get_meta("spin_axis", "z")) == "x" else Vector3.BACK
 		prop_node.rotate_object_local(axis, delta * (4.0 + throttle * 55.0) * (1.0 if engine_on else 0.0))
-	engine_audio.pitch_scale = 0.55 + throttle * 0.9
-	engine_audio.volume_db = -26.0 + throttle * 16.0 if engine_on else -60.0
+	engine_audio.pitch_scale = 0.6 + throttle * 0.85 + clampf(speed / 185.0, 0.0, 1.0) * 0.35
+	engine_audio.volume_db = -20.0 + throttle * 14.0 if engine_on else -60.0
 	# weapons
 	_fire_cd -= delta
 	if inp.get("fire", false) and _fire_cd <= 0.0 and ammo > 0 and engine_on:
-		_fire_cd = 0.09
+		_fire_cd = 0.04 # ~25 rounds/s twin guns
 		ammo -= 1
-		_fire_projectile(plane.global_position + forward * 5.0 + Vector3(0, 0.1, 0), forward * 420.0 + vel, "soviet", "player")
-		if not gun_audio.playing:
-			gun_audio.play()
+		_gun_side = -_gun_side
+		var gun_pos := plane.global_position + plane.global_transform.basis.x * 2.6 * _gun_side + forward * 4.0
+		_fire_projectile(gun_pos, forward * PROJ_SPEED + vel, "soviet", "player")
+		gun_audio.pitch_scale = randf_range(0.92, 1.08)
+		gun_audio.play()
 
 func _check_landing() -> void:
 	if stage == Stage.RETURN and speed < 9.0 and absf(plane.position.x) < 22.0 and plane.position.z > -360.0 and plane.position.z < 90.0:
@@ -712,7 +737,7 @@ func _spawn_combat() -> void:
 		return
 	_combat_spawned = true
 	for i in range(2):
-		var wm := _spawn_ai(plane.position + Vector3(-26 + i * 52, 8, 34), "soviet", 58.0)
+		var wm := _spawn_ai(plane.position + Vector3(-26 + i * 52, 8, 34), "soviet", 72.0)
 		wm["name"] = "Orlov" if i == 0 else "Petrov"
 	_spawn_wave(1)
 
@@ -721,7 +746,7 @@ func _spawn_wave(n: int) -> void:
 	var count := 3 if n == 1 else 4
 	var base := plane.position + Vector3(0, 55, -520)
 	for i in range(count):
-		var e := _spawn_ai(base + Vector3(-90 + i * 60, (i % 3) * 16, -i * 55), "german", 62.0 + n * 4.0)
+		var e := _spawn_ai(base + Vector3(-90 + i * 60, (i % 3) * 16, -i * 55), "german", 74.0 + n * 5.0)
 		e["name"] = "Bf 109 #%d" % (bandits_down + i + 1)
 		e["skill"] = 0.8 + 0.15 * n + randf() * 0.2
 	if n == 1:
@@ -910,12 +935,19 @@ func _step_one_projectile(p: Dictionary, delta: float) -> void:
 	if p["faction"] == "german" and in_plane and n.position.distance_to(plane.position) < 6.5:
 		p["active"] = false
 		n.visible = false
+		hit_audio.pitch_scale = 0.7
+		hit_audio.play()
 		damage_plane(2.2, "hit")
 		return
 	for entry in ai_planes:
 		if entry["alive"] and entry["faction"] != p["faction"] and n.position.distance_to((entry["node"] as Node3D).position) < 7.0:
 			p["active"] = false
 			n.visible = false
+			if str(p["shooter"]) == "player":
+				_hit_t = 0.35
+				hit_audio.pitch_scale = randf_range(1.15, 1.35)
+				hit_audio.play()
+				score += 0 # hit points counted in damage_ai
 			damage_ai(entry, 9.0, str(p["shooter"]) == "player")
 			break
 
@@ -972,11 +1004,19 @@ func _update_cameras_hud(delta: float) -> void:
 			var part := plane.find_child(part_name, true, false) as Node3D
 			if part:
 				part.visible = external_cam
+		if cockpit_group:
+			cockpit_group.visible = not external_cam
 		if external_cam:
 			chase_cam.current = true
 			var back := plane.global_transform.basis.z
-			chase_cam.global_position = plane.global_position + back * 24.0 + Vector3.UP * 6.0
-			chase_cam.look_at(plane.global_position + (-back) * 40.0, Vector3.UP)
+			var desired := plane.global_position + back * 27.0 + plane.global_transform.basis.y * 7.0
+			if not _chase_init:
+				_chase_pos = desired
+				_chase_init = true
+			_chase_pos = _chase_pos.lerp(desired, clampf(delta * 7.0, 0.0, 1.0))
+			chase_cam.global_position = _chase_pos
+			chase_cam.fov = 68.0 + clampf(speed / 185.0, 0.0, 1.0) * 10.0
+			chase_cam.look_at(plane.global_position + (-back) * 55.0, plane.global_transform.basis.y)
 		else:
 			cockpit_cam.current = true
 			var vib := sin(Time.get_ticks_msec() * 0.055) * 0.007 * throttle if engine_on else 0.0
@@ -993,7 +1033,7 @@ func _update_cameras_hud(delta: float) -> void:
 					"speed_kmh": speed * 3.6, "alt_m": maxf(plane.position.y - 1.2, 0.0),
 					"rpm": (600.0 + throttle * 1900.0) if engine_on else 0.0,
 					"temp_c": engine_temp, "fuel": fuel, "vario_ms": vario,
-					"ammo_frac": ammo / 600.0, "heading_deg": heading0,
+					"ammo_frac": float(ammo) / float(MAX_AMMO), "heading_deg": heading0,
 					"pitch_in": _ctl.x, "roll_in": _ctl.y, "yaw_in": _ctl.z,
 					"throttle": throttle,
 					"bank": clampf(plane.global_transform.basis.x.y, -1.0, 1.0),
@@ -1015,7 +1055,9 @@ func _update_cameras_hud(delta: float) -> void:
 			int(throttle * 100), int(600 + throttle * 1900), "DOWN" if gear_down else "UP",
 			ammo, int(maxf(plane_health, 0)), int(fuel * 100),
 			score, kills, total_bandits, combat_line, "\n!! STALL !!" if _stall else ""]
+		_update_lead_marker()
 	else:
+		if lead_label: lead_label.visible = false
 		walk_cam.current = true
 		walk_cam.global_position = player_pos
 		walk_cam.rotation = Vector3(walk_pitch, walk_yaw, 0)
@@ -1024,6 +1066,40 @@ func _update_cameras_hud(delta: float) -> void:
 	if stage == Stage.BOARD and in_plane and engine_on:
 		stage = Stage.TAKEOFF
 		_set_objective("Throttle up (W), steer with A/D, pull up (DOWN arrow / mouse) past 110 km/h")
+
+## Predicted aim point for nearest bandit: where to shoot so tracers meet it.
+func lead_point() -> Vector3:
+	var near := _nearest_bandit()
+	if near.is_empty():
+		return Vector3.INF
+	var tp := (near["node"] as Node3D).global_position
+	var tv := near["vel"] as Vector3
+	var tof := plane.global_position.distance_to(tp) / PROJ_SPEED
+	return tp + tv * tof
+
+func _update_lead_marker() -> void:
+	_hit_t -= get_process_delta_time()
+	if hit_label:
+		hit_label.visible = _hit_t > 0.0
+	if not lead_label:
+		return
+	lead_label.visible = false
+	if stage != Stage.COMBAT:
+		return
+	var lp := lead_point()
+	if lp == Vector3.INF:
+		return
+	var cam := chase_cam if external_cam else cockpit_cam
+	if cam.is_position_behind(lp):
+		return
+	var sp := cam.unproject_position(lp)
+	var vp := get_viewport().get_visible_rect().size
+	if sp.x < -40 or sp.y < -40 or sp.x > vp.x + 40 or sp.y > vp.y + 40:
+		return
+	lead_label.position = sp - Vector2(11, 20)
+	var near := _nearest_bandit()
+	lead_label.text = "◇ %dm" % int(plane.global_position.distance_to((near["node"] as Node3D).global_position))
+	lead_label.visible = true
 
 ## Headless-test helper: board + start without input devices.
 func debug_board_and_start() -> void:
