@@ -40,7 +40,7 @@ func _ready() -> void:
 	_check(sun != null and sun.shadow_enabled, "Medium quality restores shadows")
 	_check(get_viewport().msaa_3d == Viewport.MSAA_2X, "Medium quality MSAA 2x")
 	# Adaptive governor state exists and scale is the tier scale.
-	_check(absf(get_viewport().scaling_3d_scale - 0.75) < 0.01, "render scale 0.75 at Medium")
+	_check(absf(get_viewport().scaling_3d_scale - 1.0) < 0.01, "render scale 1.0 sharp at Medium")
 	# Decimated models present in scene (props + integrated + plane).
 	_check(main.find_child("RoadBarrierA", true, false) != null, "decimated road barrier placed")
 	_check(main.find_child("Integrated_t34", true, false) != null, "decimated T-34 placed")

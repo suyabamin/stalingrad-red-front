@@ -20,16 +20,13 @@ var resolution_index: int = 0
 var fullscreen: bool = false
 var vsync: bool = true
 var quality_index: int = 1
-## Overnight polish: adaptive render-scale governor. The quality tier
-## sets the target scale; if the frame rate sags below ~50 fps in a
-## mission the internal resolution steps down (floor 0.45) and climbs
-## back when headroom returns, so a UHD 620 holds a smooth 60 fps
-## instead of stuttering at a fixed scale. Owner play-test
-## (2026-12-26) found a faster/lower variant too blurry, so the
-## original scale, MSAA, shadow sizes and governor pacing are kept;
-## only the cached scene-node lookup from that pass remains.
-var _base_scale: float = 0.75
-var _current_scale: float = 0.75
+## Sharpness pass (owner play-test 2026-12-26: environment too
+## blurry): every quality tier renders at native scale 1.0 — no
+## upscaling blur anywhere. The governor is emergency-only: it
+## steps down (floor 0.85) solely if fps collapses below 30, and
+## climbs back to 1.0 as soon as fps recovers past 45.
+var _base_scale: float = 1.0
+var _current_scale: float = 1.0
 var _gov_time: float = 0.0
 var _gov_frames: int = 0
 var _degrade_level: int = 0 # 0 full, 1 no MSAA/glow, 2 no shadows
@@ -91,24 +88,22 @@ func apply_all() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 		if not fullscreen:
 			DisplayServer.window_set_size(RESOLUTIONS[resolution_index])
-	# Phase 13 UHD 620 defaults: Medium (default) renders at 0.75
-	# scale (960x540 internal at 720p, upscaled) and Low at 0.55 —
-	# Phase 9's 0.85 still stuttered on the owner's PC with planes,
-	# teammate and denser encounters added since. High is native.
-	_base_scale = [0.55, 0.75, 1.0][quality_index]
+	# Native resolution at every tier: upscaling was the blur.
+	# Quality tiers now differ in MSAA/shadows/particles only.
+	_base_scale = 1.0
 	_current_scale = _base_scale
 	_degrade_level = 0
 	Engine.max_fps = 60
 	get_viewport().scaling_3d_scale = _current_scale
 	# MSAA (FXAA is unavailable in Compatibility): Low off for speed,
-	# Medium 2x, High 4x. At 0.75 render scale 2x MSAA is cheap and
-	# removes most of the edge shimmer.
+	# Medium 2x, High 4x — crisp edges without any blur pass.
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality_index]
 	_apply_scene_quality()
 	settings_changed.emit()
 
-## Quality tier drives more than resolution: Low turns off sun shadows,
-## glow and half the atmosphere particles; Medium/High keep them.
+## Quality tier: Low turns off sun shadows and half the atmosphere
+## particles. Glow stays OFF at every tier — bloom washed the
+## environment out and read as blur in owner play-tests.
 func _refresh_scene_cache(scene: Node) -> void:
 	if scene == null:
 		_cached_scene_id = 0
@@ -128,7 +123,8 @@ func _apply_scene_quality() -> void:
 	if is_instance_valid(_cached_sun):
 		_cached_sun.shadow_enabled = quality_index > 0 and _degrade_level < 2
 	if is_instance_valid(_cached_env) and _cached_env.environment != null:
-		_cached_env.environment.glow_enabled = quality_index > 0 and _degrade_level < 1
+		_cached_env.environment.glow_enabled = false
+		# No DOF in Compatibility renderer: nothing else blurs.
 	if is_instance_valid(_cached_atmosphere) and _cached_atmosphere.has_method("apply_low_quality"):
 		_cached_atmosphere.call("apply_low_quality", quality_index == 0)
 
@@ -146,9 +142,9 @@ func _process(delta: float) -> void:
 	_gov_time = 0.0
 	_gov_frames = 0
 	_apply_scene_quality()
-	if fps < 50.0:
-		if _current_scale > 0.45:
-			_current_scale = maxf(0.45, _current_scale - 0.07)
+	if fps < 30.0:
+		if _current_scale > 0.85:
+			_current_scale = maxf(0.85, _current_scale - 0.05)
 			get_viewport().scaling_3d_scale = _current_scale
 		elif _degrade_level < 2:
 			# Still slow at minimum scale: shed MSAA/glow, then shadows.
@@ -156,7 +152,7 @@ func _process(delta: float) -> void:
 			if _degrade_level >= 1:
 				get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 			_apply_scene_quality()
-	elif fps > 58.0:
+	elif fps > 45.0:
 		if _current_scale < _base_scale:
 			_current_scale = minf(_base_scale, _current_scale + 0.05)
 			get_viewport().scaling_3d_scale = _current_scale

@@ -77,11 +77,11 @@ func _run() -> void:
 	# Settings: Medium render scale + 60 fps cap.
 	SettingsManager.quality_index = 1
 	SettingsManager.apply_all()
-	_check("medium render scale 0.75 (phase13)", is_equal_approx(get_viewport().scaling_3d_scale, 0.75))
+	_check("medium render scale 1.0 sharp", is_equal_approx(get_viewport().scaling_3d_scale, 1.0))
 	_check("fps capped at 60", Engine.max_fps == 60)
 	SettingsManager.quality_index = 0
 	SettingsManager.apply_all()
-	_check("low render scale 0.55 (phase13)", is_equal_approx(get_viewport().scaling_3d_scale, 0.55))
+	_check("low render scale 1.0 sharp", is_equal_approx(get_viewport().scaling_3d_scale, 1.0))
 	SettingsManager.quality_index = 1
 	SettingsManager.apply_all()
 

@@ -133,5 +133,5 @@ func _run() -> void:
 	# --- Perf defaults ---
 	SettingsManager.quality_index = 1
 	SettingsManager.apply_all()
-	_check("medium render scale 0.75", is_equal_approx(get_viewport().scaling_3d_scale, 0.75))
+	_check("medium render scale 1.0 sharp", is_equal_approx(get_viewport().scaling_3d_scale, 1.0))
 	_check("static batches chunked", _count_named(main, "StaticBatch_") >= 8)
