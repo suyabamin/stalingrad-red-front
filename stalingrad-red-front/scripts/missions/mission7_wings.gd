@@ -78,6 +78,12 @@ var engine_temp := 15.0
 var _ctl := Vector3.ZERO # pitch, roll, yaw input -1..1
 var _head := Vector2.ZERO # cockpit look yaw/pitch (hold right mouse)
 var _prev_y := 1.2
+var aa_batteries: Array = [] # ground AA: dicts node,pivot,pitch,flash,faction,fire_cd,burst_left,burst_t,range,heavy
+var aa_shots := 0
+var flak_bursts := 0
+var _flak_warn_t := 0.0
+var _flak_warned := false
+var aa_audio: AudioStreamPlayer
 var city_stats := {"buildings": 0, "windows": 0, "chimneys": 0, "trees": 0}
 
 func _mat(name: String, color: Color, rough: float = 0.85) -> StandardMaterial3D:
@@ -159,6 +165,7 @@ func _glass_mat() -> StandardMaterial3D:
 func _ready() -> void:
 	_build_environment()
 	_build_airbase()
+	_build_aa_batteries()
 	plane = _build_downloaded_fighter(true, 0)
 	plane.position = Vector3(0, 1.2, 40)
 	add_child(plane)
@@ -772,6 +779,11 @@ func _build_audio() -> void:
 	hit_audio.volume_db = -10
 	hit_audio.max_polyphony = 6
 	add_child(hit_audio)
+	aa_audio = AudioStreamPlayer.new()
+	aa_audio.stream = SynthAudio.flak_fire()
+	aa_audio.volume_db = -14
+	aa_audio.max_polyphony = 8
+	add_child(aa_audio)
 
 func _build_projectile_pool() -> void:
 	var tracer_mat := StandardMaterial3D.new()
@@ -792,7 +804,7 @@ func _build_projectile_pool() -> void:
 		mi.mesh = mesh
 		mi.visible = false
 		add_child(mi)
-		projectiles.append({"node": mi, "vel": Vector3.ZERO, "life": 0.0, "faction": "soviet", "shooter": "", "active": false, "mat_soviet": tracer_mat, "mat_german": german_mat})
+		projectiles.append({"node": mi, "vel": Vector3.ZERO, "life": 0.0, "faction": "soviet", "shooter": "", "active": false, "kind": "", "fuse": 0.0, "mat_soviet": tracer_mat, "mat_german": german_mat})
 
 func _set_objective(text: String) -> void:
 	objective_label.text = "OBJECTIVE: " + text
@@ -874,6 +886,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_step_walk(delta)
 	_step_ai(delta)
+	_step_aa(delta)
 	_step_projectiles(delta)
 	_update_cameras_hud(delta)
 
@@ -989,6 +1002,191 @@ func damage_plane(amount: float, _why: String = "") -> void:
 		stage = Stage.DEAD
 		overlay.text = "AIRCRAFT LOST\nPress ESC for menu, restart from Mission Select"
 		_radio("Command: We have lost the Il-2...")
+
+## ---- Ground anti-aircraft batteries ----
+## German Flakvierling/88mm batteries around the city fire flak at
+## the player and wingmen; Soviet 37mm batteries at the airbase fire
+## at Bf 109s. Shells are pooled tracers with a timed fuse: they
+## burst near the target (black flak puff + shrapnel radius), mostly
+## near misses, so flak pressures you without instantly killing you.
+func _build_aa_batteries() -> void:
+	# Soviet airbase defence (fires at Luftwaffe)
+	_build_aa_battery(Vector3(36, 0, -16), "soviet", false)
+	_build_aa_battery(Vector3(-66, 0, -96), "soviet", false)
+	_build_aa_battery(Vector3(74, 0, 78), "soviet", false)
+	# German batteries: city edge, factory district, silos, centre
+	_build_aa_battery(Vector3(-130, 0, -462), "german", false)
+	_build_aa_battery(Vector3(-640, 0, -660), "german", true)
+	_build_aa_battery(Vector3(96, 0, -628), "german", false)
+	_build_aa_battery(Vector3(-330, 0, -730), "german", true)
+
+func _build_aa_battery(pos: Vector3, faction: String, heavy: bool) -> void:
+	var root := Node3D.new()
+	root.name = "AABattery_%s_%d" % [faction, aa_batteries.size()]
+	root.position = pos
+	add_child(root)
+	var gun_mat := _mat("aa_gun_" + faction, Color(0.23, 0.27, 0.22) if faction == "german" else Color(0.3, 0.36, 0.24), 0.55)
+	var sand := _mat("sand", Color(0.55, 0.5, 0.38))
+	var wood := _mat("wood", Color(0.42, 0.32, 0.2))
+	# earth mound + sandbag ring + ammo crates
+	_cyl(root, Vector3(0, 0.35, 0), 7.5, 0.7, _mat("aa_earth", Color(0.36, 0.3, 0.21)))
+	for i in range(12):
+		var a := i * TAU / 12.0
+		_box(root, Vector3(cos(a) * 6.4, 0.85, sin(a) * 6.4), Vector3(3.6, 1.5, 1.5), sand, -a)
+	for i in range(4):
+		_box(root, Vector3(4.6, 0.7 + (i / 2) * 1.3, 3.4 + (i % 2) * 1.6), Vector3(2.0, 1.25, 1.4), wood)
+	for i in range(5): # stacked shells
+		_cyl(root, Vector3(-4.4 + (i % 3) * 0.55, 0.75, 3.8 + int(i / 3) * 0.55), 0.16, 1.5, _mat("aa_shell", Color(0.55, 0.48, 0.3), 0.4))
+	# rotating pivot + elevating barrel group
+	var pivot := Node3D.new()
+	pivot.position.y = 1.15
+	root.add_child(pivot)
+	_cyl(pivot, Vector3(0, 0.25, 0), 1.35, 0.5, gun_mat) # turntable
+	_box(pivot, Vector3(0, 1.0, 0.55), Vector3(2.5, 1.7, 0.35), gun_mat) # gun shield
+	_box(pivot, Vector3(0, 0.75, 1.15), Vector3(1.7, 1.1, 1.5), gun_mat) # breech/receiver
+	var pitch := Node3D.new()
+	pitch.position = Vector3(0, 1.25, 0.3)
+	pitch.rotation.x = 0.75
+	pivot.add_child(pitch)
+	var barrels: Array = []
+	if heavy: # 88mm: one long barrel
+		barrels = [Vector3(0, 0, 0)]
+	elif faction == "german": # Flakvierling: four barrels
+		barrels = [Vector3(-0.55, 0.32, 0), Vector3(0.55, 0.32, 0), Vector3(-0.55, -0.32, 0), Vector3(0.55, -0.32, 0)]
+	else: # Soviet twin 37mm
+		barrels = [Vector3(-0.42, 0, 0), Vector3(0.42, 0, 0)]
+	var blen := 7.2 if heavy else 5.4
+	for off in barrels:
+		_cyl(pitch, off + Vector3(0, 0, -blen * 0.5), 0.17 if heavy else 0.12, blen, _mat("aa_barrel", Color(0.16, 0.17, 0.16), 0.4), Vector3(PI / 2, 0, 0))
+		_cyl(pitch, off + Vector3(0, 0, -blen + 0.35), 0.24 if heavy else 0.18, 0.7, gun_mat, Vector3(PI / 2, 0, 0)) # muzzle brake
+	# muzzle flash (emissive, shown briefly per shot)
+	var flash_mat := StandardMaterial3D.new()
+	flash_mat.albedo_color = Color(1, 0.72, 0.25)
+	flash_mat.emission_enabled = true
+	flash_mat.emission = Color(1, 0.55, 0.12)
+	flash_mat.emission_energy_multiplier = 5.0
+	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var flash := _ellipsoid(pitch, Vector3(0, 0, -blen - 0.7), Vector3(0.85, 0.85, 1.5), flash_mat)
+	flash.visible = false
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# crew: gunner + loaders in faction uniform, helmets
+	var crew_color := Color(0.32, 0.36, 0.33) if faction == "german" else Color(0.4, 0.38, 0.26)
+	for cpos in [Vector3(1.7, 0, 1.5), Vector3(-1.8, 0, 1.2), Vector3(-3.4, 0, 3.6)]:
+		var body := MeshInstance3D.new()
+		var cap := CapsuleMesh.new()
+		cap.radius = 0.34
+		cap.height = 1.75
+		cap.material = _mat("aa_crew_" + faction, crew_color)
+		body.mesh = cap
+		body.position = cpos + Vector3(0, 1.25, 0)
+		root.add_child(body)
+		_ellipsoid(root, cpos + Vector3(0, 2.18, 0), Vector3(0.34, 0.2, 0.38), _mat("aa_helmet_" + faction, crew_color.darkened(0.25), 0.5))
+	# faction flag so the battery reads from the air
+	_cyl(root, Vector3(5.6, 3.2, -4.6), 0.07, 6.4, _mat("dark", Color(0.2, 0.2, 0.2)))
+	_box(root, Vector3(6.55, 5.9, -4.6), Vector3(1.9, 1.15, 0.08), _mat("aa_flag_" + faction, Color(0.62, 0.1, 0.08) if faction == "german" else Color(0.72, 0.09, 0.07), 0.7))
+	aa_batteries.append({"node": root, "pivot": pivot, "pitch": pitch, "flash": flash, "flash_t": 0.0,
+		"faction": faction, "heavy": heavy, "fire_cd": randf_range(0.4, 1.6), "burst_left": 0, "burst_t": 0.0,
+		"range": 720.0 if heavy else 620.0, "muzzle_len": blen})
+
+func _aa_target(bat: Dictionary) -> Dictionary:
+	# Nearest hostile aircraft in range/altitude; player counts for German guns.
+	var origin := (bat["node"] as Node3D).global_position
+	var best := {}
+	var best_d := float(bat["range"])
+	if bat["faction"] == "german" and in_plane and plane.position.y > 26.0:
+		var d := origin.distance_to(plane.position)
+		if d < best_d:
+			best_d = d
+			best = {"pos": plane.position, "vel": (-plane.global_transform.basis.z) * speed, "player": true}
+	for entry in ai_planes:
+		if not entry["alive"] or entry["faction"] == bat["faction"]:
+			continue
+		var np := (entry["node"] as Node3D).position
+		if np.y < 24.0:
+			continue
+		var d2 := origin.distance_to(np)
+		if d2 < best_d:
+			best_d = d2
+			best = {"pos": np, "vel": entry["vel"], "player": false}
+	return best
+
+func _step_aa(delta: float) -> void:
+	_flak_warn_t = maxf(_flak_warn_t - delta, 0.0)
+	if stage != Stage.COMBAT and stage != Stage.RETURN:
+		return
+	for bat in aa_batteries:
+		bat["flash_t"] = maxf(float(bat["flash_t"]) - delta, 0.0)
+		(bat["flash"] as Node3D).visible = float(bat["flash_t"]) > 0.0
+		var target := _aa_target(bat)
+		if target.is_empty():
+			bat["burst_left"] = 0
+			continue
+		# track the target: yaw pivot + elevate barrels
+		var origin := (bat["node"] as Node3D).global_position + Vector3.UP * 2.4
+		var tpos := target["pos"] as Vector3
+		var flat := Vector3(tpos.x - origin.x, 0, tpos.z - origin.z)
+		(bat["pivot"] as Node3D).rotation.y = atan2(-flat.x, -flat.z)
+		var elev := atan2(tpos.y - origin.y, maxf(flat.length(), 1.0))
+		(bat["pitch"] as Node3D).rotation.x = clampf(elev, 0.12, 1.35)
+		# burst fire with reload pauses
+		if int(bat["burst_left"]) > 0:
+			bat["burst_t"] = float(bat["burst_t"]) - delta
+			if float(bat["burst_t"]) <= 0.0:
+				bat["burst_t"] = 0.38 if bat["heavy"] else 0.2
+				bat["burst_left"] = int(bat["burst_left"]) - 1
+				_aa_fire(bat, origin, target)
+				if int(bat["burst_left"]) <= 0:
+					bat["fire_cd"] = randf_range(3.4, 5.8)
+		else:
+			bat["fire_cd"] = float(bat["fire_cd"]) - delta
+			if float(bat["fire_cd"]) <= 0.0:
+				bat["burst_left"] = 3 if bat["heavy"] else 5
+				bat["burst_t"] = 0.0
+
+func _aa_fire(bat: Dictionary, origin: Vector3, target: Dictionary) -> void:
+	aa_shots += 1
+	bat["flash_t"] = 0.07
+	var tpos := target["pos"] as Vector3
+	var tvel := target["vel"] as Vector3
+	var dist := origin.distance_to(tpos)
+	var shell_speed := 460.0
+	var tof := dist / shell_speed
+	# Predicted point + generous error: flak bursts around the plane,
+	# only sometimes close enough to wound it (balanced warning).
+	var err := 34.0 if bat["heavy"] else 27.0
+	var aim := tpos + tvel * tof + Vector3(randf_range(-err, err), randf_range(-err * 0.55, err * 0.55), randf_range(-err, err))
+	var dir := (aim - origin).normalized()
+	var muzzle := origin + dir * (float(bat["muzzle_len"]) + 1.0)
+	_fire_projectile(muzzle, dir * shell_speed, str(bat["faction"]), "aa_" + str(bat["faction"]), "flak", maxf(tof - 0.02, 0.15))
+	CombatEffects.spawn_muzzle_flash(self, muzzle, dir, 2.2 if bat["heavy"] else 1.4)
+	if aa_audio:
+		var hear := clampf(1.0 - origin.distance_to(plane.position) / 800.0, 0.0, 1.0)
+		if hear > 0.03:
+			aa_audio.volume_db = lerpf(-30.0, -7.0, hear)
+			aa_audio.pitch_scale = randf_range(0.82, 0.98) if bat["heavy"] else randf_range(0.95, 1.12)
+			aa_audio.play()
+	if bat["faction"] == "german" and bool(target.get("player", false)):
+		_flak_warn_t = 2.5
+		if not _flak_warned:
+			_flak_warned = true
+			_radio("Orlov: Flak! German AA below - keep moving, Volkov!")
+
+func _flak_explode(pos: Vector3, faction: String) -> void:
+	flak_bursts += 1
+	CombatEffects.spawn_flak_burst(self, pos)
+	# Shrapnel radius: close bursts wound, distant ones just shake you.
+	if faction == "german" and in_plane:
+		var d := pos.distance_to(plane.position)
+		if d < 14.0:
+			damage_plane(lerpf(5.0, 1.2, d / 14.0), "flak")
+			hit_audio.pitch_scale = 0.55
+			hit_audio.play()
+	for entry in ai_planes:
+		if entry["alive"] and entry["faction"] != faction:
+			var d2 := pos.distance_to((entry["node"] as Node3D).position)
+			if d2 < 14.0:
+				damage_ai(entry, lerpf(8.0, 2.0, d2 / 14.0), false)
+
 
 func _spawn_combat() -> void:
 	if _combat_spawned:
@@ -1156,7 +1354,7 @@ func _step_ai(delta: float) -> void:
 				var spread := Vector3(randf_range(-0.012, 0.012), randf_range(-0.012, 0.012), 0)
 				_fire_projectile(node.position + fwd * 5.0, (fwd + spread).normalized() * 400.0, entry["faction"], str(entry["name"]))
 
-func _fire_projectile(pos: Vector3, vel: Vector3, faction: String, shooter: String = "") -> void:
+func _fire_projectile(pos: Vector3, vel: Vector3, faction: String, shooter: String = "", kind: String = "", fuse: float = 0.0) -> void:
 	for p in projectiles:
 		if not p["active"]:
 			p["active"] = true
@@ -1164,10 +1362,13 @@ func _fire_projectile(pos: Vector3, vel: Vector3, faction: String, shooter: Stri
 			p["life"] = 2.6
 			p["faction"] = faction
 			p["shooter"] = shooter
+			p["kind"] = kind
+			p["fuse"] = fuse
 			var n := p["node"] as MeshInstance3D
 			(n.mesh as BoxMesh).material = p["mat_german"] if faction == "german" else p["mat_soviet"]
 			n.position = pos
 			n.visible = true
+			n.scale = Vector3(2.4, 2.4, 0.8) if kind == "flak" else Vector3.ONE
 			if vel.length() > 1.0:
 				n.global_transform.basis = Basis.looking_at(vel.normalized(), Vector3.UP)
 			return
@@ -1185,6 +1386,13 @@ func _step_one_projectile(p: Dictionary, delta: float) -> void:
 	p["life"] -= delta
 	var n := p["node"] as MeshInstance3D
 	n.position += (p["vel"] as Vector3) * delta
+	if str(p.get("kind", "")) == "flak":
+		p["fuse"] = float(p["fuse"]) - delta
+		if float(p["fuse"]) <= 0.0:
+			p["active"] = false
+			n.visible = false
+			_flak_explode(n.position, str(p["faction"]))
+			return
 	if p["life"] <= 0.0 or n.position.y < 0.0:
 		p["active"] = false
 		n.visible = false
@@ -1306,6 +1514,8 @@ func _update_cameras_hud(delta: float) -> void:
 				combat_line = "\nWAVE %d  BANDITS LEFT %d  NEAREST %d m" % [wave, _bandits_alive(), int(plane.position.distance_to(np))]
 			else:
 				combat_line = "\nWAVE %d CLEAR - next wave inbound..." % wave
+		if _flak_warn_t > 0.0:
+			combat_line += "\n!! FLAK - German AA firing, keep moving !!"
 		elif stage == Stage.RETURN:
 			combat_line = "\nBASE %d m south - land on the runway" % int(plane.position.distance_to(Vector3(0, plane.position.y, 0)))
 		hud.text = "IAS %d km/h   ALT %d m   HDG %03d\nTHR %d%%  RPM %d  GEAR %s\nAMMO %d  HULL %d%%  FUEL %d%%\nSCORE %d  KILLS %d/%d%s%s" % [

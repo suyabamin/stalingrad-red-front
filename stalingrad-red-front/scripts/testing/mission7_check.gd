@@ -34,6 +34,46 @@ func _run() -> void:
 	_check("takeoff airborne alt=%.1f speed=%.1f" % [m.plane.position.y, m.speed], m.plane.position.y > 14.0)
 	_check("combat spawned 3 german + 2 wingmen", m.ai_planes.size() == 5)
 	_check("lead point predicts ahead of bandit", m.lead_point() != Vector3.INF)
+	# ground AA: German batteries fire flak at player, Soviet at Bf 109s
+	var ger_aa := 0
+	var sov_aa := 0
+	for bat in m.aa_batteries:
+		if bat["faction"] == "german": ger_aa += 1
+		else: sov_aa += 1
+	_check("aa batteries german %d soviet %d" % [ger_aa, sov_aa], ger_aa >= 4 and sov_aa >= 3)
+	_check("aa battery visible with crew", m.get_node_or_null("AABattery_german_3") != null and m.get_node_or_null("AABattery_soviet_0") != null)
+	var saved_plane_pos: Vector3 = m.plane.position
+	var hp_aa: float = m.plane_health
+	m.plane.position = Vector3(-130, 130, -560) # over the German city-edge battery
+	for i in range(30 * 9):
+		m._step_aa(dt)
+		m._step_projectiles(dt)
+	_check("german aa fires flak shots=%d bursts=%d" % [m.aa_shots, m.flak_bursts], m.aa_shots >= 6 and m.flak_bursts >= 4)
+	_check("flak balanced, hull %.0f->%.0f" % [hp_aa, m.plane_health], m.plane_health > hp_aa - 30.0)
+	_check("flak warning shown", m._flak_warned)
+	# Soviet base AA engages a Bf 109 brought over the airbase
+	var bandit = m.ai_planes[2]
+	(bandit["node"] as Node3D).position = Vector3(30, 110, -120)
+	bandit["vel"] = Vector3(0, 0, 60)
+	var shots_before: int = m.aa_shots
+	m.plane.position = Vector3(0, 300, 400) # out of German range for this check
+	for i in range(30 * 6):
+		m._step_aa(dt)
+		m._step_projectiles(dt)
+	_check("soviet aa fires at bf109", m.aa_shots > shots_before)
+	m.plane.position = saved_plane_pos
+	for pr in m.projectiles:
+		pr["active"] = false
+	# isolate later dogfight checks from AA-test side effects
+	m.plane_health = 100.0
+	m.bandits_down = 0
+	m.kills = 0
+	m.score = 0
+	m.wave = 1
+	m.stage = m.Stage.COMBAT
+	for entry in m.ai_planes:
+		entry["alive"] = true
+		entry["health"] = 60.0
 	var ammo_before: int = m.ammo
 	for i in range(30):
 		m.step_flight(dt, {"fire": true, "throttle_up": true})
