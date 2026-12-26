@@ -5,10 +5,14 @@ const CombatEffects = preload("res://scripts/effects/combat_effects.gd")
 ## engine, taxi, take off, dogfight Bf 109-style fighters with wingmen,
 ## return and land. Native GDScript flight controller (Jaysestic could not
 ## be verified as an available Godot framework - see docs).
-## Aircraft are original procedural models (no downloaded model had a
-## verified CC0/CC-BY license available in this pass).
+## Aircraft are the owner's uploaded downloaded models (Soviet fighter
+## with interior, two Bf 109s, Zeppelin; license UNKNOWN - see
+## docs/AIRCRAFT_ASSET_INVENTORY.md) with the original procedural
+## fighter kept as fallback.
 
 const SynthAudio = preload("res://scripts/core/synth_audio.gd")
+const GLTFAssetLoader = preload("res://scripts/core/gltf_asset_loader.gd")
+const ZeppelinScript = preload("res://scripts/air/zeppelin.gd")
 
 enum Stage { BOARD, TAKEOFF, COMBAT, RETURN, DONE, DEAD }
 
@@ -131,15 +135,20 @@ func _glass_mat() -> StandardMaterial3D:
 func _ready() -> void:
 	_build_environment()
 	_build_airbase()
-	plane = _build_fighter(Color(0.32, 0.38, 0.28), Color(0.55, 0.58, 0.5), true)
+	plane = _build_downloaded_fighter(true, 0)
 	plane.position = Vector3(0, 1.2, 40)
 	add_child(plane)
 	# parked fighters
 	for i in range(3):
-		var p := _build_fighter(Color(0.32, 0.38, 0.28), Color(0.55, 0.58, 0.5), true)
+		var p := _build_fighter(Color(0.32, 0.38, 0.28), Color(0.55, 0.58, 0.5), true) # parked: procedural (perf)
 		p.position = Vector3(-34 - i * 14, 1.2, 20 - i * 26)
 		p.rotation.y = 0.4 + i * 0.2
 		add_child(p)
+	var zep := Area3D.new()
+	zep.name = "Zeppelin"
+	zep.set_script(ZeppelinScript)
+	zep.position = Vector3(-220, 130, -420)
+	add_child(zep)
 	_build_cameras()
 	_build_hud()
 	_build_audio()
@@ -261,6 +270,28 @@ func _figure(pos: Vector3, color: Color) -> void:
 	body.mesh = cap
 	body.position = pos + Vector3(0, 0.9, 0)
 	add_child(body)
+
+## Uploaded downloaded fighter model (Soviet interior fighter or one
+## of the two Bf 109 variants), centred, nose -Z, spinning Prop pivot.
+## Falls back to the procedural fighter if the GLB cannot load.
+func _build_downloaded_fighter(soviet: bool, variant: int) -> Node3D:
+	var model: Node3D = null
+	if soviet:
+		model = GLTFAssetLoader.instantiate_soviet_fighter()
+	elif variant == 0:
+		model = GLTFAssetLoader.instantiate_bf109_f2()
+	else:
+		model = GLTFAssetLoader.instantiate_bf109_second()
+	if model == null:
+		return _build_fighter(Color(0.32, 0.38, 0.28) if soviet else Color(0.36, 0.4, 0.38),
+			Color(0.55, 0.58, 0.5) if soviet else Color(0.45, 0.5, 0.45), soviet)
+	var root := Node3D.new()
+	root.name = "DownloadedFighter"
+	# Model centre sits at root origin; lift so gear rests near y=-1.2
+	# like the procedural fighter (plane root flies at y=1.2 parked).
+	model.position.y = 0.35
+	root.add_child(model)
+	return root
 
 ## Original procedural fighter, detailed pass: Yak-1-style (soviet=true,
 ## green camo, red stars) or Bf 109-style (grey-green mottling, yellow
@@ -695,9 +726,10 @@ func step_flight(delta: float, inp: Dictionary) -> void:
 		_radio("Command: Bandits over the factory district! Wingmen joining you.")
 		_spawn_combat()
 	# prop spin + engine audio
-	var prop_node := plane.get_node_or_null("Prop") as Node3D
+	var prop_node := plane.find_child("Prop", true, false) as Node3D
 	if prop_node:
-		prop_node.rotation.z += delta * (4.0 + throttle * 55.0) * (1.0 if engine_on else 0.0)
+		var axis := Vector3.RIGHT if str(prop_node.get_meta("spin_axis", "z")) == "x" else Vector3.BACK
+		prop_node.rotate_object_local(axis, delta * (4.0 + throttle * 55.0) * (1.0 if engine_on else 0.0))
 	engine_audio.pitch_scale = 0.55 + throttle * 0.9
 	engine_audio.volume_db = -26.0 + throttle * 16.0 if engine_on else -60.0
 	# weapons
@@ -736,10 +768,7 @@ func _spawn_combat() -> void:
 		_spawn_ai(plane.position + Vector3(-26 + i * 52, 8, 34), "soviet", 58.0)
 
 func _spawn_ai(pos: Vector3, faction: String, spd: float) -> Dictionary:
-	var node := _build_fighter(
-		Color(0.32, 0.38, 0.28) if faction == "soviet" else Color(0.36, 0.4, 0.38),
-		Color(0.55, 0.58, 0.5) if faction == "soviet" else Color(0.45, 0.5, 0.45),
-		faction == "soviet")
+	var node := _build_downloaded_fighter(faction == "soviet", ai_planes.size() % 2)
 	node.position = pos
 	node.rotation.y = PI if faction == "german" else 0.0
 	add_child(node)
@@ -804,9 +833,10 @@ func _step_ai(delta: float) -> void:
 		var fwd := -node.global_transform.basis.z
 		node.position += fwd * float(entry["speed"]) * delta
 		node.position.y = clampf(node.position.y, 18.0, 420.0)
-		var prop_node := node.get_node_or_null("Prop") as Node3D
+		var prop_node := node.find_child("Prop", true, false) as Node3D
 		if prop_node:
-			prop_node.rotation.z += delta * 48.0
+			var axis := Vector3.RIGHT if str(prop_node.get_meta("spin_axis", "z")) == "x" else Vector3.BACK
+			prop_node.rotate_object_local(axis, delta * 48.0)
 		(entry["smoke"] as CPUParticles3D).emitting = entry["health"] < 34.0
 		# fire bursts when roughly aligned and in range
 		entry["fire_cd"] -= delta

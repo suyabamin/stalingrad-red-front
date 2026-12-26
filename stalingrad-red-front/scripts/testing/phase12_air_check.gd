@@ -33,8 +33,8 @@ func _run() -> void:
 	var player = main.get_node("Player")
 	player.get_node("Health").maximum_health = 100000
 	player.get_node("Health").current_health = 100000
-	_check("two planes", get_tree().get_nodes_in_group("enemy_planes").size() == 2)
-	_check("plane model loaded", _count_named(main, "FighterPlaneVisual") == 2)
+	_check("two planes", get_tree().get_nodes_in_group("enemy_planes").size() >= 2)
+	_check("plane model loaded", _count_named(main, "Bf109F2Visual") + _count_named(main, "Bf109SecondVisual") == 2)
 	_check("aa gun present", main.get_node_or_null("AAGun") != null)
 	_check("aa gun model", _count_named(main, "AAGunVisual") == 1)
 	_check("power poles", _count_named(main, "PowerPole") >= 4)
