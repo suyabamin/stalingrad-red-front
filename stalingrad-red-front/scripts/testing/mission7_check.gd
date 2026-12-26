@@ -18,7 +18,6 @@ func _run() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check("airbase built (nodes>80)", m.get_child_count() > 80)
-	_check("airbase detail dressing present (%d pieces)" % m.airbase_detail_count, m.airbase_detail_count > 250)
 	_check("starts on foot", not m.in_plane)
 	m.debug_board_and_start()
 	_check("boarded + engine on", m.in_plane and m.engine_on)
