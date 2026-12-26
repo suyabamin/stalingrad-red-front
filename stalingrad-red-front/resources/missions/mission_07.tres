@@ -20,8 +20,8 @@ trigger_position = Vector3(0, 0, -140)
 [sub_resource type="Resource" id="Objective_dogfight"]
 script = ExtResource("2_objective")
 objective_id = &"dogfight"
-display_name = "Destroy the Luftwaffe fighters"
-description = "SPACE fires guns. Wingmen assist you."
+display_name = "Dogfight the Luftwaffe: 2 waves of Bf 109s"
+description = "Wave 1: 3 Bf 109s, Wave 2: 4 more. SPACE fires guns, wingmen Orlov and Petrov assist. Score for hits and kills."
 trigger_position = Vector3(0, 120, -700)
 
 [sub_resource type="Resource" id="Objective_land"]
@@ -36,7 +36,7 @@ script = ExtResource("1_mission")
 mission_id = &"mission_07"
 title = "Wings Over Stalingrad"
 historical_context = "Battle of Stalingrad, 1942-43. Soviet Yak-1 fighters contested the sky with Bf 109s of the Luftwaffe; this is a fictional sortie inspired by that air war."
-briefing = "Fictional orders: Scramble from the Volga airbase, engage the Luftwaffe fighters over the factory district with your wingmen, then return and land. Controls: E board, I engine, W/S throttle, mouse/A/D roll, arrows pitch, Q/E rudder, SPACE fire, G gear, B brake, C camera."
+briefing = "Fictional orders: Scramble from the Volga airbase, dogfight two Luftwaffe waves (3 + 4 Bf 109s) over the factory district with wingmen Orlov and Petrov, then return south and land. Enemy tracers are red-orange, yours are yellow. Controls: E board, I engine, W/S throttle, mouse/A/D roll, arrows pitch, Q/E rudder, SPACE fire, G gear, B brake, C camera."
 objectives = Array[ExtResource("2_objective")]([SubResource("Objective_board"), SubResource("Objective_takeoff"), SubResource("Objective_dogfight"), SubResource("Objective_land")])
 environment_id = &"airbase"
 player_spawn = Vector3(14, 1.7, 58)

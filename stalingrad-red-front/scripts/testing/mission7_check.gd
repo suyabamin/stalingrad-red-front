@@ -37,22 +37,38 @@ func _run() -> void:
 		m.step_flight(dt, {"throttle_down": true, "pitch_up": true})
 	_check("throttle down + climb bleeds speed", m.speed < spd_before)
 	# AI steps without error, moves
-	var enemy = m.ai_planes[0]
+	var enemy = m.ai_planes[2] # first Bf 109 (wingmen spawn first)
 	var epos: Vector3 = (enemy["node"] as Node3D).position
 	for i in range(90):
 		m._step_ai(dt)
 	_check("enemy AI manoeuvres", (enemy["node"] as Node3D).position.distance_to(epos) > 20.0)
 	# projectile hits enemy
-	m._fire_projectile((enemy["node"] as Node3D).position + Vector3(0, 0, 30), Vector3(0, 0, -400), "soviet")
+	for pr in m.projectiles:
+		pr["active"] = false
+	var evel: Vector3 = enemy["vel"]
+	m._fire_projectile((enemy["node"] as Node3D).position + evel * 0.05 - evel.normalized() * 18.0, evel.normalized() * 420.0, "soviet", "player")
 	var hp_before: float = enemy["health"]
 	for i in range(10):
 		m._step_projectiles(dt)
 	_check("tracer projectile damages enemy", enemy["health"] < hp_before)
-	# kill all germans -> return stage
+	# dogfight scenario: wave 1 (3) -> wave 2 (4) -> return
+	_check("wave 1 active with 3 bandits", m.wave == 1 and m._bandits_alive() == 3)
+	var score_before: int = m.score
 	for entry in m.ai_planes:
 		if entry["faction"] == "german" and entry["alive"]:
-			m.damage_ai(entry, 999.0)
-	_check("3 kills -> return stage", m.kills == 3 and m.stage == m.Stage.RETURN)
+			m.damage_ai(entry, 999.0, true)
+	_check("wave 1 cleared, still combat, score up", m.stage == m.Stage.COMBAT and m.score > score_before and m.kills == 3)
+	for i in range(30 * 8):
+		m._step_ai(dt)
+		if m.wave == 2:
+			break
+	_check("wave 2 spawns 4 bandits", m.wave == 2 and m._bandits_alive() == 4)
+	_check("ai has maneuvers", str(m.ai_planes[-1]["maneuver"]) in ["attack", "break", "climb", "dive", "extend"])
+	for entry in m.ai_planes:
+		if entry["faction"] == "german" and entry["alive"]:
+			m.damage_ai(entry, 999.0, true)
+	_check("all 7 bandits down -> return stage", m.bandits_down == 7 and m.kills == 7 and m.stage == m.Stage.RETURN)
+	_check("score counted kills", m.score >= 7 * 300)
 	# landing: approach runway slow, gear down, brake to stop
 	m.gear_down = true
 	m.plane.position = Vector3(0, 6, -180)

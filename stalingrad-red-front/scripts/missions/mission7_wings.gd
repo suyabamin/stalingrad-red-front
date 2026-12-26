@@ -28,6 +28,13 @@ var brake := false
 var plane_health := 100.0
 var ammo := 600
 var kills := 0
+var wave := 0 # Luftwaffe wave currently engaged (1, then 2)
+var score := 0
+var bandits_down := 0 # all Bf 109s destroyed, by anyone
+var total_bandits := 7 # 3 in wave 1 + 4 in wave 2
+var _wave_delay := -1.0 # seconds until next wave spawns
+var _radio_cd := 0.0
+var _warned_low_hull := false
 var external_cam := false
 var radio_text := ""
 var _fire_cd := 0.0
@@ -493,6 +500,11 @@ func _build_projectile_pool() -> void:
 	tracer_mat.emission_enabled = true
 	tracer_mat.emission = Color(1, 0.6, 0.15)
 	tracer_mat.emission_energy_multiplier = 3.0
+	var german_mat := StandardMaterial3D.new()
+	german_mat.albedo_color = Color(1, 0.35, 0.15)
+	german_mat.emission_enabled = true
+	german_mat.emission = Color(1, 0.22, 0.08)
+	german_mat.emission_energy_multiplier = 3.0
 	for i in range(140):
 		var mi := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
@@ -501,7 +513,7 @@ func _build_projectile_pool() -> void:
 		mi.mesh = mesh
 		mi.visible = false
 		add_child(mi)
-		projectiles.append({"node": mi, "vel": Vector3.ZERO, "life": 0.0, "faction": "soviet", "active": false})
+		projectiles.append({"node": mi, "vel": Vector3.ZERO, "life": 0.0, "faction": "soviet", "shooter": "", "active": false, "mat_soviet": tracer_mat, "mat_german": german_mat})
 
 func _set_objective(text: String) -> void:
 	objective_label.text = "OBJECTIVE: " + text
@@ -670,7 +682,7 @@ func step_flight(delta: float, inp: Dictionary) -> void:
 	if inp.get("fire", false) and _fire_cd <= 0.0 and ammo > 0 and engine_on:
 		_fire_cd = 0.09
 		ammo -= 1
-		_fire_projectile(plane.global_position + forward * 5.0 + Vector3(0, 0.1, 0), forward * 420.0 + vel, "soviet")
+		_fire_projectile(plane.global_position + forward * 5.0 + Vector3(0, 0.1, 0), forward * 420.0 + vel, "soviet", "player")
 		if not gun_audio.playing:
 			gun_audio.play()
 
@@ -678,13 +690,18 @@ func _check_landing() -> void:
 	if stage == Stage.RETURN and speed < 9.0 and absf(plane.position.x) < 22.0 and plane.position.z > -360.0 and plane.position.z < 90.0:
 		stage = Stage.DONE
 		engine_on = false
-		overlay.text = "MISSION COMPLETE\nWings Over Stalingrad\nKills: %d   Hull: %d%%\nPress ESC for menu" % [kills, int(plane_health)]
+		score += 500 + int(maxf(plane_health, 0.0)) * 5 # landing + hull bonus
+		var rating := "ACE OF STALINGRAD" if kills >= 5 else ("VETERAN" if kills >= 3 else "PILOT")
+		overlay.text = "MISSION COMPLETE\nWings Over Stalingrad\nScore: %d   Your kills: %d/%d   Hull: %d%%\nRating: %s\nPress ESC for menu" % [score, kills, total_bandits, int(plane_health), rating]
 		_set_objective("Landed safely. The Motherland thanks you, pilot.")
 		_radio("Tower: Welcome home, Volkov. Tea is waiting.")
 		SaveManager.complete_mission("mission_07")
 
 func damage_plane(amount: float, _why: String = "") -> void:
 	plane_health -= amount
+	if plane_health < 35.0 and not _warned_low_hull and stage == Stage.COMBAT:
+		_warned_low_hull = true
+		_radio("Wingman Orlov: Volkov, you are trailing smoke! Break and climb!")
 	if plane_health <= 0.0 and stage != Stage.DEAD:
 		stage = Stage.DEAD
 		overlay.text = "AIRCRAFT LOST\nPress ESC for menu, restart from Mission Select"
@@ -694,11 +711,32 @@ func _spawn_combat() -> void:
 	if _combat_spawned:
 		return
 	_combat_spawned = true
-	var base := plane.position + Vector3(0, 55, -520)
-	for i in range(3):
-		_spawn_ai(base + Vector3(-70 + i * 70, i * 14, -i * 60), "german", 62.0)
 	for i in range(2):
-		_spawn_ai(plane.position + Vector3(-26 + i * 52, 8, 34), "soviet", 58.0)
+		var wm := _spawn_ai(plane.position + Vector3(-26 + i * 52, 8, 34), "soviet", 58.0)
+		wm["name"] = "Orlov" if i == 0 else "Petrov"
+	_spawn_wave(1)
+
+func _spawn_wave(n: int) -> void:
+	wave = n
+	var count := 3 if n == 1 else 4
+	var base := plane.position + Vector3(0, 55, -520)
+	for i in range(count):
+		var e := _spawn_ai(base + Vector3(-90 + i * 60, (i % 3) * 16, -i * 55), "german", 62.0 + n * 4.0)
+		e["name"] = "Bf 109 #%d" % (bandits_down + i + 1)
+		e["skill"] = 0.8 + 0.15 * n + randf() * 0.2
+	if n == 1:
+		_set_objective("WAVE 1: Destroy the 3 Luftwaffe Bf 109s over the factory district")
+		_radio("Orlov: Bandits ahead, high! Tally-ho, Volkov!")
+	else:
+		_set_objective("WAVE 2: 4 more Bf 109s inbound - finish them, then return to base")
+		_radio("Command: Second Luftwaffe wave inbound from the west! Hold the sky!")
+
+func _bandits_alive() -> int:
+	var c := 0
+	for entry in ai_planes:
+		if entry["alive"] and entry["faction"] == "german":
+			c += 1
+	return c
 
 func _spawn_ai(pos: Vector3, faction: String, spd: float) -> Dictionary:
 	var node := _build_downloaded_fighter(faction == "soviet", ai_planes.size() % 2)
@@ -717,14 +755,30 @@ func _spawn_ai(pos: Vector3, faction: String, spd: float) -> Dictionary:
 	smoke.color = Color(0.15, 0.14, 0.14, 0.55)
 	smoke.emitting = false
 	node.add_child(smoke)
-	var entry := {"node": node, "speed": spd, "health": 60.0, "faction": faction, "fire_cd": randf_range(0.5, 2.0), "smoke": smoke, "alive": true, "evade_t": randf_range(2.0, 5.0)}
+	var fire := CPUParticles3D.new()
+	fire.amount = 16
+	fire.lifetime = 0.55
+	fire.direction = Vector3(0, 0.3, 1)
+	fire.spread = 22
+	fire.initial_velocity_min = 6
+	fire.initial_velocity_max = 12
+	fire.scale_amount_min = 0.5
+	fire.scale_amount_max = 1.1
+	fire.color = Color(1.0, 0.45, 0.1, 0.85)
+	fire.emitting = false
+	node.add_child(fire)
+	var entry := {"node": node, "speed": spd, "health": 60.0, "faction": faction, "fire_cd": randf_range(0.5, 2.0), "smoke": smoke, "fire": fire, "alive": true, "evade_t": randf_range(2.0, 5.0), "maneuver": "attack", "maneuver_t": randf_range(1.5, 3.5), "break_dir": 1.0, "skill": 1.0, "name": "fighter", "vel": Vector3.ZERO}
 	ai_planes.append(entry)
 	return entry
 
 func _step_ai(delta: float) -> void:
+	_radio_cd -= delta
+	if _wave_delay > 0.0:
+		_wave_delay -= delta
+		if _wave_delay <= 0.0 and stage == Stage.COMBAT:
+			_spawn_wave(2)
 	for entry in ai_planes:
 		if not entry["alive"]:
-			# falling wreck
 			var n := entry["node"] as Node3D
 			if n.position.y > 1.0:
 				n.position += Vector3(0, -16, 0) * delta + (-n.global_transform.basis.z) * 22.0 * delta
@@ -736,58 +790,99 @@ func _step_ai(delta: float) -> void:
 					CombatEffects.spawn_wreck_fire(self, n.global_position + Vector3.UP * 0.6, 2.1, "WreckFireMission7Plane")
 			continue
 		var node := entry["node"] as Node3D
-		var target_pos: Vector3
-		if entry["faction"] == "german":
-			# attack player, evade when damaged / periodically break
-			entry["evade_t"] -= delta
-			if entry["evade_t"] < 0.0:
-				entry["evade_t"] = randf_range(3.0, 6.0)
-			var evading: bool = entry["evade_t"] > 4.2 or entry["health"] < 22.0
-			target_pos = plane.position + (Vector3(120, 40, 160) if evading else Vector3.ZERO)
-		else:
-			# wingman: engage nearest german, else form on player
-			var nearest: Node3D = null
+		# --- pick a maneuver every few seconds ---
+		entry["maneuver_t"] -= delta
+		var foe_pos := plane.position
+		var foe_vel := (-plane.global_transform.basis.z) * speed
+		if entry["faction"] == "soviet":
+			var nearest: Dictionary = {}
 			var best := 1e9
 			for other in ai_planes:
 				if other["alive"] and other["faction"] == "german":
 					var d: float = node.position.distance_to((other["node"] as Node3D).position)
 					if d < best:
 						best = d
-						nearest = other["node"]
-			target_pos = nearest.position if nearest else plane.position + Vector3(30, 6, 40)
+						nearest = other
+			if not nearest.is_empty():
+				foe_pos = (nearest["node"] as Node3D).position
+				foe_vel = nearest["vel"]
+		var dist_foe := node.position.distance_to(foe_pos)
+		if entry["maneuver_t"] <= 0.0:
+			entry["maneuver_t"] = randf_range(2.2, 4.5)
+			entry["break_dir"] = 1.0 if randf() < 0.5 else -1.0
+			var roll := randf()
+			if entry["health"] < 22.0:
+				entry["maneuver"] = "extend" # damaged: run for home, smoking
+			elif dist_foe < 70.0:
+				entry["maneuver"] = "break" # overshoot: hard break turn
+			elif roll < 0.55:
+				entry["maneuver"] = "attack"
+			elif roll < 0.72:
+				entry["maneuver"] = "climb" # zoom climb for altitude
+			elif roll < 0.88:
+				entry["maneuver"] = "dive" # diving attack
+			else:
+				entry["maneuver"] = "break"
+		# --- steer by maneuver (lead the target when attacking) ---
+		var side := Vector3.UP.cross((foe_pos - node.position).normalized()) * float(entry["break_dir"])
+		var target_pos: Vector3
+		match str(entry["maneuver"]):
+			"break":
+				target_pos = node.position + side * 220.0 + Vector3.UP * 25.0
+			"climb":
+				target_pos = foe_pos + Vector3.UP * 130.0
+			"dive":
+				target_pos = foe_pos + foe_vel * 0.35 - Vector3.UP * 10.0
+			"extend":
+				target_pos = node.position + (node.position - foe_pos).normalized() * 400.0 + Vector3.UP * 40.0
+			_:
+				var lead := clampf(dist_foe / 400.0, 0.0, 0.9) # gun lead
+				target_pos = foe_pos + foe_vel * lead
+		if entry["faction"] == "soviet" and _bandits_alive() == 0:
+			target_pos = plane.position + Vector3(30, 6, 40) # form up on player
 		var to_target := target_pos - node.position
 		var dist := to_target.length()
 		if dist > 1.0:
 			var desired := Basis.looking_at(to_target.normalized(), Vector3.UP)
-			# bank into turn
 			var turn := clampf(node.global_transform.basis.z.cross(to_target.normalized()).y, -1.0, 1.0)
-			desired = desired.rotated(desired.z, turn * 0.7)
-			node.global_transform.basis = node.global_transform.basis.slerp(desired, clampf(delta * 0.85, 0, 1)).orthonormalized()
+			var bank := 0.95 if str(entry["maneuver"]) == "break" else 0.7
+			desired = desired.rotated(desired.z, turn * bank)
+			var agility := (1.25 if str(entry["maneuver"]) == "break" else 0.85) * float(entry["skill"])
+			node.global_transform.basis = node.global_transform.basis.slerp(desired, clampf(delta * agility, 0, 1)).orthonormalized()
 		var fwd := -node.global_transform.basis.z
-		node.position += fwd * float(entry["speed"]) * delta
+		var spd := float(entry["speed"])
+		if str(entry["maneuver"]) == "dive": spd *= 1.25
+		if str(entry["maneuver"]) == "climb": spd *= 0.82
+		if str(entry["maneuver"]) == "extend": spd *= 1.15
+		entry["vel"] = fwd * spd
+		node.position += fwd * spd * delta
 		node.position.y = clampf(node.position.y, 18.0, 420.0)
 		var prop_node := node.find_child("Prop", true, false) as Node3D
 		if prop_node:
 			var axis := Vector3.RIGHT if str(prop_node.get_meta("spin_axis", "z")) == "x" else Vector3.BACK
 			prop_node.rotate_object_local(axis, delta * 48.0)
 		(entry["smoke"] as CPUParticles3D).emitting = entry["health"] < 34.0
-		# fire bursts when roughly aligned and in range
+		(entry["fire"] as CPUParticles3D).emitting = entry["health"] < 16.0
+		# --- fire bursts when aligned on the foe ---
 		entry["fire_cd"] -= delta
-		var aligned := fwd.dot(to_target.normalized()) > 0.965 if dist > 1.0 else false
-		if aligned and dist < 340.0 and dist > 35.0 and entry["fire_cd"] <= 0.0:
-			entry["fire_cd"] = randf_range(0.55, 1.15)
+		var aim_dir := (foe_pos + foe_vel * clampf(dist_foe / 400.0, 0.0, 0.9) - node.position).normalized()
+		var aligned := fwd.dot(aim_dir) > 0.965
+		if aligned and dist_foe < 340.0 and dist_foe > 35.0 and entry["fire_cd"] <= 0.0 and str(entry["maneuver"]) in ["attack", "dive"]:
+			entry["fire_cd"] = randf_range(0.55, 1.15) / float(entry["skill"])
 			for burst in range(3):
 				var spread := Vector3(randf_range(-0.012, 0.012), randf_range(-0.012, 0.012), 0)
-				_fire_projectile(node.position + fwd * 5.0, (fwd + spread).normalized() * 400.0, entry["faction"])
+				_fire_projectile(node.position + fwd * 5.0, (fwd + spread).normalized() * 400.0, entry["faction"], str(entry["name"]))
 
-func _fire_projectile(pos: Vector3, vel: Vector3, faction: String) -> void:
+func _fire_projectile(pos: Vector3, vel: Vector3, faction: String, shooter: String = "") -> void:
 	for p in projectiles:
 		if not p["active"]:
 			p["active"] = true
 			p["vel"] = vel
 			p["life"] = 2.6
 			p["faction"] = faction
+			p["shooter"] = shooter
 			var n := p["node"] as MeshInstance3D
+			(n.mesh as BoxMesh).material = p["mat_german"] if faction == "german" else p["mat_soviet"]
 			n.position = pos
 			n.visible = true
 			if vel.length() > 1.0:
@@ -798,38 +893,75 @@ func _step_projectiles(delta: float) -> void:
 	for p in projectiles:
 		if not p["active"]:
 			continue
-		p["life"] -= delta
-		var n := p["node"] as MeshInstance3D
-		n.position += (p["vel"] as Vector3) * delta
-		if p["life"] <= 0.0 or n.position.y < 0.0:
-			p["active"] = false
-			n.visible = false
-			continue
-		# hits
-		if p["faction"] == "german" and in_plane and n.position.distance_to(plane.position) < 6.5:
-			p["active"] = false
-			n.visible = false
-			damage_plane(2.2, "hit")
-			continue
-		for entry in ai_planes:
-			if entry["alive"] and entry["faction"] != p["faction"] and n.position.distance_to((entry["node"] as Node3D).position) < 7.0:
-				p["active"] = false
-				n.visible = false
-				damage_ai(entry, 9.0)
-				break
+		# two substeps so fast tracers cannot tunnel through a fighter
+		for sub in range(2):
+			if p["active"]:
+				_step_one_projectile(p, delta * 0.5)
 
-func damage_ai(entry: Dictionary, amount: float) -> void:
+func _step_one_projectile(p: Dictionary, delta: float) -> void:
+	p["life"] -= delta
+	var n := p["node"] as MeshInstance3D
+	n.position += (p["vel"] as Vector3) * delta
+	if p["life"] <= 0.0 or n.position.y < 0.0:
+		p["active"] = false
+		n.visible = false
+		return
+	# hits
+	if p["faction"] == "german" and in_plane and n.position.distance_to(plane.position) < 6.5:
+		p["active"] = false
+		n.visible = false
+		damage_plane(2.2, "hit")
+		return
+	for entry in ai_planes:
+		if entry["alive"] and entry["faction"] != p["faction"] and n.position.distance_to((entry["node"] as Node3D).position) < 7.0:
+			p["active"] = false
+			n.visible = false
+			damage_ai(entry, 9.0, str(p["shooter"]) == "player")
+			break
+
+func damage_ai(entry: Dictionary, amount: float, by_player: bool = false) -> void:
+	var was_healthy: bool = entry["health"] >= 34.0
 	entry["health"] -= amount
+	if by_player and entry["faction"] == "german" and entry["alive"]:
+		score += 10 # hit points
+	if was_healthy and entry["health"] < 34.0 and entry["alive"] and entry["faction"] == "german" and _radio_cd <= 0.0:
+		_radio_cd = 6.0
+		_radio("Petrov: He is smoking! Finish him, Volkov!")
 	if entry["health"] <= 0.0 and entry["alive"]:
 		entry["alive"] = false
 		(entry["smoke"] as CPUParticles3D).emitting = true
+		(entry["fire"] as CPUParticles3D).emitting = true
 		if entry["faction"] == "german":
-			kills += 1
-			_radio("Wingman: Splash one! %d down." % kills)
-			if kills >= 3 and stage == Stage.COMBAT:
-				stage = Stage.RETURN
-				_set_objective("Return to base (south) and land on the runway - G gear, B brake")
-				_radio("Command: Sky is clear. Return to base and land, Volkov.")
+			bandits_down += 1
+			if by_player:
+				kills += 1
+				score += 300
+				_radio("Orlov: Splash one! Your kill, Volkov! (%d/%d)" % [bandits_down, total_bandits])
+			else:
+				score += 100
+				_radio("Wingman: Got him! Bandit down. (%d/%d)" % [bandits_down, total_bandits])
+			if _bandits_alive() == 0 and stage == Stage.COMBAT:
+				if wave == 1:
+					_wave_delay = 6.0
+					_set_objective("Wave 1 destroyed! Climb and watch the west - more Luftwaffe inbound")
+					_radio("Command: Wave one destroyed. Second wave inbound - stay sharp!")
+				else:
+					stage = Stage.RETURN
+					_set_objective("Return to base (south) and land on the runway - G gear, B brake")
+					_radio("Command: Sky is clear. Return to base and land, Volkov.")
+		else:
+			_radio("Command: We lost %s... Avenge him, Volkov." % str(entry["name"]))
+
+func _nearest_bandit() -> Dictionary:
+	var best := 1e9
+	var found: Dictionary = {}
+	for entry in ai_planes:
+		if entry["alive"] and entry["faction"] == "german":
+			var d: float = plane.position.distance_to((entry["node"] as Node3D).position)
+			if d < best:
+				best = d
+				found = entry
+	return found
 
 func _update_cameras_hud(delta: float) -> void:
 	_radio_t -= delta
@@ -868,10 +1000,21 @@ func _update_cameras_hud(delta: float) -> void:
 					"pitch_att": clampf(-plane.global_transform.basis.z.y, -1.0, 1.0)})
 		var heading := int(rad_to_deg(atan2(-plane.global_transform.basis.z.x, plane.global_transform.basis.z.z)))
 		if heading < 0: heading += 360
-		hud.text = "IAS %d km/h   ALT %d m   HDG %03d\nTHR %d%%  RPM %d  GEAR %s\nAMMO %d  HULL %d%%  FUEL %d%%  KILLS %d%s" % [
+		var combat_line := ""
+		if stage == Stage.COMBAT:
+			var near := _nearest_bandit()
+			if not near.is_empty():
+				var np := (near["node"] as Node3D).position
+				combat_line = "\nWAVE %d  BANDITS LEFT %d  NEAREST %d m" % [wave, _bandits_alive(), int(plane.position.distance_to(np))]
+			else:
+				combat_line = "\nWAVE %d CLEAR - next wave inbound..." % wave
+		elif stage == Stage.RETURN:
+			combat_line = "\nBASE %d m south - land on the runway" % int(plane.position.distance_to(Vector3(0, plane.position.y, 0)))
+		hud.text = "IAS %d km/h   ALT %d m   HDG %03d\nTHR %d%%  RPM %d  GEAR %s\nAMMO %d  HULL %d%%  FUEL %d%%\nSCORE %d  KILLS %d/%d%s%s" % [
 			int(speed * 3.6), int(maxf(plane.position.y - 1.2, 0)), heading,
 			int(throttle * 100), int(600 + throttle * 1900), "DOWN" if gear_down else "UP",
-			ammo, int(maxf(plane_health, 0)), int(fuel * 100), kills, "\n!! STALL !!" if _stall else ""]
+			ammo, int(maxf(plane_health, 0)), int(fuel * 100),
+			score, kills, total_bandits, combat_line, "\n!! STALL !!" if _stall else ""]
 	else:
 		walk_cam.current = true
 		walk_cam.global_position = player_pos
