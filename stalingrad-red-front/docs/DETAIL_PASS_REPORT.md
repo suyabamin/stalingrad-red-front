@@ -58,3 +58,24 @@ navigation, weapons, AI, VFX, wreck fire, overnight lighting/shadows
 and the quality governor are untouched. Mission 7 airbase dressing was
 left alone in this pass to avoid conflicting with the parallel FPS
 counter work in `mission7_wings.gd`.
+
+## Mission 7 airbase follow-up
+
+Additive airbase dressing only (nothing removed): runway edge
+markers/lamps, threshold bars and tyre marks, taxiway centreline,
+snow drifts and frozen puddles, hangar door ribs/lit windows/roof
+ribs/red-star signs, sandbag revetments and camouflage nets for the
+parked fighters, ground equipment around the player's Yak (ladder,
+tool cart, chocks, oil stains), AA shield/twin barrels/ammo,
+control-tower mullions/railing/stairs/antenna/red flag,
+barracks/command lit windows/chimneys/woodpile/notice board, fuel
+pump/hose/warning sign/drum rims, telephone line with sagging wires,
+perimeter fence wire/gate, barrage balloons and distant flak.
+385 detail pieces are merged into MultiMesh batches by material so
+they add only a handful of draw calls; all dressing is render-only
+and outside the runway/taxi path.
+
+Tests: mission7_check 16/16 on Godot 4.8 and 4.7.2 (includes the
+new airbase-detail count check; takeoff, dogfight, landing and
+unlock behaviour unchanged). Screenshots captured under Xvfb
+software rendering (not UHD 620).
