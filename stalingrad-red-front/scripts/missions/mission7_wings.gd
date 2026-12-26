@@ -508,6 +508,7 @@ func _build_cockpit() -> void:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	add_child(preload("res://scripts/ui/fps_counter.gd").new())
 	objective_label = _label(layer, Vector2(24, 18), 22, Color(1, 0.92, 0.7))
 	radio_label = _label(layer, Vector2(24, 660), 19, Color(0.75, 0.9, 1))
 	hud = _label(layer, Vector2(880, 540), 20, Color(0.9, 0.95, 0.9))

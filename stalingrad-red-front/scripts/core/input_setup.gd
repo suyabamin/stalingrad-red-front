@@ -14,6 +14,7 @@ static func configure() -> void:
 	_add_key_action("weapon_3", KEY_3)
 	_add_key_action("crouch", KEY_CTRL)
 	_add_key_action("interact", KEY_E)
+	_add_key_action("toggle_fps", KEY_F3)
 	_add_mouse_action("fire", MOUSE_BUTTON_LEFT)
 	_add_mouse_action("aim", MOUSE_BUTTON_RIGHT)
 

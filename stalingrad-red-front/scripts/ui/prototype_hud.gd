@@ -42,6 +42,7 @@ var _direction_timer: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(preload("res://scripts/ui/fps_counter.gd").new())
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -120,7 +121,7 @@ func _ready() -> void:
 	direction_label.visible = false
 	root.add_child(direction_label)
 	var hint := Label.new()
-	hint.text = "%s  |  WASD MOVE  |  SHIFT SPRINT  |  CTRL CROUCH  |  E INTERACT  |  SPACE JUMP  |  ESC RELEASE MOUSE" % GameManager.selected_mission_id.replace("_", " ").to_upper()
+	hint.text = "%s  |  WASD MOVE  |  SHIFT SPRINT  |  CTRL CROUCH  |  E INTERACT  |  SPACE JUMP  |  F3 FPS COUNTER  |  ESC RELEASE MOUSE" % GameManager.selected_mission_id.replace("_", " ").to_upper()
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	hint.offset_left = 20
 	hint.offset_top = -38
