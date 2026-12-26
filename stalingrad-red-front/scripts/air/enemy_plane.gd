@@ -31,6 +31,8 @@ const DAMAGE_PER_HIT := 2
 var _pass_side := 1.0
 var _audio_timer := 0.0
 var _gun_timer := 0.0
+var variant := 0 # 0 = Bf 109 F-2, 1 = second Bf 109 (uploaded models)
+var _prop_pivot: Node3D
 
 func _ready() -> void:
 	add_to_group("enemy_planes")
@@ -42,9 +44,12 @@ func _ready() -> void:
 	sphere.radius = 3.2
 	shape.shape = sphere
 	add_child(shape)
-	var model := GLTFAssetLoader.instantiate_fighter_plane()
+	var model: Node3D = GLTFAssetLoader.instantiate_bf109_f2() if variant == 0 else GLTFAssetLoader.instantiate_bf109_second()
+	if model == null:
+		model = GLTFAssetLoader.instantiate_fighter_plane()
 	if model != null:
 		add_child(model)
+		_prop_pivot = model.find_child("Prop", true, false) as Node3D
 	else:
 		_fallback_visual()
 	_prop = MeshInstance3D.new()
@@ -111,6 +116,9 @@ func start_run(from: Vector3) -> void:
 func _process(delta: float) -> void:
 	if _prop != null:
 		_prop.rotation.z += delta * 55.0
+	if _prop_pivot != null and not is_dead:
+		var axis := Vector3.RIGHT if str(_prop_pivot.get_meta("spin_axis", "z")) == "x" else Vector3.BACK
+		_prop_pivot.rotate_object_local(axis, delta * 48.0)
 	if not is_instance_valid(_player):
 		_player = GameManager.current_player as Node3D
 		if not is_instance_valid(_player):

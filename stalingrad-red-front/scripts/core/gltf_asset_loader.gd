@@ -321,3 +321,115 @@ static func _fix_compatibility_materials(raw: Node) -> void:
 				fixed.normal_enabled = false
 				fixed.albedo_color = Color(1.2, 1.2, 1.18)
 				mi.set_surface_override_material(surf, fixed)
+
+## --- Uploaded aircraft (owner assets/models/aircraft, license UNKNOWN,
+## see docs/AIRCRAFT_ASSET_INVENTORY.md). Derived optimized copies in
+## assets/library/derived/aircraft/. All return a root whose origin is
+## the model centre, nose along -Z, with a spinning "Prop" pivot when
+## the source model has separate propeller geometry.
+static func _aircraft_root(path: String, scale_factor: float, rot_y: float, prop_match: String, prop_axis: String) -> Node3D:
+	var raw := instantiate_gltf(path)
+	if raw == null:
+		return null
+	var root := Node3D.new()
+	raw.name = "Model"
+	raw.scale = Vector3.ONE * scale_factor
+	raw.rotation.y = rot_y
+	root.add_child(raw)
+	# Centre the model on the root origin using its world AABB.
+	var aabb := AABB()
+	var first := true
+	for node in raw.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		# Accumulate the transform chain from the mesh up to root
+		# (the model is not in the tree yet, so no global_transform).
+		var chain := Transform3D.IDENTITY
+		var cursor: Node = mi
+		while cursor != null and cursor != root:
+			if cursor is Node3D:
+				chain = (cursor as Node3D).transform * chain
+			cursor = cursor.get_parent()
+		var box: AABB = chain * mi.get_aabb()
+		aabb = box if first else aabb.merge(box)
+		first = false
+	if not first:
+		raw.position -= aabb.get_center()
+	# Hide fake spinning-blade discs baked into some source models;
+	# the real blade mesh spins instead.
+	for node in raw.find_children("*", "MeshInstance3D", true, false):
+		if "Fake" in node.name:
+			(node as MeshInstance3D).visible = false
+	# Propeller pivot: reparent the blade mesh under a "Prop" node at
+	# its own centre so callers can spin it around the thrust axis.
+	if prop_match != "":
+		for node in raw.find_children("*", "MeshInstance3D", true, false):
+			var mi := node as MeshInstance3D
+			if prop_match in mi.name or (mi.get_parent() != null and prop_match in mi.get_parent().name):
+				var parent := mi.get_parent() as Node3D
+				var pivot := Node3D.new()
+				pivot.name = "Prop"
+				pivot.set_meta("spin_axis", prop_axis)
+				var center_local: Vector3 = mi.transform * mi.get_aabb().get_center()
+				parent.add_child(pivot)
+				pivot.position = center_local
+				var old_transform := mi.transform
+				parent.remove_child(mi)
+				pivot.add_child(mi)
+				mi.transform = Transform3D(Basis.IDENTITY, -center_local) * old_transform
+				break
+	# Aircraft materials: flatten metallic (Compatibility renders it
+	# near-black) but keep albedo/texture as authored and force opaque
+	# (some source materials export as alpha-blend and look speckled).
+	for node in raw.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for surf in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(surf)
+			if mat is StandardMaterial3D:
+				var fixed := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+				fixed.metallic = 0.0
+				fixed.roughness = 0.82
+				fixed.normal_enabled = false
+				if fixed.albedo_texture != null:
+					fixed.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+					fixed.albedo_color = Color.WHITE
+				mi.set_surface_override_material(surf, fixed)
+	return root
+
+## Bf 109 F-2 (68k tris source, 4K textures) -> 17.6k derived.
+## Centimetre units, nose +X, span 995 units -> 9.9 m at 0.01.
+static func instantiate_bf109_f2() -> Node3D:
+	var root := _aircraft_root("res://assets/library/derived/aircraft/bf109_f2.glb", 0.01, PI * 0.5, "PropBlades", "x")
+	if root != null:
+		root.name = "Bf109F2Visual"
+	return root
+
+## Second uploaded Bf 109 (7.1k tris, yellow nose, found in the
+## balloon_airship folder). Span 639 units -> 9.9 m at 0.0155, nose +X.
+## No separate propeller mesh, so callers keep the prop disc.
+static func instantiate_bf109_second() -> Node3D:
+	var root := _aircraft_root("res://assets/library/derived/aircraft/bf109_second.glb", 0.0155, PI * 0.5, "", "")
+	if root != null:
+		root.name = "Bf109SecondVisual"
+	return root
+
+## Uploaded Soviet radial fighter with cockpit interior (red stars,
+## grey). Decimetre-ish units, nose +Z, span 101 -> 10.0 m at 0.099.
+## Backdrop cube and detached blob were stripped in the derived copy.
+static func instantiate_soviet_fighter() -> Node3D:
+	var root := _aircraft_root("res://assets/library/derived/aircraft/soviet_fighter.glb", 0.099, PI, "Helix", "z")
+	if root != null:
+		root.name = "SovietFighterVisual"
+	return root
+
+## Uploaded Zeppelin airship (found in german_luftwaffe folder).
+## Ground plane + trees stripped in derived copy. Length ~292 units
+## along X -> ~44 m at 0.15, nose +X turned to -Z.
+static func instantiate_zeppelin() -> Node3D:
+	var root := _aircraft_root("res://assets/library/derived/aircraft/zeppelin.glb", 0.15, PI * 0.5, "", "")
+	if root != null:
+		root.name = "ZeppelinVisual"
+	return root

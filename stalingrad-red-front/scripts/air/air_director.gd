@@ -1,6 +1,7 @@
 extends Node3D
 ## Phase 12: keeps two German fighters strafing in rotation.
 const PlaneScript = preload("res://scripts/air/enemy_plane.gd")
+const ZeppelinScript = preload("res://scripts/air/zeppelin.gd")
 var planes: Array = []
 var _timer := 4.0
 var _spawned := 0
@@ -9,9 +10,17 @@ func _ready() -> void:
 		var plane := Area3D.new()
 		plane.name = "EnemyPlane" + str(i + 1)
 		plane.set_script(PlaneScript)
+		plane.set("variant", i % 2)
 		add_child(plane)
 		planes.append(plane)
 		_respawn(plane, i)
+	# Uploaded Zeppelin airship drifting high over the battlefield.
+	var zep := Area3D.new()
+	zep.name = "Zeppelin"
+	zep.set_script(ZeppelinScript)
+	zep.position = Vector3(-150, 98, -120)
+	add_child(zep)
+
 func _process(delta: float) -> void:
 	_timer -= delta
 	if _timer <= 0.0:
@@ -23,6 +32,7 @@ func _process(delta: float) -> void:
 				var fresh := Area3D.new()
 				fresh.name = "EnemyPlane" + str(i + 1)
 				fresh.set_script(PlaneScript)
+				fresh.set("variant", i % 2)
 				add_child(fresh)
 				planes[i] = fresh
 				_respawn(fresh, i)
