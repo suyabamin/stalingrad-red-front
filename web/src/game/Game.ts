@@ -4,11 +4,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RELEASE_SAFE, filterAssetDefs } from './release'
 import { MISSIONS, WEAPONS, SPEEDS, PAVLOV_SLICE, MISSION01, MISSION02, MISSION03, MISSION04, MISSION05, MISSION06, clamp, damageFalloff, type MissionDef } from './data'
 import { GameAudio } from './audio'
-import { SQUAD, allyFollowTarget, allyStep, aircraftDamage, aaHit, aircraftInMission, losClear, nearestVisible, pickCover, steerWaypoint, WEAPON_FEEL, stepRecoil, reloadStage, reloadPose, switchPose, burstStep, aaStep, aaReloadDone, AA_MAG, relativeBearing, panForBearing, type AircraftState, type BurstState, type AAGun } from './combat'
+import { SQUAD, allyFollowTarget, allyStep, aircraftDamage, aaHit, aircraftInMission, losClear, nearestVisible, pickCover, steerWaypoint, WEAPON_FEEL, stepRecoil, reloadStage, reloadPose, switchPose, burstStep, spreadFactor, aaStep, aaReloadDone, AA_MAG, relativeBearing, panForBearing, type AircraftState, type BurstState, type AAGun } from './combat'
 import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
-import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
+import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
@@ -1726,7 +1726,8 @@ export class Game {
     const vl=viewmodelLights(); const fill=new THREE.PointLight(0xffe8d0,vl.fill,2.6); fill.position.set(-0.3,0.3,-0.2); this.camera.add(fill) // Phase24 viewmodel fill
     const rim=new THREE.PointLight(0xbdd4e8,vl.rim,2.2); rim.position.set(0.45,0.35,-0.9); this.camera.add(rim) // Phase24 cool rim
   }
-  private switchWeapon(i:number){ if(this.inAA||!canSwitchWeapon(this.weaponIdx,i,this.reloadT>0)||this.switchTo>=0) return
+  private switchWeapon(i:number){ if(this.inAA||i===this.weaponIdx||this.switchTo>=0) return
+    if(this.reloadT>0) this.reloadT=0 // Phase35: switching cancels reload (no ammo gained)
     this.switchFrom=this.weaponIdx; this.switchTo=i; this.switchT=0; this.ads=false }
   private applySwitchSwap(){ this.weaponIdx=this.switchTo
     this.viewmodel.children.forEach((c,idx)=>c.visible=idx===this.weaponIdx); this.fireCd=Math.max(this.fireCd,0.18) }
@@ -1789,7 +1790,9 @@ export class Game {
     const feel=WEAPON_FEEL[w.id]; this.recoilVel+=feel.recoilKick*(this.ads?0.55:1)*3.2; this.recoilSide+=rand(-1,1)*feel.recoilSide*0.12; this.muzzle.intensity=26
     this.ejectCasing()
     const dir=new THREE.Vector3(); this.camera.getWorldDirection(dir)
-    const spread=w.spread*(this.ads?0.35:1)*(this.crouch?0.7:1)
+    const sprinting=this.keys.has('ShiftLeft')&&!this.crouch&&!this.ads
+    const movingNow=['KeyW','KeyA','KeyS','KeyD'].some(k=>this.keys.has(k))
+    const spread=w.spread*spreadFactor(this.ads,this.crouch,sprinting,movingNow)
     dir.x+=rand(-spread,spread); dir.y+=rand(-spread,spread); dir.z+=rand(-spread,spread); dir.normalize()
     const origin=this.camera.position.clone()
     const ray=new THREE.Raycaster(origin,dir,0.1,220)
@@ -1810,7 +1813,8 @@ export class Game {
   }
   private ejectCasing(){ const pos=new THREE.Vector3(); this.muzzle.getWorldPosition(pos); this.burst(pos,0xd8b25e,1,0.7,0.45,0.035) }
   private impactSpark(pos:THREE.Vector3){ this.sheetSprite('hit-spark',3,3,pos.clone(),0.5,30,9/30) }
-  private killEnemy(e:Enemy){ e.state='dead'; this.kills++; this.audio.thud()
+  private killEnemy(e:Enemy){ if(e.state==='dead') return // Phase35: no double-kill counting
+    e.state='dead'; this.kills++; this.audio.thud()
     e.group.rotation.x=-Math.PI/2; e.group.position.y=e.home.y+0.25
     this.burst(e.group.position.clone().add(new THREE.Vector3(0,0.6,0)),0x9a8a70,16,2.2,0.8) }
 
@@ -1950,7 +1954,7 @@ export class Game {
     const d=Math.hypot(this.pos.x-o.x,(this.pos.y-1.62)-(o.y??0),this.pos.z-o.z)
     if(objectiveReady(alive,d)){ this.objectiveIdx++; this.audio.objective()
       this.health=Math.min(100,this.health+DIFFICULTIES[this.difficulty].checkpointHeal)
-      this.reserve=capReserve([this.reserve[0]+10,this.reserve[1]+70,this.reserve[2]+64,this.reserve[3]+32])
+      this.reserve=capReserve([this.reserve[0]+10,this.reserve[1]+70,this.reserve[2]+64,this.reserve[3]+32,this.reserve[4]+30])
       for(const a of this.allies) if(a.hp<=0){ a.hp=55; a.group.rotation.x=0 } // checkpoint revives squad
       this.saveCheckpoint()
       this.notice=checkpointLabel(Math.min(this.objectiveIdx,this.mission.objectives.length-1),this.mission.objectives.length)+' saved — squad regrouped'; this.noticeT=4
@@ -1972,6 +1976,7 @@ export class Game {
   respawnAtCheckpoint(){
     const c=this.checkpoint; if(!c) return false
     this.finished=false; this.paused=false; this.inAA=false; this.mouseDown=false
+    this.reloadT=0; this.switchTo=-1; this.fireCd=0; this.ads=false; this.damageFlash=0; this.hitmark=0 // Phase35: no stale weapon state after respawn
     this.objectiveIdx=c.objectiveIdx; this.health=Math.max(c.health,60)
     this.ammo=WEAPONS.map((w,i)=>c.ammo[i]??w.mag); this.reserve=WEAPONS.map((w,i)=>c.reserve[i]??w.reserve); this.kills=c.kills; this.yaw=c.yaw; this.pitch=0
     for(const e of this.enemies) this.scene.remove(e.group); this.enemies=[]
@@ -2136,11 +2141,11 @@ export class Game {
     if(near.readyIn>0){ this.notice=`${near.def.label} — ready in ${Math.ceil(near.readyIn)}s`; this.noticeT=2.5; return }
     const alive=this.enemies.filter(e=>e.state!=='dead')
     const obj=this.mission.objectives[this.objectiveIdx]
-    const gate=canUseInteract(near.def.kind,{health:this.health,reserve:this.reserve as [number,number,number,number],
+    const gate=canUseInteract(near.def.kind,{health:this.health,reserve:this.reserve as [number,number,number,number,number],
       enemiesAlive:alive.length,objectiveDist:obj?Math.hypot(this.pos.x-obj.x,this.pos.z-obj.z):999,
       allyHurt:this.allies.some(a=>a.hp<70),squadHolding:this.squadHold})
     if(!gate.allowed){ this.notice=gate.reason; this.noticeT=3; return } // anti-bypass: not consumed
-    const res=resolveInteract(near.def.kind,this.health,this.reserve as [number,number,number,number],alive.length)
+    const res=resolveInteract(near.def.kind,this.health,this.reserve as [number,number,number,number,number],alive.length)
     this.health=res.health; this.reserve=capReserve(res.reserve)
     if(res.allyHeal) for(const a of this.allies) if(a.hp>0) a.hp=Math.min(100,a.hp+res.allyHeal)
     if(near.def.kind==='field-phone') this.squadHold=false
@@ -2344,7 +2349,7 @@ export class Game {
       for(const pk of this.pickups){ if(pk.taken) continue; pk.mesh.rotation.y+=dt*1.8
         pk.mesh.position.y=pk.baseY+0.08+Math.sin(performance.now()*0.004)*0.05
         if(Math.hypot(this.pos.x-pk.mesh.position.x,this.pos.z-pk.mesh.position.z)<1.4&&Math.abs((this.pos.y-1.62)-pk.baseY)<2){ pk.taken=true; pk.mesh.visible=false
-          if(pk.kind==='mosin') this.reserve[0]+=pk.amount; else this.reserve[1]+=pk.amount; this.reserve=capReserve(this.reserve as [number,number,number,number])
+          if(pk.kind==='mosin') this.reserve[0]+=pk.amount; else this.reserve[1]+=pk.amount; this.reserve=capReserve(this.reserve)
           this.audio.objective(); this.burst(pk.mesh.position.clone().add(new THREE.Vector3(0,0.7,0)),0xffd34d,14,1.8,0.7) } }
       if(this.snowPts){ const arr=this.snowPts.geometry.getAttribute('position') as THREE.BufferAttribute
         for(let i=0;i<arr.count;i++){ let y=arr.getY(i)-dt*1.6; if(y<0.1)y=16; arr.setY(i,y); arr.setX(i,arr.getX(i)+Math.sin(performance.now()*0.001+i)*dt*0.5) } arr.needsUpdate=true }

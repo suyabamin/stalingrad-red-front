@@ -188,6 +188,9 @@ export function burstStep(s:BurstState,dt:number,burstSize:number,interval:numbe
   const next={...s}; let fire=false
   if(next.reloading>0){ next.reloading-=dt; if(next.reloading<=0) next.burstLeft=burstSize; return {state:next,fire} }
   next.cd-=dt
+  // Phase35 reaction time: without a visible target the cooldown cannot
+  // drain to zero, so an enemy never fires the instant LOS opens.
+  if(!canFire) next.cd=Math.max(next.cd,0.35)
   if(canFire&&next.cd<=0&&next.burstLeft>0){ fire=true; next.burstLeft--; next.cd=interval
     if(next.burstLeft<=0) next.reloading=reloadTime }
   return {state:next,fire}
@@ -209,6 +212,11 @@ export function aaStep(g:AAGun,dt:number,trigger:boolean):{gun:AAGun;fire:boolea
   return {gun:next,fire}
 }
 export function aaReloadDone(g:AAGun):AAGun{ return {state:'manned',ammo:AA_MAG,heat:0} }
+/** Phase35 spread discipline: ADS tightens, crouch steadies, sprinting
+ * and moving widen — firing on the sprint is possible but inaccurate. */
+export function spreadFactor(ads:boolean,crouch:boolean,sprint:boolean,moving:boolean){
+  return (ads?0.35:1)*(crouch?0.7:1)*(sprint&&moving?2.6:moving?1.5:1)
+}
 /** Objective bearing relative to camera yaw, for HUD direction arrow. */
 export function relativeBearing(px:number,pz:number,yaw:number,tx:number,tz:number){
   const world=Math.atan2(-(tx-px),-(tz-pz)) // yaw convention: forward=(-sin,-cos)

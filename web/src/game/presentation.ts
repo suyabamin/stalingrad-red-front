@@ -72,13 +72,13 @@ export function interactablesFor(theme:string):InteractDef[]{
     I('ammo-crate',-4,-72,'ammo crate — refill reserve ammunition'),
   ]
 }
-export interface InteractResult{health:number;reserve:[number,number,number,number];allyHeal:number;artillery:boolean;notice:string}
+export interface InteractResult{health:number;reserve:[number,number,number,number,number];allyHeal:number;artillery:boolean;notice:string}
 /** Pure effect resolution; Game applies it. Artillery only with enemies up. */
-export function resolveInteract(kind:InteractKind,health:number,reserve:[number,number,number,number],enemiesAlive:number):InteractResult{
-  const r=[...reserve] as [number,number,number,number]
+export function resolveInteract(kind:InteractKind,health:number,reserve:[number,number,number,number,number],enemiesAlive:number):InteractResult{
+  const r=[...reserve] as [number,number,number,number,number]
   switch(kind){
     case 'field-dressing': return {health:Math.min(100,health+55),reserve:r,allyHeal:0,artillery:false,notice:'Field dressing applied — health restored.'}
-    case 'ammo-crate': r[0]+=15;r[1]+=105;r[2]+=64;r[3]+=32
+    case 'ammo-crate': r[0]+=15;r[1]+=105;r[2]+=64;r[3]+=32;r[4]=(r[4]??0)+30 // Phase35: C96 included
       return {health,reserve:r,allyHeal:0,artillery:false,notice:'Reserve ammunition refilled.'}
     case 'field-radio': return {health,reserve:r,allyHeal:0,artillery:enemiesAlive>0,
       notice:enemiesAlive>0?'Artillery called on the objective position!':'Radio: no target — objective area clear.'}

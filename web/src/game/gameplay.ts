@@ -100,12 +100,16 @@ export function compositionFor(missionId: number, objectiveIdx: number, count: n
 }
 
 // ---------- Interaction anti-bypass audit ----------
-export const RESERVE_CAPS: [number, number, number, number] = [80, 350, 256, 128]
-export const capReserve = (r: [number, number, number, number]): [number, number, number, number] =>
-  [Math.min(r[0], RESERVE_CAPS[0]), Math.min(r[1], RESERVE_CAPS[1]), Math.min(r[2], RESERVE_CAPS[2]), Math.min(r[3] ?? 0, RESERVE_CAPS[3])]
+/** Phase35: five playable weapons (Mosin/PPSh/MP40/TT-33/C96) need five
+ * reserve slots — the old 4-tuple silently dropped C96 reserve on every
+ * objective completion, pickup, ammo crate and checkpoint. */
+export type Reserve5 = [number, number, number, number, number]
+export const RESERVE_CAPS: Reserve5 = [80, 350, 256, 128, 120]
+export const capReserve = (r: readonly number[]): Reserve5 =>
+  RESERVE_CAPS.map((cap, i) => Math.max(0, Math.min(r[i] ?? 0, cap))) as Reserve5
 
 export interface InteractContext {
-  health: number; reserve: [number, number, number, number]; enemiesAlive: number
+  health: number; reserve: Reserve5; enemiesAlive: number
   /** player distance to current objective marker (m) */
   objectiveDist: number; allyHurt: boolean; squadHolding: boolean
 }
@@ -140,7 +144,7 @@ export const artilleryDamage = (dist: number) => dist < 6 ? 70 : dist < 13 ? 35 
 // ---------- Checkpoints ----------
 export interface Checkpoint {
   objectiveIdx: number; x: number; y: number; z: number; yaw: number
-  health: number; ammo: [number, number, number, number]; reserve: [number, number, number, number]
+  health: number; ammo: Reserve5; reserve: Reserve5
   kills: number; allyHp: [number, number]
 }
 /** Checkpoint taken when an objective completes (start = objective 0).
