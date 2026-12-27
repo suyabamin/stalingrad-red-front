@@ -120,3 +120,37 @@ export const ENV_IDENTITY:Record<string,EnvIdentity>={
   pavlov:{signature:'lamp',accent:0x3f6d5a,secondary:0xc8b88a,weather:'square haze',skyline:0x66705e},
 }
 export function identityFor(theme:string){ return ENV_IDENTITY[theme]??ENV_IDENTITY.streets }
+
+/** Phase27 distinct battlefields: architecture composition, skyline
+ *  silhouette profile and one readable landmark per mission, so the
+ *  six battlefields differ in built form — not only tint/props.
+ *  Pure data; Game builds merged boxes + a few landmark primitives
+ *  outside the play corridor (|x|>=19, far end), no colliders. */
+export interface Architecture{
+  landmark:string; composition:string; roofline:'shed'|'pitched'|'sawtooth'|'hut'|'terrace'|'uniform'|'lowblock'
+  wall:number; roof:number; heights:number[]; setback:number; width:number
+}
+export const ARCHITECTURE:Record<string,Architecture>={
+  // low horizontal warehouses + grain silos + harbour crane
+  river:{landmark:'grain silos and harbour crane',composition:'low horizontal riverfront sheds',roofline:'shed',
+    wall:0x7d7466,roof:0x4c4a44,heights:[5,6,5,7,5,6],setback:24,width:15},
+  // tall varied apartment facades, broken pitched roofs, corner tower
+  streets:{landmark:'broken corner tower',composition:'tall varied apartment facades',roofline:'pitched',
+    wall:0x8a5f4a,roof:0x3f3833,heights:[15,21,12,24,16,19],setback:23,width:11},
+  // lower surrounding blocks; church spire over the contested house
+  house:{landmark:'church spire',composition:'low surrounding ruined blocks',roofline:'lowblock',
+    wall:0x7e6a58,roof:0x45403a,heights:[9,11,8,10,9,11],setback:25,width:12},
+  // long sawtooth halls, chimney cluster, water tower
+  factory:{landmark:'chimney cluster and water tower',composition:'long sawtooth factory halls',roofline:'sawtooth',
+    wall:0x6e5a4c,roof:0x3a3632,heights:[10,12,10,13,10,12],setback:25,width:17},
+  // open steppe: sparse low izba huts, dead trees, low hills — no city
+  encirclement:{landmark:'low steppe hills and dead trees',composition:'sparse low village huts, open horizon',roofline:'hut',
+    wall:0x8a7a62,roof:0x5c5148,heights:[4,5,4,4,5,4],setback:27,width:9},
+  // terraced summit walls rising to an obelisk/mast silhouette
+  final:{landmark:'summit obelisk and flag mast',composition:'terraced summit strongpoint walls',roofline:'terrace',
+    wall:0x77685a,roof:0x4a423c,heights:[7,10,13,16,19,22],setback:23,width:12},
+  // uniform square apartment blocks + clock tower
+  pavlov:{landmark:'square clock tower',composition:'uniform square apartment blocks',roofline:'uniform',
+    wall:0x8d7a64,roof:0x47413c,heights:[14,14,15,14,15,14],setback:24,width:12},
+}
+export function architectureFor(theme:string){ return ARCHITECTURE[theme]??ARCHITECTURE.streets }

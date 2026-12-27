@@ -9,7 +9,7 @@ import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
-import { lookFor, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor } from './graphics'
+import { lookFor, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty }
@@ -188,7 +188,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,18,22,gp.baseTint,gp.normalScale,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',1,20,roadTint()))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -306,6 +306,58 @@ export class Game {
       pv.set(side*(11.6+rnd()*1.6),groundedY(0.5,0.15),6-rnd()*96)
       e.set(0,(rnd()-0.5)*0.5,0); qt.setFromEuler(e); sc.set(1,1,1); m4.compose(pv,qt,sc); band.setMatrixAt(i,m4) }
     band.instanceMatrix.needsUpdate=true; band.castShadow=true; band.receiveShadow=true; this.scene.add(band)
+  }
+
+  // Phase27 distinct battlefields: architecture composition +
+  // skyline silhouette + one landmark per mission (silos/crane,
+  // corner tower, church spire, chimneys, steppe hills, summit
+  // obelisk, clock tower). Merged boxes outside the corridor;
+  // landmark primitives are few. No colliders, routes untouched.
+  private addArchitecture(rnd:()=>number){
+    const a=architectureFor(this.mission.theme), theme=this.mission.theme
+    const cyl=(x:number,y:number,z:number,r:number,h:number,c:number,r2?:number)=>{
+      const m=new THREE.Mesh(new THREE.CylinderGeometry(r2??r,r,h,12),this.mat(c,0.92))
+      m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true; this.scene.add(m); this.solids.push(m); return m }
+    const cone=(x:number,y:number,z:number,r:number,h:number,c:number)=>{
+      const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,10),this.mat(c,0.92))
+      m.position.set(x,y,z); m.castShadow=true; this.scene.add(m); this.solids.push(m); return m }
+    // side rows: silhouette profile + roofline differ per mission
+    for(let side=-1;side<=1;side+=2) a.heights.forEach((hh,i)=>{
+      const x=side*(a.setback+(i%2)*5+rnd()*2), z=6-i*16-rnd()*3, h=hh*(0.92+rnd()*0.16), w=a.width
+      this.box(x,h/2,z,w,h,12,a.wall,false,0)
+      if(a.roofline==='pitched'||a.roofline==='hut'){ // stepped gable
+        this.box(x,h+0.7,z,w*0.82,1.4,10,a.roof,false); this.box(x,h+1.7,z,w*0.45,1.2,7,a.roof,false) }
+      else if(a.roofline==='sawtooth'){ for(let k=0;k<3;k++) this.box(x,h+0.6+k*0.55,z-4+k*4,w*0.9,1.1,3.4,a.roof,false) }
+      else if(a.roofline==='terrace'){ this.box(x,h+1,z,w*0.7,2,9,a.wall,false); this.box(x,h+2.6,z,w*0.42,1.6,6,a.roof,false) }
+      else if(a.roofline==='shed'){ this.box(x,h+0.5,z,w*1.04,1,12.6,a.roof,false) }
+      else this.box(x,h+0.45,z,w*1.02,0.9,12.4,a.roof,false) // uniform/lowblock parapet
+      // window rhythm only where buildings have windows
+      if(theme==='streets'||theme==='house'||theme==='pavlov'||theme==='factory')
+        for(let f=0;f<Math.floor(h/3.4);f++) for(let wn=0;wn<3;wn++)
+          this.box(x-side*(w/2+0.07),2+f*3.4,z-3.6+wn*3.6,0.14,1.6,1.15,(f+wn)%3?WINDOW_GLASS:WINDOW_BROKEN,false)
+    })
+    // landmark silhouettes, visible down the corridor, offset sides
+    if(theme==='river'){ for(let i=0;i<3;i++) cyl(-23-i*6.5,11,-80,3,22,0x9a958a)
+      cone(-23,24.5,-80,3.4,3,0x5c5a52); this.box(-19,9,-62,1.2,18,1.2,0x4e4c46,false)
+      this.box(-11,17.6,-62,17,1,1,0x4e4c46,false); this.box(-4.5,14.5,-62,0.18,6,0.18,0x3c3a36,false) }
+    else if(theme==='streets'){ this.box(21,15,-74,9,30,9,0x7c5240,false)
+      this.box(21,31.5,-74,6,3,6,0x6d4838,false); cone(21,36,-74,3.6,6,0x3f3833) }
+    else if(theme==='house'){ this.box(-22,12,-82,7,24,7,0x9a8d7c,false)
+      cone(-22,29,-82,4.2,10,0x4c5a52); const dome=new THREE.Mesh(new THREE.SphereGeometry(3,12,8),this.mat(0x5c6e60,0.7))
+      dome.position.set(-15,15,-82); this.scene.add(dome); this.solids.push(dome); cyl(-15,8,-82,3.4,14,0x8d8072) }
+    else if(theme==='factory'){ [0,1,2].forEach(i=>{ cyl(23+i*5,17,-66-i*8,1.7,34,0x7a5c4c,1.25)
+        cyl(23+i*5,34.4,-66-i*8,1.45,1.2,0x4a4038) })
+      cyl(-23,15,-76,4,7,0x6d6258); for(const dx of[-3,3]) for(const dz of[-3,3]) this.box(-23+dx,5.5,-76+dz,0.7,11,0.7,0x4c463e,false) }
+    else if(theme==='encirclement'){ for(const [hx,hz,hr] of [[-46,-118,30],[2,-126,38],[48,-116,28]] as const){
+        const hill=cone(hx,3.2,hz,hr,7,0xd8e2e4); hill.scale.z=0.55 }
+      for(let i=0;i<9;i++){ const side=i%2?1:-1, tx=side*(19+rnd()*9), tz=-8-i*10-rnd()*5
+        cyl(tx,2.6,tz,0.22,5.2,0x3e3830,0.1); this.box(tx+0.9,5.2,tz,2.2,0.22,0.22,0x3e3830,false)
+        this.box(tx-0.8,4.4,tz,1.8,0.2,0.2,0x3e3830,false) } }
+    else if(theme==='final'){ for(let i=0;i<4;i++) this.box(0,1+i*1.1,-94-i*3,34-i*6,2.2,3,0x6d5f50,false)
+      this.box(0,15,-100,3.4,26,3.4,0x8d7d6c,false); cone(0,30,-100,2.6,5,0x5c4f42)
+      this.box(7,13,-98,0.35,26,0.35,0x3c3630,false); this.box(8.6,24.6,-98,3.4,1.9,0.16,0x9a1f1f,false) }
+    else { this.box(-21,13,-78,8,26,8,0x84735e,false); cone(-21,30,-78,5,8,0x47413c)
+      this.box(-16.9,21,-78,0.2,3.4,3.4,0xe8dfc8,false) } // pavlov clock face
   }
 
   // Phase25 ground depth: instanced surface patches (wet mud /
