@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+const MapReferencePage=lazy(()=>import('./map-reference/MapReferencePage'))
 import { Game, type HudState, type Settings } from './game/Game'
 import { MISSIONS } from './game/data'
 
@@ -6,6 +7,7 @@ type Screen='menu'|'missions'|'settings'|'briefing'|'playing'|'paused'|'complete
 const loadSave=()=>{ try{ return JSON.parse(localStorage.getItem('srf-web-save')||'{}') }catch{ return {} } }
 
 export default function App(){
+  if(window.location.pathname==='/map-reference') return <Suspense fallback={<div style={{color:'#f2ead8',padding:20}}>Loading map…</div>}><MapReferencePage/></Suspense>
   const save=loadSave()
   const [screen,setScreen]=useState<Screen>('menu')
   const [missionId,setMissionId]=useState(1)
@@ -54,6 +56,7 @@ export default function App(){
       <button onClick={()=>setScreen('missions')}>Mission Select</button>
       <button onClick={()=>setScreen('settings')}>Settings</button>
       <button onClick={()=>setScreen('credits')}>Credits</button>
+      <button onClick={()=>{window.location.pathname='/map-reference'}}>🗺 Volgograd Map Reference</button>
       <p className="note">Desktop keyboard + mouse recommended. Click a mission, then click the game to capture the mouse.</p></div>}
     {screen==='missions'&&<div className="panel"><h2>Mission Select</h2>
       {MISSIONS.map(m=><button key={m.id} disabled={m.id>unlocked} onClick={()=>{setMissionId(m.id);setScreen('briefing')}}>
