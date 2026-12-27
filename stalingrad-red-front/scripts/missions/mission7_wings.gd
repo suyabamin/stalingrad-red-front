@@ -85,6 +85,15 @@ var _flak_warn_t := 0.0
 var _flak_warned := false
 var aa_audio: AudioStreamPlayer
 var city_stats := {"buildings": 0, "windows": 0, "chimneys": 0, "trees": 0}
+var sun: DirectionalLight3D
+var _interior_parts: Array = [] # cached once (was recursive find_child every frame)
+var _prop_node: Node3D
+var _mouse_stick := Vector2.ZERO # x=roll right, y=mouse down; decays to centre
+var enemy_markers: Array = [] # pooled big red Labels, one per bandit
+var nearest_arrow: Label
+var shoot_hint: Label
+var crosshair: Label
+var _aa_tick := 0.0
 
 func _mat(name: String, color: Color, rough: float = 0.85) -> StandardMaterial3D:
 	if _mats.has(name):
@@ -103,6 +112,7 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, rot_y: flo
 	mi.mesh = mesh
 	mi.position = pos
 	mi.rotation.y = rot_y
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
@@ -117,6 +127,7 @@ func _cyl(parent: Node3D, pos: Vector3, radius: float, height: float, mat: Mater
 	mi.mesh = mesh
 	mi.position = pos
 	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
@@ -131,6 +142,7 @@ func _taper(parent: Node3D, pos: Vector3, r_top: float, r_bot: float, height: fl
 	mi.mesh = mesh
 	mi.position = pos
 	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
@@ -146,6 +158,7 @@ func _ellipsoid(parent: Node3D, pos: Vector3, scale_v: Vector3, mat: Material, r
 	mi.scale = scale_v * 2.0
 	mi.position = pos
 	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
@@ -219,13 +232,13 @@ func _build_environment() -> void:
 	env.adjustment_saturation = 1.05
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, -30, 0)
 	sun.light_color = Color(1, 0.86, 0.7)
 	sun.light_energy = 1.35
 	sun.shadow_normal_bias = 0.8
 	sun.shadow_blur = 1.3
-	sun.directional_shadow_max_distance = 160.0
+	sun.directional_shadow_max_distance = 110.0
 	sun.shadow_enabled = true
 	add_child(sun)
 	# ground: green steppe grass (procedural texture, not flat cream)
@@ -253,15 +266,25 @@ func _build_environment() -> void:
 		var cm := EnvironmentMaterialLibrary.get_material(spec[0]).duplicate() as StandardMaterial3D
 		cm.albedo_color = spec[1]
 		city_mats.append(cm)
+	# Skyline as MultiMesh batches (was ~150 individual draw calls).
+	var sky_bodies: Array = [[], [], [], []]
+	var sky_roofs: Array = []
+	var sky_windows: Array = []
 	for i in range(64):
 		var x := -460.0 + i * 15.0 + rng.randf_range(-4, 4)
 		var h := rng.randf_range(12, 46)
 		var z := -700.0 + rng.randf_range(-90, 90)
 		var w := rng.randf_range(11, 22)
-		_box(self, Vector3(x, h * 0.5, z), Vector3(w, h, 16), city_mats[i % city_mats.size()])
-		_box(self, Vector3(x, h + 0.8, z), Vector3(w + 1.2, 1.6, 17.2), _mat("roof", Color(0.16, 0.13, 0.12)))
+		sky_bodies[i % 4].append(_xf(Vector3(x, h * 0.5, z), Vector3(w, h, 16)))
+		sky_roofs.append(_xf(Vector3(x, h + 0.8, z), Vector3(w + 1.2, 1.6, 17.2)))
 		if i % 3 == 0:
-			_box(self, Vector3(x, h * 0.55, z + 8.15), Vector3(w * 0.72, h * 0.62, 0.3), _mat("windows", Color(0.08, 0.11, 0.14), 0.3))
+			sky_windows.append(_xf(Vector3(x, h * 0.55, z + 8.15), Vector3(w * 0.72, h * 0.62, 0.3)))
+	var sky_unit := BoxMesh.new()
+	sky_unit.size = Vector3.ONE
+	for i in range(4):
+		_mm(sky_unit, city_mats[i], sky_bodies[i], "SkylineBuildings" + str(i))
+	_mm(sky_unit, _mat("roof", Color(0.16, 0.13, 0.12)), sky_roofs, "SkylineRoofs")
+	_mm(sky_unit, _mat("windows", Color(0.08, 0.11, 0.14), 0.3), sky_windows, "SkylineWindows")
 	_build_city_detail(rng, city_mats)
 	for i in range(7):
 		var smoke_mat := StandardMaterial3D.new()
@@ -497,6 +520,8 @@ func _build_terrain_detail() -> void:
 	var trunk := _mat("trunk", Color(0.24, 0.17, 0.11))
 	var leaf := _mat("leaf", Color(0.13, 0.28, 0.12))
 	var leaf2 := _mat("leaf2", Color(0.2, 0.36, 0.14))
+	var tree_trunks: Array = []
+	var tree_crowns: Array = [[], []]
 	for i in range(150):
 		var along_river := i < 80
 		var x := rng.randf_range(205, 232) if along_river else rng.randf_range(-850, 160)
@@ -504,9 +529,21 @@ func _build_terrain_detail() -> void:
 		if absf(x) < 100 and z > -420 and z < 160:
 			continue
 		var h := rng.randf_range(5.0, 9.0)
-		_cyl(self, Vector3(x, h * 0.28, z), 0.32, h * 0.56, trunk)
-		var crown := _ellipsoid(self, Vector3(x, h * 0.78, z), Vector3(rng.randf_range(1.8, 2.8), h * 0.34, rng.randf_range(1.8, 2.8)), leaf if i % 2 == 0 else leaf2)
-		crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tree_trunks.append(_xf(Vector3(x, h * 0.28, z), Vector3(0.64, h * 0.56, 0.64)))
+		tree_crowns[i % 2].append(_xf(Vector3(x, h * 0.78, z), Vector3(rng.randf_range(3.6, 5.6), h * 0.68, rng.randf_range(3.6, 5.6))))
+	var tree_cyl := CylinderMesh.new()
+	tree_cyl.top_radius = 0.5
+	tree_cyl.bottom_radius = 0.5
+	tree_cyl.height = 1.0
+	tree_cyl.radial_segments = 7
+	var tree_sphere := SphereMesh.new()
+	tree_sphere.radius = 0.5
+	tree_sphere.height = 1.0
+	tree_sphere.radial_segments = 9
+	tree_sphere.rings = 5
+	_mm(tree_cyl, trunk, tree_trunks, "TerrainTreeTrunks")
+	_mm(tree_sphere, leaf, tree_crowns[0], "TerrainTreeCrowns0")
+	_mm(tree_sphere, leaf2, tree_crowns[1], "TerrainTreeCrowns1")
 
 func _build_airbase() -> void:
 	var brick := _mat("brick", Color(0.45, 0.3, 0.24))
@@ -579,6 +616,9 @@ func _build_downloaded_fighter(soviet: bool, variant: int) -> Node3D:
 	# like the procedural fighter (plane root flies at y=1.2 parked).
 	model.position.y = 0.35
 	root.add_child(model)
+	# Heavy downloaded meshes never cast shadows (UHD 620 budget).
+	for n in model.find_children("*", "GeometryInstance3D", true, false):
+		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return root
 
 ## Original procedural fighter, detailed pass: Yak-1-style (soviet=true,
@@ -717,14 +757,16 @@ func _build_fighter(body_color: Color, wing_color: Color, soviet: bool) -> Node3
 func _build_cameras() -> void:
 	walk_cam = Camera3D.new()
 	walk_cam.fov = 72
+	walk_cam.far = 2600.0
 	add_child(walk_cam)
 	cockpit_cam = Camera3D.new()
 	cockpit_cam.fov = 74
+	cockpit_cam.far = 2600.0
 	cockpit_cam.position = Vector3(0, 1.42, 0.42)
 	plane.add_child(cockpit_cam)
 	_build_cockpit()
 	chase_cam = Camera3D.new()
-	chase_cam.fov = 68
+	chase_cam.far = 2600.0
 	add_child(chase_cam)
 	walk_cam.current = true
 
@@ -746,9 +788,26 @@ func _build_hud() -> void:
 	hud = _label(layer, Vector2(880, 540), 20, Color(0.9, 0.95, 0.9))
 	overlay = _label(layer, Vector2(340, 280), 34, Color(1, 0.95, 0.85))
 	overlay.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lead_label = _label(layer, Vector2(640, 360), 30, Color(1, 0.85, 0.25))
-	lead_label.text = "◇"
+	lead_label = _label(layer, Vector2(640, 360), 46, Color(1, 0.85, 0.1))
+	lead_label.text = "◎ AIM HERE"
 	lead_label.visible = false
+	# Big red marker per bandit + direction arrow to the nearest one.
+	# These NEVER hide in combat: off-screen enemies clamp to the
+	# screen edge so the player always knows where to turn.
+	for i in range(7):
+		var mk := _label(layer, Vector2(640, 300), 34, Color(1, 0.12, 0.08))
+		mk.text = "▼ Bf 109"
+		mk.visible = false
+		enemy_markers.append(mk)
+	nearest_arrow = _label(layer, Vector2(640, 200), 54, Color(1, 0.2, 0.1))
+	nearest_arrow.text = "➤"
+	nearest_arrow.visible = false
+	crosshair = _label(layer, Vector2(632, 338), 34, Color(0.4, 1, 0.45))
+	crosshair.text = "+"
+	crosshair.visible = false
+	shoot_hint = _label(layer, Vector2(430, 612), 30, Color(1, 0.9, 0.25))
+	shoot_hint.text = "SPACE / LEFT MOUSE = SHOOT"
+	shoot_hint.visible = false
 	hit_label = _label(layer, Vector2(632, 330), 26, Color(1, 0.35, 0.2))
 	hit_label.text = "✕ HIT"
 	hit_label.visible = false
@@ -761,6 +820,8 @@ func _label(parent: Node, pos: Vector2, size: int, color: Color) -> Label:
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	l.add_theme_constant_override("shadow_offset_x", 2)
 	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.add_theme_constant_override("outline_size", 8)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	parent.add_child(l)
 	return l
 
@@ -796,15 +857,21 @@ func _build_projectile_pool() -> void:
 	german_mat.emission_enabled = true
 	german_mat.emission = Color(1, 0.22, 0.08)
 	german_mat.emission_energy_multiplier = 3.0
-	for i in range(240):
+	for i in range(160):
 		var mi := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.13, 0.13, 4.2)
-		mesh.material = tracer_mat
-		mi.mesh = mesh
+		mi.mesh = _tracer_mesh(tracer_mat)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visible = false
 		add_child(mi)
 		projectiles.append({"node": mi, "vel": Vector3.ZERO, "life": 0.0, "faction": "soviet", "shooter": "", "active": false, "kind": "", "fuse": 0.0, "mat_soviet": tracer_mat, "mat_german": german_mat})
+
+var _shared_tracer_mesh: BoxMesh
+func _tracer_mesh(mat: Material) -> BoxMesh:
+	if _shared_tracer_mesh == null:
+		_shared_tracer_mesh = BoxMesh.new()
+		_shared_tracer_mesh.size = Vector3(0.16, 0.16, 4.6)
+		_shared_tracer_mesh.material = mat
+	return _shared_tracer_mesh
 
 func _set_objective(text: String) -> void:
 	objective_label.text = "OBJECTIVE: " + text
@@ -821,8 +888,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_head.x = clampf(_head.x - mm.relative.x * 0.0022, -2.4, 2.4)
 			_head.y = clampf(_head.y - mm.relative.y * 0.0022, -0.7, 0.9)
 		elif in_plane:
-			plane.rotate_object_local(Vector3.RIGHT, clampf(mm.relative.y * 0.0026, -0.09, 0.09))
-			plane.rotate_object_local(Vector3.BACK, clampf(mm.relative.x * 0.0030, -0.09, 0.09))
+			# Virtual stick: mouse movement bends the stick, it springs
+			# back to centre. Mouse UP = climb, mouse DOWN = dive,
+			# mouse LEFT/RIGHT = bank. No instant twitchy rotation.
+			_mouse_stick.x = clampf(_mouse_stick.x + mm.relative.x * 0.0035, -1.0, 1.0)
+			_mouse_stick.y = clampf(_mouse_stick.y + mm.relative.y * 0.0035, -1.0, 1.0)
 		else:
 			walk_yaw -= mm.relative.x * 0.0022
 			walk_pitch = clampf(walk_pitch - mm.relative.y * 0.0022, -1.2, 1.2)
@@ -909,26 +979,39 @@ func step_flight(delta: float, inp: Dictionary) -> void:
 	if not engine_on:
 		throttle = move_toward(throttle, 0.0, delta)
 	else:
-		if inp.get("throttle_up", false): throttle = clampf(throttle + delta * 0.85, 0, 1)
-		if inp.get("throttle_down", false): throttle = clampf(throttle - delta * 0.95, 0, 1)
+		if inp.get("throttle_up", false): throttle = clampf(throttle + delta * 1.25, 0, 1)
+		if inp.get("throttle_down", false): throttle = clampf(throttle - delta * 1.25, 0, 1)
 	brake = bool(inp.get("brake", false))
-	_ctl = Vector3(
-		(1.0 if inp.get("pitch_up", false) else 0.0) - (1.0 if inp.get("pitch_down", false) else 0.0),
-		(1.0 if inp.get("roll_right", false) else 0.0) - (1.0 if inp.get("roll_left", false) else 0.0),
+	var want := Vector3(
+		(1.0 if inp.get("pitch_up", false) else 0.0) - (1.0 if inp.get("pitch_down", false) else 0.0) - _mouse_stick.y,
+		(1.0 if inp.get("roll_right", false) else 0.0) - (1.0 if inp.get("roll_left", false) else 0.0) + _mouse_stick.x,
 		(1.0 if inp.get("yaw_right", false) else 0.0) - (1.0 if inp.get("yaw_left", false) else 0.0))
+	want.x = clampf(want.x, -1.0, 1.0)
+	want.y = clampf(want.y, -1.0, 1.0)
+	_ctl = _ctl.lerp(want, clampf(delta * 5.0, 0.0, 1.0)) # smooth stick
+	_mouse_stick = _mouse_stick.lerp(Vector2.ZERO, clampf(delta * 2.6, 0.0, 1.0))
 	if engine_on:
 		fuel = maxf(fuel - delta * (0.0004 + throttle * 0.0016), 0.0)
 		if fuel <= 0.0:
 			engine_on = false
 			_radio("Engine coughs and dies - fuel empty!")
 	engine_temp = move_toward(engine_temp, 15.0 + (95.0 * throttle if engine_on else 0.0), delta * 4.0)
-	var authority := clampf(speed / 30.0, 0.4, 1.15)
-	if inp.get("pitch_up", false): plane.rotate_object_local(Vector3.RIGHT, 1.3 * authority * delta)
-	if inp.get("pitch_down", false): plane.rotate_object_local(Vector3.RIGHT, -1.3 * authority * delta)
-	if inp.get("roll_left", false): plane.rotate_object_local(Vector3.BACK, -2.7 * authority * delta)
-	if inp.get("roll_right", false): plane.rotate_object_local(Vector3.BACK, 2.7 * authority * delta)
-	if inp.get("yaw_left", false): plane.rotate_object_local(Vector3.UP, 0.75 * authority * delta)
-	if inp.get("yaw_right", false): plane.rotate_object_local(Vector3.UP, -0.75 * authority * delta)
+	var authority := clampf(speed / 30.0, 0.4, 1.1)
+	plane.rotate_object_local(Vector3.RIGHT, _ctl.x * 0.95 * authority * delta)
+	plane.rotate_object_local(Vector3.BACK, _ctl.y * 1.9 * authority * delta)
+	plane.rotate_object_local(Vector3.UP, -_ctl.z * 0.7 * authority * delta)
+	if plane.position.y > 3.0 and speed > 18.0:
+		# Coordinated turn: banked plane turns into the bank by itself.
+		plane.rotate_object_local(Vector3.UP, clampf(plane.global_transform.basis.x.y, -1.0, 1.0) * 0.62 * delta)
+		# Auto-level assist: hands off the stick and the wings come
+		# back level instead of spiralling into the ground.
+		if absf(want.y) < 0.06:
+			var bank := asin(clampf(plane.global_transform.basis.x.y, -1.0, 1.0))
+			plane.rotate_object_local(Vector3.BACK, -bank * clampf(delta * 1.5, 0.0, 1.0))
+		if absf(want.x) < 0.06:
+			var nose := asin(clampf(-plane.global_transform.basis.z.y, -1.0, 1.0))
+			if absf(nose) > 0.5:
+				plane.rotate_object_local(Vector3.RIGHT, -sign(nose) * (absf(nose) - 0.5) * clampf(delta * 1.2, 0.0, 1.0))
 	# thrust vs drag; gravity component along flight path
 	var forward := -plane.global_transform.basis.z
 	var thrust := throttle * 40.0 if engine_on else 0.0
@@ -965,7 +1048,9 @@ func step_flight(delta: float, inp: Dictionary) -> void:
 		_radio("Command: Bandits over the factory district! Wingmen joining you.")
 		_spawn_combat()
 	# prop spin + engine audio
-	var prop_node := plane.find_child("Prop", true, false) as Node3D
+	if _prop_node == null:
+		_prop_node = plane.find_child("Prop", true, false) as Node3D
+	var prop_node := _prop_node
 	if prop_node:
 		var axis := Vector3.RIGHT if str(prop_node.get_meta("spin_axis", "z")) == "x" else Vector3.BACK
 		prop_node.rotate_object_local(axis, delta * (4.0 + throttle * 55.0) * (1.0 if engine_on else 0.0))
@@ -978,7 +1063,15 @@ func step_flight(delta: float, inp: Dictionary) -> void:
 		ammo -= 1
 		_gun_side = -_gun_side
 		var gun_pos := plane.global_position + plane.global_transform.basis.x * 2.6 * _gun_side + forward * 4.0
-		_fire_projectile(gun_pos, forward * PROJ_SPEED + vel, "soviet", "player")
+		# Lock-on aim assist: locked nearest bandit, tracers converge
+		# on its lead point when roughly aimed at it (◎ marker).
+		var aim_dir := forward
+		var lp := lead_point()
+		if lp != Vector3.INF:
+			var to_lead := (lp - gun_pos).normalized()
+			if forward.dot(to_lead) > 0.90:
+				aim_dir = forward.slerp(to_lead, 0.75).normalized()
+		_fire_projectile(gun_pos, aim_dir * PROJ_SPEED + vel, "soviet", "player")
 		gun_audio.pitch_scale = randf_range(0.92, 1.08)
 		gun_audio.play()
 
@@ -1114,10 +1207,17 @@ func _step_aa(delta: float) -> void:
 	_flak_warn_t = maxf(_flak_warn_t - delta, 0.0)
 	if stage != Stage.COMBAT and stage != Stage.RETURN:
 		return
+	_aa_tick -= delta
+	var aa_search := _aa_tick <= 0.0
+	if aa_search:
+		_aa_tick = 0.12
 	for bat in aa_batteries:
 		bat["flash_t"] = maxf(float(bat["flash_t"]) - delta, 0.0)
 		(bat["flash"] as Node3D).visible = float(bat["flash_t"]) > 0.0
-		var target := _aa_target(bat)
+		var target: Dictionary = bat.get("target_cache", {})
+		if aa_search or target.is_empty():
+			target = _aa_target(bat)
+			bat["target_cache"] = target
 		if target.is_empty():
 			bat["burst_left"] = 0
 			continue
@@ -1200,13 +1300,13 @@ func _spawn_combat() -> void:
 func _spawn_wave(n: int) -> void:
 	wave = n
 	var count := 3 if n == 1 else 4
-	var base := plane.position + Vector3(0, 55, -520)
+	var base := plane.position + Vector3(0, 38, -360)
 	for i in range(count):
 		var e := _spawn_ai(base + Vector3(-90 + i * 60, (i % 3) * 16, -i * 55), "german", 74.0 + n * 5.0)
 		e["name"] = "Bf 109 #%d" % (bandits_down + i + 1)
 		e["skill"] = 0.8 + 0.15 * n + randf() * 0.2
 	if n == 1:
-		_set_objective("WAVE 1: Destroy the 3 Luftwaffe Bf 109s over the factory district")
+		_set_objective("WAVE 1: Destroy 3 Bf 109s - follow RED arrow, aim at ◎, SPACE/LEFT MOUSE shoot")
 		_radio("Orlov: Bandits ahead, high! Tally-ho, Volkov!")
 	else:
 		_set_objective("WAVE 2: 4 more Bf 109s inbound - finish them, then return to base")
@@ -1225,7 +1325,7 @@ func _spawn_ai(pos: Vector3, faction: String, spd: float) -> Dictionary:
 	node.rotation.y = PI if faction == "german" else 0.0
 	add_child(node)
 	var smoke := CPUParticles3D.new()
-	smoke.amount = 22
+	smoke.amount = 12
 	smoke.lifetime = 1.4
 	smoke.direction = Vector3(0, 0.4, 1)
 	smoke.spread = 18
@@ -1237,7 +1337,7 @@ func _spawn_ai(pos: Vector3, faction: String, spd: float) -> Dictionary:
 	smoke.emitting = false
 	node.add_child(smoke)
 	var fire := CPUParticles3D.new()
-	fire.amount = 16
+	fire.amount = 8
 	fire.lifetime = 0.55
 	fire.direction = Vector3(0, 0.3, 1)
 	fire.spread = 22
@@ -1365,7 +1465,7 @@ func _fire_projectile(pos: Vector3, vel: Vector3, faction: String, shooter: Stri
 			p["kind"] = kind
 			p["fuse"] = fuse
 			var n := p["node"] as MeshInstance3D
-			(n.mesh as BoxMesh).material = p["mat_german"] if faction == "german" else p["mat_soviet"]
+			n.material_override = p["mat_german"] if faction == "german" else p["mat_soviet"]
 			n.position = pos
 			n.visible = true
 			n.scale = Vector3(2.4, 2.4, 0.8) if kind == "flak" else Vector3.ONE
@@ -1466,10 +1566,17 @@ func _update_cameras_hud(delta: float) -> void:
 	if _radio_t <= 0.0:
 		radio_label.text = ""
 	if in_plane:
-		for part_name in ["Interior_Interior_0", "Cube_Material.002_0", "Cables_Cables_0"]:
-			var part := plane.find_child(part_name, true, false) as Node3D
-			if part:
-				part.visible = external_cam
+		if _interior_parts.is_empty():
+			for part_name in ["Interior_Interior_0", "Cube_Material.002_0", "Cables_Cables_0"]:
+				var part := plane.find_child(part_name, true, false) as Node3D
+				if part:
+					_interior_parts.append(part)
+		for part in _interior_parts:
+			(part as Node3D).visible = external_cam
+		# Shadow map is the priciest thing on UHD 620 and invisible
+		# from dogfight altitude: ground only.
+		if sun:
+			sun.shadow_enabled = plane.position.y < 26.0
 		if cockpit_group:
 			cockpit_group.visible = not external_cam
 		if external_cam:
@@ -1518,6 +1625,10 @@ func _update_cameras_hud(delta: float) -> void:
 			combat_line += "\n!! FLAK - German AA firing, keep moving !!"
 		elif stage == Stage.RETURN:
 			combat_line = "\nBASE %d m south - land on the runway" % int(plane.position.distance_to(Vector3(0, plane.position.y, 0)))
+		if crosshair: crosshair.visible = true
+		if shoot_hint:
+			shoot_hint.visible = stage == Stage.COMBAT or stage == Stage.TAKEOFF
+			shoot_hint.text = "SPACE / LEFT MOUSE = SHOOT" if stage == Stage.COMBAT else "W = THROTTLE UP  |  MOUSE UP = CLIMB"
 		hud.text = "IAS %d km/h   ALT %d m   HDG %03d\nTHR %d%%  RPM %d  GEAR %s\nAMMO %d  HULL %d%%  FUEL %d%%\nSCORE %d  KILLS %d/%d%s%s" % [
 			int(speed * 3.6), int(maxf(plane.position.y - 1.2, 0)), heading,
 			int(throttle * 100), int(600 + throttle * 1900), "DOWN" if gear_down else "UP",
@@ -1526,6 +1637,7 @@ func _update_cameras_hud(delta: float) -> void:
 		_update_lead_marker()
 	else:
 		if lead_label: lead_label.visible = false
+		_hide_combat_hud()
 		walk_cam.current = true
 		walk_cam.global_position = player_pos
 		walk_cam.rotation = Vector3(walk_pitch, walk_yaw, 0)
@@ -1545,29 +1657,74 @@ func lead_point() -> Vector3:
 	var tof := plane.global_position.distance_to(tp) / PROJ_SPEED
 	return tp + tv * tof
 
+func _hide_combat_hud() -> void:
+	for mk in enemy_markers:
+		(mk as Label).visible = false
+	if nearest_arrow: nearest_arrow.visible = false
+	if shoot_hint: shoot_hint.visible = false
+	if crosshair: crosshair.visible = false
+
+## Screen position for a world point, clamped inside the screen so
+## markers/arrow stay visible even when the enemy is behind you.
+func _screen_clamped(cam: Camera3D, world: Vector3) -> Vector2:
+	var vp := get_viewport().get_visible_rect().size
+	var sp := cam.unproject_position(world)
+	if cam.is_position_behind(world):
+		sp = Vector2(vp.x - sp.x, vp.y) # behind: push to bottom edge, flipped side
+	return Vector2(clampf(sp.x, 46.0, vp.x - 150.0), clampf(sp.y, 40.0, vp.y - 90.0))
+
 func _update_lead_marker() -> void:
 	_hit_t -= get_process_delta_time()
 	if hit_label:
 		hit_label.visible = _hit_t > 0.0
-	if not lead_label:
-		return
-	lead_label.visible = false
 	if stage != Stage.COMBAT:
-		return
-	var lp := lead_point()
-	if lp == Vector3.INF:
+		if lead_label: lead_label.visible = false
+		for mk in enemy_markers:
+			(mk as Label).visible = false
+		if nearest_arrow: nearest_arrow.visible = false
 		return
 	var cam := chase_cam if external_cam else cockpit_cam
-	if cam.is_position_behind(lp):
-		return
-	var sp := cam.unproject_position(lp)
 	var vp := get_viewport().get_visible_rect().size
-	if sp.x < -40 or sp.y < -40 or sp.x > vp.x + 40 or sp.y > vp.y + 40:
-		return
-	lead_label.position = sp - Vector2(11, 20)
 	var near := _nearest_bandit()
-	lead_label.text = "◇ %dm" % int(plane.global_position.distance_to((near["node"] as Node3D).global_position))
-	lead_label.visible = true
+	var idx := 0
+	for entry in ai_planes:
+		if not entry["alive"] or entry["faction"] != "german":
+			continue
+		if idx >= enemy_markers.size():
+			break
+		var mk := enemy_markers[idx] as Label
+		idx += 1
+		var epos := (entry["node"] as Node3D).global_position
+		var dist := int(plane.global_position.distance_to(epos))
+		mk.position = _screen_clamped(cam, epos) - Vector2(52, 58)
+		mk.text = "▼ Bf 109 %dm" % dist
+		mk.visible = true
+	for i in range(idx, enemy_markers.size()):
+		(enemy_markers[i] as Label).visible = false
+	if near.is_empty():
+		if lead_label: lead_label.visible = false
+		if nearest_arrow: nearest_arrow.visible = false
+		return
+	# Big direction arrow to the locked nearest bandit: on the screen
+	# edge pointing outward when he is off-screen/behind, above him
+	# pointing down when he is in view. Always visible in combat.
+	var npos := (near["node"] as Node3D).global_position
+	var edge := _screen_clamped(cam, npos)
+	var centre := vp * 0.5
+	if nearest_arrow:
+		nearest_arrow.visible = true
+		if cam.is_position_behind(npos) or edge.distance_to(cam.unproject_position(npos)) > 4.0:
+			nearest_arrow.position = edge - Vector2(24, 30)
+			nearest_arrow.rotation = (edge - centre).angle()
+		else:
+			nearest_arrow.position = edge - Vector2(24, 118)
+			nearest_arrow.rotation = PI / 2.0 # point down at him
+	# ◎ lead marker, also edge-clamped so it can always be found.
+	var lp := lead_point()
+	if lead_label and lp != Vector3.INF:
+		lead_label.position = _screen_clamped(cam, lp) - Vector2(70, 24)
+		lead_label.text = "◎ AIM HERE %dm" % int(plane.global_position.distance_to(npos))
+		lead_label.visible = true
 
 ## Headless-test helper: board + start without input devices.
 func debug_board_and_start() -> void:

@@ -34,6 +34,29 @@ func _run() -> void:
 	_check("takeoff airborne alt=%.1f speed=%.1f" % [m.plane.position.y, m.speed], m.plane.position.y > 14.0)
 	_check("combat spawned 3 german + 2 wingmen", m.ai_planes.size() == 5)
 	_check("lead point predicts ahead of bandit", m.lead_point() != Vector3.INF)
+	# --- user complaints: markers/arrow/hint always findable ---
+	m._update_cameras_hud(dt)
+	_check("shoot hint shows SPACE/LEFT MOUSE", m.shoot_hint.visible and "SPACE" in m.shoot_hint.text)
+	_check("big red enemy markers visible", m.enemy_markers[0].visible and "Bf 109" in m.enemy_markers[0].text)
+	_check("nearest arrow + lead marker visible", m.nearest_arrow.visible and m.lead_label.visible)
+	# enemy BEHIND the player: marker/arrow must clamp to screen edge, not vanish
+	var behind = m.ai_planes[2]
+	(behind["node"] as Node3D).position = m.plane.position + Vector3(0, 5, 260)
+	m._update_cameras_hud(dt)
+	_check("marker visible even when enemy behind", m.enemy_markers[0].visible and m.nearest_arrow.visible and m.lead_label.visible)
+	m.plane.position.y = 90.0
+	m._update_cameras_hud(dt)
+	_check("shadow off at dogfight altitude (perf)", not m.sun.shadow_enabled)
+	# auto-level assist: bank hard, hands off, wings come back level
+	m.plane.rotation = Vector3.ZERO
+	m.plane.position.y = 90.0
+	m.speed = 62.0
+	m.throttle = 0.8
+	m.plane.rotate_object_local(Vector3.BACK, 0.85)
+	var bank_before: float = absf(m.plane.global_transform.basis.x.y)
+	for i in range(90):
+		m.step_flight(dt, {"throttle_up": true})
+	_check("auto-level reduces bank %.2f->%.2f" % [bank_before, absf(m.plane.global_transform.basis.x.y)], absf(m.plane.global_transform.basis.x.y) < bank_before * 0.45)
 	# ground AA: German batteries fire flak at player, Soviet at Bf 109s
 	var ger_aa := 0
 	var sov_aa := 0
