@@ -60,3 +60,6 @@
 .roles{position:absolute;left:18px;bottom:122px;z-index:3;color:#ffb0a0;font-size:12px;text-shadow:0 1px 3px #000;max-width:340px}
 .panel label.check{flex-direction:row;align-items:center;gap:10px}
 .hud-top,.hud-bottom,.squad,.roles{font-size:calc(1em*var(--hud-scale,1))}
+
+/* Phase21 mission gameplay */
+.encounter{position:absolute;left:18px;bottom:176px;z-index:3;color:#ffe9b8;font-size:13px;text-shadow:0 1px 3px #000;max-width:420px}

@@ -52,6 +52,9 @@ export class Physics {
   }
 
   pos() { return this.player.translation() }
+  /** Phase21 checkpoint respawn: move capsule, zero velocity. */
+  teleport(x:number,y:number,z:number){ if(!this.ready||this.disposed) return
+    this.player.setTranslation({x,y,z},true); this.player.setLinvel({x:0,y:0,z:0},true) }
   vel() { return this.player.linvel() }
 
   setMoveVelocity(x: number, z: number) {

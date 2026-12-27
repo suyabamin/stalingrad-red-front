@@ -6,6 +6,7 @@ import { parseRoute } from './game/qa'
 import { loadSaveFrom, persistSaveTo, completeMission, isMissionPlayable, type SaveState } from './game/campaign'
 import { RELEASE_SAFE } from './game/release'
 import { presentationFor, introLineAt, introDone, INTRO_LINE_MS } from './game/presentation'
+import { DIFFICULTIES, encounterFor, type Difficulty } from './game/gameplay'
 
 type Screen='menu'|'missions'|'settings'|'briefing'|'intro'|'playing'|'paused'|'complete'|'dead'|'credits'
 
@@ -62,11 +63,12 @@ export default function App(){
       {hud.loading&&<div className="loading">{hud.loading}</div>}
       {hud.notice&&<div className="notice">{hud.notice}</div>}
       {hud.role&&<div className="roles">{hud.role}</div>}
+      {hud.encounter&&<div className="encounter">⚔ {hud.encounter} · {hud.checkpoint} · {hud.difficulty}</div>}
       {hud.squad&&<div className="squad">★ {hud.squad}</div>}
       {hud.aircraft&&<div className="aircraft">{hud.aircraft}<span className="plane-bar"><i style={{width:`${hud.planeHp}%`}}/></span></div>}
       {hud.prompt.startsWith('AA GUN')&&<div className="aa-hud">AA ammo {hud.aaAmmo}/60 · heat <span className="heat-bar"><i style={{width:`${hud.aaHeat}%`}}/></span></div>}
       {hud.prompt&&<div className="prompt">{hud.prompt}</div>}
-      <div className="hint">WASD move · E interact / AA gun ·  · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · R reload · F squad hold/follow · Right mouse aim · Esc pause</div>
+      <div className="hint">WASD move · E interact / AA gun ·  · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · R reload · F squad hold/follow · G regroup · Right mouse aim · Esc pause</div>
     </>}
     {screen==='menu'&&<div className="panel menu">
       <div className="kicker">BROWSER FPS · THREE.JS</div><h1>STALINGRAD<br/><span>RED FRONT</span></h1>
@@ -89,7 +91,8 @@ export default function App(){
       <p className="tagline">{pres.tagline}</p>
       <p className="dossier">📍 {pres.location} · {pres.unit}<br/>★ Squad: Pvt. Volkov (rifleman) · Zorynka (sentinel) — F hold/follow<br/>✚ Field dressing, ammo crates, field radio &amp; phone are marked with gold rings — press E.</p>
       <p>{mission.briefing}</p><h3>Objectives</h3>
-      <ol>{mission.objectives.map(o=><li key={o.text}>{o.text} — clear all enemies, then reach the ◆ marker</li>)}</ol>
+      <ol>{mission.objectives.map((o,i)=><li key={o.text}>{o.text} — <em>{encounterFor(mission.id,i).label}</em>; clear all enemies, then reach the ◆ marker (checkpoint saved)</li>)}</ol>
+      <p className="note">Difficulty: {DIFFICULTIES[settings.difficulty??'soldier'].label} — {DIFFICULTIES[settings.difficulty??'soldier'].description} Change in Settings. Death respawns at the last checkpoint.</p>
       <p className="note">Controls: WASD · mouse look · left mouse fire · right mouse aim · 1/2/3 weapons · F squad · R reload · Shift sprint · Ctrl crouch · Space jump</p>
       <button className="primary" onClick={()=>setScreen('intro')}>▶ Start Mission</button>
       <button onClick={()=>startMission(mission.id)}>Skip intro ▸</button>
@@ -103,6 +106,9 @@ export default function App(){
       <label>Graphics quality
         <select value={settings.quality} onChange={e=>{const s={...settings,quality:e.target.value as Settings['quality']};setSettings(s);persist({...saveRef.current,settings:s})}}>
           <option value="low">Low (UHD 620 safe)</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <label>Difficulty
+        <select value={settings.difficulty??'soldier'} onChange={e=>{const s={...settings,difficulty:e.target.value as Difficulty};setSettings(s);persist({...saveRef.current,settings:s})}}>
+          <option value="recruit">Recruit — forgiving</option><option value="soldier">Soldier — intended fight</option><option value="veteran">Veteran — punishing</option></select></label>
       <label>Mouse sensitivity {settings.sensitivity.toFixed(1)}
         <input type="range" min="0.4" max="2" step="0.1" value={settings.sensitivity}
           onChange={e=>{const s={...settings,sensitivity:+e.target.value};setSettings(s);persist({...saveRef.current,settings:s})}}/></label>
@@ -134,7 +140,8 @@ export default function App(){
       <button onClick={()=>startMission(missionId)}>↻ Replay Mission</button>
       <button onClick={()=>{stopGame();setScreen('menu')}}>Main Menu</button></div>}
     {screen==='dead'&&<div className="panel"><h2>You fell at Stalingrad</h2>
-      <button className="primary" onClick={()=>startMission(missionId)}>Retry Mission</button>
+      {hud&&hud.checkpoint&&!hud.checkpoint.startsWith('Checkpoint 1/')&&<button className="primary" onClick={()=>{ if(gameRef.current?.respawnAtCheckpoint()) setScreen('playing'); else startMission(missionId) }}>↩ Respawn at {hud.checkpoint}</button>}
+      <button onClick={()=>startMission(missionId)}>Retry Mission from start</button>
       <button onClick={()=>{stopGame();setScreen('menu')}}>Main Menu</button></div>}
     {screen==='credits'&&<div className="panel"><h2>Credits</h2>
       <p>Stalingrad: Red Front — Web Edition. Godot Desktop Edition remains the canonical project in this repository.</p>
