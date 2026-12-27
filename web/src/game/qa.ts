@@ -79,6 +79,9 @@ export class FrameStats {
   private samples: number[] = []
   drawCalls = 0
   triangles = 0
+  geometries = 0 // Phase32: renderer.info memory/programs for bench completeness
+  textures = 0
+  programs = 0
   push(dtMs: number) { if (dtMs > 0 && dtMs < 5000) this.samples.push(dtMs) }
   get frames() { return this.samples.length }
   summary() {
@@ -96,6 +99,7 @@ export class FrameStats {
       medianFps: +fpct(0.5).toFixed(1), p5Fps: +fpct(0.05).toFixed(1), p1Fps: +fpct(0.01).toFixed(1),
       onePercentLowFps: p99 ? +(1000 / p99).toFixed(1) : 0,
       drawCalls: this.drawCalls, triangles: this.triangles,
+      geometries: this.geometries, textures: this.textures, programs: this.programs,
     }
   }
 }

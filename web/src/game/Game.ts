@@ -9,7 +9,7 @@ import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean }
@@ -85,7 +85,7 @@ export class Game {
     this.renderer.domElement.style.filter=gradeFilter(MISSIONS[missionId-1].theme,this.night,settings.quality) // Phase29 colour grade
     this.camera=new THREE.PerspectiveCamera(settings.fov??75,innerWidth/innerHeight,0.08,400)
     this.audio.setVolume(settings.volume)
-    this.buildWorld(); this.mergeStaticBoxes(); this.optimizeStaticScene() // Phase16/28 merge + shadow-caster policy
+    this.buildWorld(); this.mergeStaticScene(); this.optimizeStaticScene() // Phase16/28 merge + shadow-caster policy
     if(this.mission.theme!=='house'){ // owner-uploaded asset footprints (models load async)
       for(const [x,z,w,d] of [[-9.5,-52,3.4,6.4],[9.5,-66,3.4,6.4],[-10,-30,3,3],[10,-24,2.2,4.4]] as const)
         this.colliders.push({min:new THREE.Vector3(x-w/2,0,z-d/2),max:new THREE.Vector3(x+w/2,2.4,z+d/2)}) }
@@ -745,23 +745,52 @@ export class Game {
       pv.set(-95+i*(190/Math.max(1,fc.smoke-1))+(rnd()-0.5)*8,19,-112-rnd()*22)
       e.set(0,0,(rnd()-0.5)*0.06); const k=0.8+rnd()*0.7; sc.set(k,0.85+rnd()*0.5,k) })
   }
-  private mergeStaticBoxes(){
-    if(!this.staticBoxes.length) return
+  // Phase32: merge ALL static world meshes (boxes, pipes, barrels,
+  // cones, truck/wreck parts, landmark primitives), not only box().
+  // Runs right after buildWorld, before squad/enemies/interactables/
+  // viewmodel exist, so nothing animated can be captured. Colliders
+  // are data (unchanged); merged batches replace members in solids.
+  private mergeStaticScene(){
     this.scene.updateMatrixWorld(true)
-    const groups=new Map<string,{mat:THREE.Material;geos:THREE.BufferGeometry[];meshes:THREE.Mesh[]}>()
-    for(const m of this.staticBoxes){
+    const band=qualityProfile(this.settings.quality).mergeBand
+    const groups=new Map<string,{mat:THREE.Material;geos:THREE.BufferGeometry[];
+      meshes:THREE.Mesh[];cast:{castShadow:boolean;radius:number}[];receive:boolean;inSolids:boolean}>()
+    const solidsSet=new Set(this.solids)
+    const candidates:THREE.Mesh[]=[]
+    this.scene.traverse(o=>{ const m=o as THREE.Mesh; if(!m.isMesh) return
       const mat=m.material as THREE.MeshStandardMaterial
-      const sig=mat.map&&mat.map!==this.grungeTex?`tex|${mat.uuid}`:`plain|${mat.color.getHex()}|${mat.roughness}|${mat.metalness}`
-      const key=`${sig}|${Math.floor(m.position.z/qualityProfile(this.settings.quality).mergeBand)}` // Phase28 wider band = fewer draws
-      let g=groups.get(key); if(!g){ g={mat,geos:[],meshes:[]}; groups.set(key,g) }
-      g.geos.push(m.geometry.clone().applyMatrix4(m.matrixWorld)); g.meshes.push(m) }
+      if(Array.isArray(m.material)) return
+      if(!shouldMergeStatic({materialKind:mat.type,transparent:!!mat.transparent,
+        instanced:!!(m as THREE.InstancedMesh).isInstancedMesh,
+        hasPosition:!!m.geometry.getAttribute('position'),
+        hasNormal:!!m.geometry.getAttribute('normal'),
+        hasUv:!!m.geometry.getAttribute('uv'),
+        morphTargets:m.geometry.morphAttributes.position?.length??0})) return
+      candidates.push(m) })
+    for(const m of candidates){
+      const mat=m.material as THREE.MeshStandardMaterial
+      const sig=staticMaterialSig({texUuid:mat.map&&mat.map!==this.grungeTex?mat.uuid:null,
+        color:mat.color.getHex(),roughness:mat.roughness,metalness:mat.metalness,
+        emissive:mat.emissive.getHex(),emissiveIntensity:mat.emissiveIntensity,side:mat.side})
+      const wp=new THREE.Vector3(); m.getWorldPosition(wp)
+      const key=staticMergeKey(sig,wp.y,wp.z,band,!!m.geometry.index)
+      let g=groups.get(key)
+      if(!g){ g={mat,geos:[],meshes:[],cast:[],receive:false,inSolids:false}; groups.set(key,g) }
+      const geo=m.geometry.clone().applyMatrix4(m.matrixWorld); geo.clearGroups()
+      g.geos.push(geo); g.meshes.push(m)
+      m.geometry.computeBoundingSphere()
+      g.cast.push({castShadow:m.castShadow,radius:m.geometry.boundingSphere?.radius??1})
+      g.receive=g.receive||m.receiveShadow; g.inSolids=g.inSolids||solidsSet.has(m) }
     const removed=new Set<THREE.Object3D>()
     for(const g of groups.values()){
       if(g.meshes.length<2) continue
       const merged=mergeGeometries(g.geos,false); if(!merged) continue
+      merged.computeBoundingSphere()
       const mesh=new THREE.Mesh(merged,g.mat); mesh.name='static-merged'
-      mesh.castShadow=true; mesh.receiveShadow=true; this.scene.add(mesh); this.solids.push(mesh)
-      for(const m of g.meshes){ this.scene.remove(m); m.geometry.dispose(); removed.add(m) } }
+      mesh.castShadow=batchCastShadow(g.cast,this.settings.quality)
+      mesh.receiveShadow=g.receive; mesh.matrixAutoUpdate=false; mesh.updateMatrix()
+      this.scene.add(mesh); if(g.inSolids) this.solids.push(mesh)
+      for(const m of g.meshes){ m.parent?.remove(m); m.geometry.dispose(); removed.add(m) } }
     if(removed.size) this.solids=this.solids.filter(o=>!removed.has(o))
     this.staticBoxes=[] }
   // Merge a loaded model's meshes by material (placed props + soldier
@@ -2274,6 +2303,7 @@ export class Game {
       this.yaw=Math.sin(this.benchT*0.35)*0.9; this.keys.add('KeyW')
       if(this.benchT>=this.benchSec+2){ this.benchDone=true; this.keys.delete('KeyW')
         this.benchStats.drawCalls=this.renderer.info.render.calls; this.benchStats.triangles=this.renderer.info.render.triangles
+        this.benchStats.geometries=this.renderer.info.memory.geometries; this.benchStats.textures=this.renderer.info.memory.textures; this.benchStats.programs=this.renderer.info.programs?.length??0
         const sum=this.benchStats.summary(); (window as unknown as {__bench:unknown}).__bench=sum; document.title='BENCH '+JSON.stringify(sum); console.log('BENCH',JSON.stringify(sum)) } }
     this.frames++; this.fpsT+=rawDt // Phase15/16: HUD FPS from real frame time, not capped dt
     if(this.fpsT>=0.5){ this.fps=Math.round(this.frames/this.fpsT); this.frames=0; this.fpsT=0 }

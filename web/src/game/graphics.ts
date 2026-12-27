@@ -321,3 +321,42 @@ export function smokeOpacity(theme:string,night:boolean){
   const base=theme==='encirclement'?0.14:theme==='factory'?0.34:0.26
   return night?Math.round(base*0.75*100)/100:base
 }
+
+/** Phase32 professional finishing: generalized static-scene merge.
+ * Phase16 merged only box() meshes; pipes, barrels, cones, truck
+ * parts, landmark primitives etc. still drew individually (M4 bench
+ * 474 calls). At merge time only the static world exists (squad,
+ * enemies, interactables, viewmodel are built after), so every
+ * opaque MeshStandardMaterial mesh with position/normal/uv can merge
+ * by material signature + spatial band. Transparent (smoke, flame,
+ * marker), instanced, shader and basic materials stay untouched —
+ * they are animated or already single-draw. Pure helpers, tested. */
+export interface StaticMeshDesc{
+  materialKind:string; transparent:boolean; instanced:boolean
+  hasPosition:boolean; hasNormal:boolean; hasUv:boolean; morphTargets:number
+}
+export function shouldMergeStatic(d:StaticMeshDesc){
+  return d.materialKind==='MeshStandardMaterial'&&!d.transparent&&!d.instanced
+    &&d.hasPosition&&d.hasNormal&&d.hasUv&&d.morphTargets===0
+}
+/** Material signature: everything that changes the rendered result.
+ * Textured materials merge only with themselves (uuid); plain
+ * grunge materials merge across identical colour/rough/metal/emissive. */
+export function staticMaterialSig(p:{texUuid:string|null;color:number;roughness:number;
+  metalness:number;emissive:number;emissiveIntensity:number;side:number}){
+  return p.texUuid?`tex|${p.texUuid}`
+    :`plain|${p.color}|${p.roughness}|${p.metalness}|${p.emissive}|${p.emissiveIntensity}|${p.side}`
+}
+/** Spatial band key: z-band keeps frustum culling useful, y-band
+ * keeps sky objects (balloons, skyline tops) out of ground batches
+ * so raycast/shadow bounds stay tight; indexed flag because
+ * mergeGeometries cannot mix indexed with non-indexed geometry. */
+export function staticMergeKey(sig:string,y:number,z:number,band:number,indexed:boolean){
+  return `${sig}|${Math.floor(z/band)}|${Math.floor(y/32)}|${indexed?'i':'n'}`
+}
+/** A merged batch casts shadows only if a member was big enough to
+ * cast on its own — small decor must not drag a whole band into
+ * the shadow pass (Phase28 policy, applied at batch level). */
+export function batchCastShadow(members:{castShadow:boolean;radius:number}[],quality:'low'|'medium'|'high'){
+  return quality!=='low'&&members.some(m=>m.castShadow&&m.radius>=0.38)
+}
