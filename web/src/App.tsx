@@ -1,0 +1,96 @@
+import { useEffect, useRef, useState } from 'react'
+import { Game, type HudState, type Settings } from './game/Game'
+import { MISSIONS } from './game/data'
+
+type Screen='menu'|'missions'|'settings'|'briefing'|'playing'|'paused'|'complete'|'dead'|'credits'
+const loadSave=()=>{ try{ return JSON.parse(localStorage.getItem('srf-web-save')||'{}') }catch{ return {} } }
+
+export default function App(){
+  const save=loadSave()
+  const [screen,setScreen]=useState<Screen>('menu')
+  const [missionId,setMissionId]=useState(1)
+  const [unlocked,setUnlocked]=useState<number>(save.unlocked||1)
+  const [settings,setSettings]=useState<Settings>(save.settings||{quality:'medium',sensitivity:1,volume:0.8})
+  const [hud,setHud]=useState<HudState|null>(null)
+  const [kills,setKills]=useState(0)
+  const hostRef=useRef<HTMLDivElement>(null); const gameRef=useRef<Game|null>(null)
+  const screenRef=useRef(screen); screenRef.current=screen
+
+  const persist=(u:number,s:Settings)=>localStorage.setItem('srf-web-save',JSON.stringify({unlocked:u,settings:s}))
+  const stopGame=()=>{ gameRef.current?.dispose(); gameRef.current=null }
+  const startMission=(id:number)=>{
+    stopGame(); setMissionId(id); setScreen('playing')
+    requestAnimationFrame(()=>{ if(!hostRef.current) return
+      const g=new Game(hostRef.current,id,settings,{
+        onHud:setHud,
+        onComplete:(k)=>{ setKills(k); const u=Math.max(unlocked,Math.min(6,id+1)); setUnlocked(u); persist(u,settings); setScreen('complete') },
+        onDeath:()=>setScreen('dead'),
+        onPause:()=>{ if(screenRef.current==='playing') setScreen('paused') },
+      }); gameRef.current=g; g.start() }) }
+  useEffect(()=>{ const q=new URLSearchParams(location.search).get('mission')
+    if(q) startMission(Math.min(6,Math.max(1,+q||1)))
+    return ()=>stopGame() },[]) // eslint-disable-line
+  const mission=MISSIONS[missionId-1]
+
+  return <div className="app">
+    <div ref={hostRef} className="game-host"/>
+    {(screen==='playing'||screen==='paused')&&hud&&<>
+      <div className="crosshair">+</div>
+      {hud.hitmark>0&&<div className="hitmark">✕</div>}
+      {hud.damageFlash>0&&<div className="damage" style={{opacity:hud.damageFlash}}/>}
+      <div className="hud-top"><div className="objective">◆ {hud.objective} · {hud.distance}m</div>
+        <div className="enemies">Enemies left: {hud.enemiesLeft} · Kills: {hud.kills}</div></div>
+      <div className="hud-bottom">
+        <div className="health"><div className="health-bar" style={{width:`${hud.health}%`}}/><span>HP {hud.health}</span></div>
+        <div className="ammo"><b>{hud.ammo}</b> / {hud.reserve}<span>{hud.weapon}{hud.reloading?' · RELOADING…':''}</span></div>
+      </div>
+      <div className="fps">{hud.fps} FPS</div>
+      <div className="hint">WASD move · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · R reload · Right mouse aim · Esc pause</div>
+    </>}
+    {screen==='menu'&&<div className="panel menu">
+      <div className="kicker">BROWSER FPS · THREE.JS</div><h1>STALINGRAD<br/><span>RED FRONT</span></h1>
+      <p className="sub">Web Edition — six-mission campaign in your browser.</p>
+      <button className="primary" onClick={()=>setScreen('briefing')}>▶ New Campaign</button>
+      <button onClick={()=>setScreen('missions')}>Mission Select</button>
+      <button onClick={()=>setScreen('settings')}>Settings</button>
+      <button onClick={()=>setScreen('credits')}>Credits</button>
+      <p className="note">Desktop keyboard + mouse recommended. Click a mission, then click the game to capture the mouse.</p></div>}
+    {screen==='missions'&&<div className="panel"><h2>Mission Select</h2>
+      {MISSIONS.map(m=><button key={m.id} disabled={m.id>unlocked} onClick={()=>{setMissionId(m.id);setScreen('briefing')}}>
+        {m.id}. {m.title} {m.id>unlocked?'🔒':m.id<unlocked?'✓':''}</button>)}
+      <button onClick={()=>setScreen('menu')}>← Back</button></div>}
+    {screen==='briefing'&&<div className="panel"><div className="kicker">MISSION {mission.id}</div><h2>{mission.title}</h2>
+      <p>{mission.briefing}</p><h3>Objectives</h3>
+      <ol>{mission.objectives.map(o=><li key={o.text}>{o.text} — clear all enemies, then reach the ◆ marker</li>)}</ol>
+      <p className="note">Controls: WASD · mouse look · left mouse fire · right mouse aim · 1/2 weapons · R reload · Shift sprint · Ctrl crouch · Space jump</p>
+      <button className="primary" onClick={()=>startMission(mission.id)}>▶ Start Mission</button>
+      <button onClick={()=>setScreen('menu')}>← Back</button></div>}
+    {screen==='settings'&&<div className="panel"><h2>Settings</h2>
+      <label>Graphics quality
+        <select value={settings.quality} onChange={e=>{const s={...settings,quality:e.target.value as Settings['quality']};setSettings(s);persist(unlocked,s)}}>
+          <option value="low">Low (UHD 620 safe)</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <label>Mouse sensitivity {settings.sensitivity.toFixed(1)}
+        <input type="range" min="0.4" max="2" step="0.1" value={settings.sensitivity}
+          onChange={e=>{const s={...settings,sensitivity:+e.target.value};setSettings(s);persist(unlocked,s)}}/></label>
+      <label>Volume {Math.round(settings.volume*100)}%
+        <input type="range" min="0" max="1" step="0.05" value={settings.volume}
+          onChange={e=>{const s={...settings,volume:+e.target.value};setSettings(s);persist(unlocked,s)}}/></label>
+      <button onClick={()=>setScreen(screenRef.current==='settings'?'menu':'menu')}>← Back</button></div>}
+    {screen==='paused'&&<div className="panel"><h2>Paused</h2>
+      <button className="primary" onClick={()=>{setScreen('playing');gameRef.current?.setPaused(false)}}>▶ Resume</button>
+      <button onClick={()=>startMission(missionId)}>Restart Mission</button>
+      <button onClick={()=>{stopGame();setScreen('menu')}}>Main Menu</button></div>}
+    {screen==='complete'&&<div className="panel"><h2>Mission Complete ✓</h2>
+      <p>{mission.title} secured. Kills: {kills}</p>
+      {missionId<6?<button className="primary" onClick={()=>{setMissionId(missionId+1);setScreen('briefing')}}>Next Mission →</button>
+        :<p>🏆 Campaign complete — Stalingrad holds.</p>}
+      <button onClick={()=>{stopGame();setScreen('menu')}}>Main Menu</button></div>}
+    {screen==='dead'&&<div className="panel"><h2>You fell at Stalingrad</h2>
+      <button className="primary" onClick={()=>startMission(missionId)}>Retry Mission</button>
+      <button onClick={()=>{stopGame();setScreen('menu')}}>Main Menu</button></div>}
+    {screen==='credits'&&<div className="panel"><h2>Credits</h2>
+      <p>Stalingrad: Red Front — Web Edition. Original procedural geometry and synthesized audio built for the browser edition. Godot Desktop Edition remains the canonical project in this repository.</p>
+      <p>Historical framing: missions are labelled INSPIRED / FICTIONAL in their briefings; no fictional event is presented as documented history.</p>
+      <button onClick={()=>setScreen('menu')}>← Back</button></div>}
+  </div>
+}
