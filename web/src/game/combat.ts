@@ -226,3 +226,29 @@ export function relativeBearing(px:number,pz:number,yaw:number,tx:number,tz:numb
 }
 /** Stereo pan from relative bearing (-1 left .. 1 right). */
 export function panForBearing(rel:number){ return Math.max(-0.85,Math.min(0.85,Math.sin(rel))) }
+
+// ---------- Phase 36: audio/feedback edge-case contracts ----------
+/** Per-weapon recorded-audio routing: every playable weapon has an
+ * explicit fire sample + gain/rate so pistols do not sound like rifles. */
+export const WEAPON_AUDIO:Record<string,{fire:string;gain:number;rate:number;reload:string}> = {
+  mosin:{fire:'mosin_fire',gain:0.9,rate:1,reload:'mosin_reload'},
+  ppsh:{fire:'ppsh_fire',gain:0.6,rate:1,reload:'ppsh_reload'},
+  mp40:{fire:'german_rifle_fire',gain:0.55,rate:1.12,reload:'ppsh_reload'},
+  tt33:{fire:'german_rifle_fire',gain:0.5,rate:1.35,reload:'ppsh_reload'},
+  c96:{fire:'german_rifle_fire',gain:0.52,rate:1.25,reload:'ppsh_reload'},
+}
+export function weaponAudio(id:string){ return WEAPON_AUDIO[id] ?? WEAPON_AUDIO.mosin }
+/** Voice cap: repeated sounds (auto fire, many enemies) never stack
+ * unbounded WebAudio sources. */
+export function canStartVoice(activeForId:number,activeTotal:number){
+  return activeForId<6 && activeTotal<24
+}
+export function clampVolume(v:number){ return Math.max(0,Math.min(1,Number.isFinite(v)?v:0.8)) }
+/** Empty-magazine behaviour: reload only if reserve exists; otherwise
+ * a clear no-ammo state instead of dry-click spam + futile reload. */
+export function dryFireAction(ammo:number,reserve:number):'fire'|'reload'|'no-ammo'{
+  if(ammo>0) return 'fire'
+  return reserve>0?'reload':'no-ammo'
+}
+/** Kill feedback is stronger/longer than a plain hit, exactly once. */
+export function hitmarkDuration(killed:boolean){ return killed?0.32:0.18 }

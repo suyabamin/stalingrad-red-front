@@ -2,12 +2,12 @@
 // UNKNOWN, development build only — release-safe build strips
 // assets/audio and falls back to the original synthesized sounds).
 import { RELEASE_SAFE } from './release'
-import { AUDIO_REGISTRY } from './combat'
+import { AUDIO_REGISTRY, weaponAudio, canStartVoice, clampVolume } from './combat'
 import { AMBIENCE, type AmbienceProfile } from './presentation'
 export class GameAudio {
   private ctx: AudioContext|null=null; private master: GainNode|null=null; volume=0.8
   private windGain:GainNode|null=null; private windFilter:BiquadFilterNode|null=null; private ambience:AmbienceProfile='streets'; private artilleryTimer=0;
-  private buffers=new Map<string,AudioBuffer>(); private lastPlay=new Map<string,number>(); private timers:number[]=[]; private engine:{osc:OscillatorNode;gain:GainNode;filter:BiquadFilterNode}|null=null
+  private buffers=new Map<string,AudioBuffer>(); private lastPlay=new Map<string,number>(); private voices=new Map<string,number>(); private windSrc:AudioBufferSourceNode|null=null; private timers:number[]=[]; private engine:{osc:OscillatorNode;gain:GainNode;filter:BiquadFilterNode}|null=null
   private later(fn:()=>void,ms:number){ this.timers.push(window.setTimeout(fn,ms)) }
   init(){ if(this.ctx) { void this.ctx.resume(); return }
     const AC = window.AudioContext || (window as unknown as {webkitAudioContext:typeof AudioContext}).webkitAudioContext
@@ -19,18 +19,22 @@ export class GameAudio {
   private loopSample(id:string,gain:number){ if(!this.ctx||!this.master) return
     const buf=this.buffers.get(id); if(!buf) return
     const src=this.ctx.createBufferSource(); src.buffer=buf; src.loop=true
-    const g=this.ctx.createGain(); g.gain.value=gain; src.connect(g); g.connect(this.master); src.start() }
+    const g=this.ctx.createGain(); g.gain.value=Math.max(0,Math.min(1.2,gain)); src.connect(g); g.connect(this.master); src.start() }
   /** Play uploaded recording if loaded; returns false -> caller synth fallback. Concurrency-capped. */
   sample(id:string,gain=0.8,rate=1,pan=0){ if(!this.ctx||!this.master) return false
     const buf=this.buffers.get(id); if(!buf) return false
     const now=performance.now(); if(now-(this.lastPlay.get(id)??0)<45) return true
-    this.lastPlay.set(id,now)
+    const total=[...this.voices.values()].reduce((a,b)=>a+b,0)
+    if(!canStartVoice(this.voices.get(id)??0,total)) return true // capped: no synth pile-up either
+    this.lastPlay.set(id,now); this.voices.set(id,(this.voices.get(id)??0)+1)
     const src=this.ctx.createBufferSource(); src.buffer=buf; src.playbackRate.value=rate*(0.96+Math.random()*0.08)
-    const g=this.ctx.createGain(); g.gain.value=gain; src.connect(g); if(pan&&this.ctx.createStereoPanner){ const pn=this.ctx.createStereoPanner(); pn.pan.value=pan; g.connect(pn); pn.connect(this.master) } else g.connect(this.master); src.start(); return true }
-  weaponShot(id:string){ return this.sample(id==='mosin'?'mosin_fire':id==='ppsh'?'ppsh_fire':'german_rifle_fire',id==='mosin'?0.9:0.65) }
-  weaponReload(id:string){ return this.sample(id==='mosin'?'mosin_reload':'ppsh_reload',0.7) }
-  dispose(){ window.clearTimeout(this.artilleryTimer); this.timers.forEach(t=>clearTimeout(t)); this.timers=[]; this.stopEngine(); if(this.ctx){ void this.ctx.close().catch(()=>{}); this.ctx=null; this.master=null } }
-  setVolume(v:number){ this.volume=v; if(this.master&&this.ctx) this.master.gain.setValueAtTime(v,this.ctx.currentTime) }
+    const g=this.ctx.createGain(); g.gain.value=Math.max(0,Math.min(1.2,gain)); src.connect(g); if(pan&&this.ctx.createStereoPanner){ const pn=this.ctx.createStereoPanner(); pn.pan.value=pan; g.connect(pn); pn.connect(this.master) } else g.connect(this.master); src.onended=()=>this.voices.set(id,Math.max(0,(this.voices.get(id)??1)-1)); src.start(); return true }
+  weaponShot(id:string){ const a=weaponAudio(id); return this.sample(a.fire,a.gain,a.rate) }
+  weaponReload(id:string){ return this.sample(weaponAudio(id).reload,0.7) }
+  switchWeapon(){ this.tone(640,0.04,0.1,'square'); this.later(()=>this.tone(920,0.05,0.12,'square'),70) }
+  killConfirm(){ this.tone(980,0.07,0.16,'sine'); this.later(()=>this.tone(1320,0.09,0.14,'sine'),60) }
+  dispose(){ window.clearTimeout(this.artilleryTimer); this.timers.forEach(t=>clearTimeout(t)); this.timers=[]; this.stopEngine(); try{this.windSrc?.stop()}catch{} this.windSrc=null; this.buffers.clear(); this.lastPlay.clear(); this.voices.clear(); if(this.ctx){ void this.ctx.close().catch(()=>{}); this.ctx=null; this.master=null } }
+  setVolume(v:number){ this.volume=clampVolume(v); v=this.volume; if(this.master&&this.ctx) this.master.gain.setValueAtTime(v,this.ctx.currentTime) }
   private noise(dur:number,freq:number,gain:number,type:BiquadFilterType='lowpass'){
     if(!this.ctx||!this.master) return; const c=this.ctx
     const buf=c.createBuffer(1,c.sampleRate*dur,c.sampleRate); const d=buf.getChannelData(0)
@@ -74,7 +78,7 @@ export class GameAudio {
     const src=c.createBufferSource(); src.buffer=buf; src.loop=true
     const f=c.createBiquadFilter(); f.type='lowpass'; f.frequency.value=400
     const g=c.createGain(); g.gain.value=0.16; src.connect(f); f.connect(g); g.connect(this.master); src.start()
-    this.windGain=g; this.windFilter=f; this.applyAmbience() }
+    this.windSrc=src; this.windGain=g; this.windFilter=f; this.applyAmbience() }
   /** Phase 20: per-mission ambience — wind character + distant artillery. */
   setAmbience(profile:AmbienceProfile){ this.ambience=profile; this.applyAmbience() }
   private applyAmbience(){ if(!this.ctx) return; const a=AMBIENCE[this.ambience]

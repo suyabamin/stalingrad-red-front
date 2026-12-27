@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RELEASE_SAFE, filterAssetDefs } from './release'
 import { MISSIONS, WEAPONS, SPEEDS, PAVLOV_SLICE, MISSION01, MISSION02, MISSION03, MISSION04, MISSION05, MISSION06, clamp, damageFalloff, type MissionDef } from './data'
 import { GameAudio } from './audio'
-import { SQUAD, allyFollowTarget, allyStep, aircraftDamage, aaHit, aircraftInMission, losClear, nearestVisible, pickCover, steerWaypoint, WEAPON_FEEL, stepRecoil, reloadStage, reloadPose, switchPose, burstStep, spreadFactor, aaStep, aaReloadDone, AA_MAG, relativeBearing, panForBearing, type AircraftState, type BurstState, type AAGun } from './combat'
+import { SQUAD, allyFollowTarget, allyStep, aircraftDamage, aaHit, aircraftInMission, losClear, nearestVisible, pickCover, steerWaypoint, WEAPON_FEEL, stepRecoil, reloadStage, reloadPose, switchPose, burstStep, spreadFactor, dryFireAction, hitmarkDuration, aaStep, aaReloadDone, AA_MAG, relativeBearing, panForBearing, type AircraftState, type BurstState, type AAGun } from './combat'
 import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
@@ -1728,7 +1728,7 @@ export class Game {
   }
   private switchWeapon(i:number){ if(this.inAA||i===this.weaponIdx||this.switchTo>=0) return
     if(this.reloadT>0) this.reloadT=0 // Phase35: switching cancels reload (no ammo gained)
-    this.switchFrom=this.weaponIdx; this.switchTo=i; this.switchT=0; this.ads=false }
+    this.switchFrom=this.weaponIdx; this.switchTo=i; this.switchT=0; this.ads=false; this.audio.switchWeapon() }
   private applySwitchSwap(){ this.weaponIdx=this.switchTo
     this.viewmodel.children.forEach((c,idx)=>c.visible=idx===this.weaponIdx); this.fireCd=Math.max(this.fireCd,0.18) }
   private startReload(){ const w=WEAPONS[this.weaponIdx]
@@ -1776,16 +1776,21 @@ export class Game {
     geo.setAttribute('position',new THREE.BufferAttribute(arr,3))
     const p=new THREE.Points(geo,new THREE.PointsMaterial({color,size,transparent:true,opacity:0.95}))
     this.scene.add(p); this.particles.push({p,v,life})
-    while(this.particles.length>260){ const old=this.particles.shift()!; this.scene.remove(old.p); old.p.geometry.dispose() } }
+    while(this.particles.length>260){ const old=this.particles.shift()!; this.scene.remove(old.p); old.p.geometry.dispose(); (old.p.material as THREE.Material).dispose() } }
   private tracer(from:THREE.Vector3,to:THREE.Vector3,color=0xffd98a){
     const geo=new THREE.BufferGeometry().setFromPoints([from,to])
     const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color,transparent:true,opacity:0.85}))
     this.scene.add(line); this.tracers.push({line,life:0.07})
-    while(this.tracers.length>90){ const old=this.tracers.shift()!; this.scene.remove(old.line); old.line.geometry.dispose() } }
+    while(this.tracers.length>90){ const old=this.tracers.shift()!; this.scene.remove(old.line); old.line.geometry.dispose(); (old.line.material as THREE.Material).dispose() } }
 
   private shoot(){
     const w=WEAPONS[this.weaponIdx]
-    if(this.ammo[this.weaponIdx]<=0){ this.audio.dry(); this.fireCd=0.3; this.startReload(); return }
+    const dry=dryFireAction(this.ammo[this.weaponIdx],this.reserve[this.weaponIdx])
+    if(dry!=='fire'){ this.audio.dry(); this.fireCd=dry==='reload'?0.3:0.65
+      if(dry==='reload') this.startReload()
+      else { this.notice='No reserve ammo — find an ammo crate (gold ring, E)'; this.noticeT=3 }
+      if(!WEAPONS[this.weaponIdx].auto) this.mouseDown=false
+      return }
     this.ammo[this.weaponIdx]--; this.fireCd=w.fireInterval; if(!this.audio.weaponShot(w.id)) this.audio.shot(this.weaponIdx===0); this.muzzleFlashSprite()
     const feel=WEAPON_FEEL[w.id]; this.recoilVel+=feel.recoilKick*(this.ads?0.55:1)*3.2; this.recoilSide+=rand(-1,1)*feel.recoilSide*0.12; this.muzzle.intensity=26
     this.ejectCasing()
@@ -1806,7 +1811,7 @@ export class Game {
       while(obj){ if(obj.userData.enemy){ enemy=obj.userData.enemy as Enemy; break } obj=obj.parent }
       if(enemy&&enemy.state!=='dead'&&!shotBlockedByEnv(envDist,h.distance)){ const head=h.point.y>enemy.group.position.y+1.5
         enemy.hp-=damageFalloff(w.damage,h.distance)*(head?2:1); enemy.state='combat'; enemy.flinch=0.28; enemy.burst.cd=Math.max(enemy.burst.cd,0.35)
-        this.burst(h.point,0x8a1f1f,10,1.6,0.5); this.hitmark=0.18; this.audio.hit()
+        this.burst(h.point,0x8a1f1f,10,1.6,0.5); this.hitmark=hitmarkDuration(false); this.audio.hit()
         if(enemy.hp<=0) this.killEnemy(enemy)
       } else { this.burst(h.point,0xcbb98a,12,2.0,0.7); this.impactSpark(h.point) }
     } else this.tracer(muzzleWorld,origin.clone().add(dir.multiplyScalar(120)))
@@ -1814,7 +1819,7 @@ export class Game {
   private ejectCasing(){ const pos=new THREE.Vector3(); this.muzzle.getWorldPosition(pos); this.burst(pos,0xd8b25e,1,0.7,0.45,0.035) }
   private impactSpark(pos:THREE.Vector3){ this.sheetSprite('hit-spark',3,3,pos.clone(),0.5,30,9/30) }
   private killEnemy(e:Enemy){ if(e.state==='dead') return // Phase35: no double-kill counting
-    e.state='dead'; this.kills++; this.audio.thud()
+    e.state='dead'; this.kills++; this.hitmark=hitmarkDuration(true); this.audio.thud(); this.audio.killConfirm()
     e.group.rotation.x=-Math.PI/2; e.group.position.y=e.home.y+0.25
     this.burst(e.group.position.clone().add(new THREE.Vector3(0,0.6,0)),0x9a8a70,16,2.2,0.8) }
 
@@ -2242,7 +2247,7 @@ export class Game {
         if(this.plane&&this.planeState.state!=='gone'&&this.planeState.state!=='crashing'){
           const hit=aaHit(this.aaYaw,this.aaPitch,this.plane.position.x,this.plane.position.y,this.plane.position.z,from.x,from.y,from.z)
           if(hit.hit){ this.planeState=aircraftDamage(this.planeState,9)
-            this.burst(this.plane.position,0xffa03c,12,3,0.6,0.09); this.hitmark=0.18; this.audio.hit()
+            this.burst(this.plane.position,0xffa03c,12,3,0.6,0.09); this.hitmark=hitmarkDuration(false); this.audio.hit()
             if(this.planeState.state==='crashing') this.explosionSprite(this.plane.position,7) } }
       } else this.aaGunState=step.gun
     }
@@ -2362,10 +2367,10 @@ export class Game {
         for(let j=0;j<arr.count;j++){ pt.v[j*3+1]-=5*dt
           arr.setXYZ(j,arr.getX(j)+pt.v[j*3]*dt,Math.max(0.03,arr.getY(j)+pt.v[j*3+1]*dt),arr.getZ(j)+pt.v[j*3+2]*dt) }
         arr.needsUpdate=true; (pt.p.material as THREE.PointsMaterial).opacity=Math.max(0,pt.life*1.6)
-        if(pt.life<=0){ this.scene.remove(pt.p); pt.p.geometry.dispose(); this.particles.splice(i,1) } }
+        if(pt.life<=0){ this.scene.remove(pt.p); pt.p.geometry.dispose(); (pt.p.material as THREE.Material).dispose(); this.particles.splice(i,1) } }
       for(let i=this.tracers.length-1;i>=0;i--){ const t=this.tracers[i]; t.life-=dt
         ;(t.line.material as THREE.LineBasicMaterial).opacity=Math.max(0,t.life*10)
-        if(t.life<=0){ this.scene.remove(t.line); t.line.geometry.dispose(); this.tracers.splice(i,1) } }
+        if(t.life<=0){ this.scene.remove(t.line); t.line.geometry.dispose(); (t.line.material as THREE.Material).dispose(); this.tracers.splice(i,1) } }
       this.noticeT=Math.max(0,this.noticeT-dt); this.hitmark=Math.max(0,this.hitmark-dt); this.damageFlash=Math.max(0,this.damageFlash-dt)
       const o=this.mission.objectives[this.objectiveIdx]
       this.cb.onHud({ health:Math.ceil(this.health), ammo:this.ammo[this.weaponIdx], reserve:this.reserve[this.weaponIdx],
