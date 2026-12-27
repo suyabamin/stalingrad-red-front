@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseSave, serializeSave, loadSaveFrom, persistSaveTo, completeMission, simulateCampaign, SAVE_KEY, LEGACY_DONE_KEY, type StorageLike } from './campaign'
+import { parseSave, serializeSave, loadSaveFrom, persistSaveTo, completeMission, simulateCampaign, isMissionPlayable, ALL_MISSIONS_UNLOCKED_FOR_TESTING, SAVE_KEY, LEGACY_DONE_KEY, type StorageLike } from './campaign'
 import { MISSIONS, MISSION06 } from './data'
 
 const memStorage = (): StorageLike & { map: Map<string, string> } => {
@@ -55,5 +55,14 @@ describe('phase15 save persistence', () => {
     expect(parseSave(JSON.stringify({ unlocked: 99, settings: { quality: 'ultra', sensitivity: 99, volume: -1 } })))
       .toEqual({ unlocked: 6, campaignDone: false, settings: { quality: 'medium', sensitivity: 2, volume: 0 } })
     expect(parseSave(JSON.stringify({ unlocked: 'x' })).unlocked).toBe(1)
+  })
+})
+
+describe('testing unlock', () => {
+  it('all missions 1-7 playable regardless of save progress', () => {
+    expect(ALL_MISSIONS_UNLOCKED_FOR_TESTING).toBe(true)
+    for (let id = 1; id <= 7; id++) expect(isMissionPlayable(id, 1)).toBe(true)
+    // progression tracking itself is preserved
+    expect(completeMission(parseSave(null), 1).unlocked).toBe(2)
   })
 })

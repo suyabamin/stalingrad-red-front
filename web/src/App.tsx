@@ -3,7 +3,7 @@ const MapReferencePage=lazy(()=>import('./map-reference/MapReferencePage'))
 import { Game, type HudState, type Settings } from './game/Game'
 import { MISSIONS, MISSION06 } from './game/data'
 import { parseRoute } from './game/qa'
-import { loadSaveFrom, persistSaveTo, completeMission, type SaveState } from './game/campaign'
+import { loadSaveFrom, persistSaveTo, completeMission, isMissionPlayable, type SaveState } from './game/campaign'
 import { RELEASE_SAFE } from './game/release'
 
 type Screen='menu'|'missions'|'settings'|'briefing'|'playing'|'paused'|'complete'|'dead'|'credits'
@@ -62,9 +62,9 @@ export default function App(){
       <button onClick={()=>setScreen('credits')}>Credits</button>
       <button onClick={()=>{window.location.pathname='/map-reference'}}>🗺 Volgograd Map Reference</button>
       <p className="note">Desktop keyboard + mouse recommended. Click a mission, then click the game to capture the mouse.</p></div>}
-    {screen==='missions'&&<div className="panel"><h2>Mission Select</h2>
-      {MISSIONS.map(m=><button key={m.id} disabled={m.id>unlocked&&m.id!==7} onClick={()=>{setMissionId(m.id);setScreen('briefing')}}>
-        {m.id}. {m.title} {m.id===7?'★ slice':m.id>unlocked?'🔒':(m.id<unlocked||(m.id===6&&campaignDone))?'✓':''}</button>)}
+    {screen==='missions'&&<div className="panel"><h2>Mission Select</h2><p className="note">All missions unlocked for testing.</p>
+      {MISSIONS.map(m=><button key={m.id} disabled={!isMissionPlayable(m.id,unlocked)} onClick={()=>{setMissionId(m.id);setScreen('briefing')}}>
+        {m.id}. {m.title} {m.id===7?'★ slice':!isMissionPlayable(m.id,unlocked)?'🔒':(m.id<unlocked||(m.id===6&&campaignDone))?'✓':''}</button>)}
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}
     {screen==='briefing'&&<div className="panel"><div className="kicker">MISSION {mission.id}</div><h2>{mission.title}</h2>
       <p>{mission.briefing}</p><h3>Objectives</h3>

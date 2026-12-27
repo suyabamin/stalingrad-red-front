@@ -6,6 +6,12 @@ import { nextUnlock, objectiveReady } from './qa'
 
 export interface SaveSettings { quality: 'low' | 'medium' | 'high'; sensitivity: number; volume: number }
 export interface SaveState { unlocked: number; campaignDone: boolean; settings: SaveSettings }
+/** Owner request 2026-12-28: every mission playable for testing.
+ * Save progression/completion tracking is unchanged underneath. */
+export const ALL_MISSIONS_UNLOCKED_FOR_TESTING = true
+export const isMissionPlayable = (missionId: number, unlocked: number): boolean =>
+  ALL_MISSIONS_UNLOCKED_FOR_TESTING || missionId === 7 || missionId <= unlocked
+
 export const SAVE_KEY = 'srf-web-save'
 export const LEGACY_DONE_KEY = 'srf-web-campaign-done'
 export const DEFAULT_SETTINGS: SaveSettings = { quality: 'medium', sensitivity: 1, volume: 0.8 }
