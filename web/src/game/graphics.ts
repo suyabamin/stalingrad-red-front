@@ -160,9 +160,9 @@ export function architectureFor(theme:string){ return ARCHITECTURE[theme]??ARCHI
  * readable moonlit derivation of each mission look, not black. */
 export function qualityProfile(quality:'low'|'medium'|'high'){
   return quality==='high'
-    ? { pixelRatioCap:1.5, shadowMap:2048, particleScale:1, anisotropy:8, mergeBand:48, searchlights:2 }
+    ? { pixelRatioCap:1.5, shadowMap:2048, particleScale:1, anisotropy:8, mergeBand:64, searchlights:2 }
     : quality==='medium'
-      ? { pixelRatioCap:1.25, shadowMap:1536, particleScale:0.65, anisotropy:8, mergeBand:48, searchlights:2 }
+      ? { pixelRatioCap:1.25, shadowMap:1536, particleScale:0.65, anisotropy:8, mergeBand:72, searchlights:2 }
       : { pixelRatioCap:1, shadowMap:0, particleScale:0.35, anisotropy:4, mergeBand:64, searchlights:0 }
 }
 /** Small/distant decor should not pay shadow-map cost. Large
@@ -245,3 +245,40 @@ export function starCount(quality:'low'|'medium'|'high'){
 }
 /** Warm window/lamp glow opacity: faint by day, readable at night. */
 export function glowOpacity(night:boolean){ return night?0.92:0.28 }
+
+/** Phase30 full-night graphics refinement: material response,
+ * light rig and shadow tuning as pure data (unit-tested).
+ * Plain materials get shared-grunge bump so brick/concrete/metal
+ * catch light differently instead of one flat lambert response;
+ * smoother (lower roughness) surfaces reflect more environment. */
+export function materialProfile(rough:number){
+  const r=Math.min(1,Math.max(0.05,rough))
+  return {
+    metalness: r<0.45?0.55:r<0.6?0.35:0.02,
+    envMapIntensity: Math.round((1.05-r*0.62)*100)/100,
+    bumpScale: Math.round((0.25+r*0.75)*100)/100,
+  }
+}
+/** Texture anisotropy follows the quality tier (low pays less
+ * texture bandwidth on UHD 620), capped by hardware support. */
+export function anisotropyFor(quality:'low'|'medium'|'high',maxAnisotropy:number){
+  return Math.min(qualityProfile(quality).anisotropy,Math.max(1,maxAnisotropy))
+}
+/** Per-theme light rig: bounce fill colour/strength + hemisphere
+ * scale. Warm themes (factory/final) bounce warm brick light;
+ * snow/river bounce cool. Night bounce stays low so moonlight
+ * and fires keep contrast. */
+export function lightRig(theme:string,night:boolean){
+  const warm:Record<string,number>={factory:0.52,final:0.5,streets:0.44,pavlov:0.44,house:0.4,river:0.36,encirclement:0.34}
+  const bounce=warm[theme]??0.42
+  return night
+    ? { bounce:Math.round(bounce*0.45*100)/100, hemiScale:0.94 }
+    : { bounce, hemiScale:1.04 }
+}
+/** Shadow tuning per tier: softer radius + larger normal bias on
+ * high (acne-free at 2048), tighter on medium. */
+export function shadowProfile(quality:'low'|'medium'|'high'){
+  return quality==='high'
+    ? { radius:3, normalBias:0.035, bias:-0.00025 }
+    : { radius:2, normalBias:0.025, bias:-0.00035 }
+}

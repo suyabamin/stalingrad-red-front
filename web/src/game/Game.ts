@@ -9,7 +9,7 @@ import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean }
@@ -75,7 +75,7 @@ export class Game {
 
   constructor(container:HTMLElement, missionId:number, settings:Settings, cb:Cb){
     this.mission=MISSIONS[missionId-1]; this.settings=settings; this.cb=cb; this.night=settings.night===true||new URLSearchParams(location.search).get('night')==='1'; this.difficulty=difficultyFor(settings.difficulty)
-    this.renderer=new THREE.WebGLRenderer({antialias:settings.quality!=='low',powerPreference:'high-performance'})
+    this.renderer=new THREE.WebGLRenderer({antialias:settings.quality!=='low',powerPreference:'high-performance',stencil:false}) // Phase30: no stencil buffer needed
     this.renderer.setSize(innerWidth,innerHeight)
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, qualityProfile(settings.quality).pixelRatioCap)) // Phase28 tier cost
     this.renderer.shadowMap.enabled=settings.quality!=='low'
@@ -133,18 +133,19 @@ export class Game {
     for(let i=0;i<90;i++){ const v=120+Math.floor(rnd()*60); g.fillStyle=`rgba(${v},${v-10},${v-24},0.5)`
       g.beginPath(); g.ellipse(rnd()*256,rnd()*256,4+rnd()*22,3+rnd()*12,rnd()*3,0,7); g.fill() }
     const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(2,2)
-    t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())
+    t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=anisotropyFor(this.settings.quality,this.renderer.capabilities.getMaxAnisotropy())
     this.grungeTex=t; return t }
   private mat(color:number,rough=0.95){ const key=`${color}|${rough}`; const hit=this.matCache.get(key); if(hit) return hit
-    const m=new THREE.MeshStandardMaterial({color,map:this.grunge(),roughness:rough,metalness:rough<0.6?0.35:0.02,envMapIntensity:0.55})
+    const mp=materialProfile(rough) // Phase30 material response + shared bump
+    const m=new THREE.MeshStandardMaterial({color,map:this.grunge(),bumpMap:this.grunge(),bumpScale:mp.bumpScale,roughness:rough,metalness:mp.metalness,envMapIntensity:mp.envMapIntensity})
     this.matCache.set(key,m); return m }
   // Poly Haven CC0 textures (512px derivatives in public/assets/textures)
   private texMat(name:string,rx=2,ry=2,tint=0xffffff,normalScale=1.05,roughness=0.94){
     const key=`${name}|${rx}|${ry}|${tint}|${normalScale}|${roughness}`; const hit=this.texCache.get(key); if(hit) return hit
     const load=(suffix:string,srgb:boolean)=>{ const t=new THREE.TextureLoader().load(`assets/textures/${name}_${suffix}_512.jpg`)
-      t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())
+      t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.anisotropy=anisotropyFor(this.settings.quality,this.renderer.capabilities.getMaxAnisotropy())
       if(srgb) t.colorSpace=THREE.SRGBColorSpace; return t }
-    const m=new THREE.MeshStandardMaterial({map:load('diff',true),normalMap:load('nor_gl',false),normalScale:new THREE.Vector2(normalScale,normalScale),color:tint,roughness,metalness:0.0,envMapIntensity:0.5})
+    const m=new THREE.MeshStandardMaterial({map:load('diff',true),normalMap:load('nor_gl',false),normalScale:new THREE.Vector2(normalScale,normalScale),color:tint,roughness,metalness:0.0,envMapIntensity:materialProfile(roughness).envMapIntensity})
     this.texCache.set(key,m); return m }
   private box(x:number,y:number,z:number,w:number,h:number,d:number,color:number,collide=true,ry=0,matOverride?:THREE.Material){
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matOverride??this.mat(color))
@@ -172,11 +173,11 @@ export class Game {
     const sm=shadowMapSize(this.settings.quality); sun.shadow.mapSize.set(sm,sm)
     const se=shadowExtentFor(this.settings.quality,look) // Phase24 sharper medium shadows
     sun.shadow.camera.left=-se; sun.shadow.camera.right=se; sun.shadow.camera.top=se; sun.shadow.camera.bottom=-se
-    sun.shadow.camera.near=5; sun.shadow.camera.far=220; sun.shadow.bias=-0.00035; sun.shadow.normalBias=0.025; sun.shadow.radius=2
+    sun.shadow.camera.near=5; sun.shadow.camera.far=220; const sp=shadowProfile(this.settings.quality); sun.shadow.bias=sp.bias; sun.shadow.normalBias=sp.normalBias; sun.shadow.radius=sp.radius // Phase30 shadow tuning
     sun.target.position.set(0,0,-45); this.scene.add(sun.target)
-    this.scene.add(sun); this.scene.add(new THREE.HemisphereLight(look.hemiSky,look.hemiGround,look.hemiIntensity))
+    this.scene.add(sun); const rig=lightRig(m.theme,this.night); this.scene.add(new THREE.HemisphereLight(look.hemiSky,look.hemiGround,look.hemiIntensity*rig.hemiScale))
     // Phase29 bounce fill: shadow sides read as brick/concrete, not black
-    const bounceFill=new THREE.DirectionalLight(look.hemiSky,this.night?0.22:0.42)
+    const bounceFill=new THREE.DirectionalLight(look.hemiSky,rig.bounce) // Phase30 per-theme bounce
     bounceFill.position.set(-look.sunPos[0],30,-look.sunPos[2]+40); this.scene.add(bounceFill)
     this.addSkyDetail(rnd,look.clouds); this.addDetailScatter(rnd)
     // Phase25: ground surface recipe per theme + gentle relief
