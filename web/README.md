@@ -22,7 +22,11 @@ clear the enemy group, then reach the gold marker. Progress, unlocks and setting
 browser localStorage (`srf-web-save`).
 
 ## Deploy (Vercel, not deployed by this change)
-Root Directory `web`, Framework Vite, Install `npm ci`, Build `npm run build`, Output `dist`.
+Root Directory `web`, Framework Vite, Install `npm ci`, Output `dist`.
+Build Command: `npm run build:release` for the public release-safe build
+(excludes UNKNOWN-licence owner-uploaded models, procedural replacements;
+see docs/web-edition/phase16-release-blocker-closure.md), or
+`npm run build` for the owner's personal build with uploaded assets.
 
 ## Implementation notes / honest limits
 - All geometry is original procedural Three.js; all audio is original synthesized Web Audio.

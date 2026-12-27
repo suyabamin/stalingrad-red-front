@@ -1,7 +1,7 @@
 import { describe,it,expect } from 'vitest'
 import { MISSIONS, WEAPONS, damageFalloff } from './data'
 describe('campaign data',()=>{
-  it('has six missions with objectives',()=>{ expect(MISSIONS).toHaveLength(6)
+  it('has six missions with objectives',()=>{ expect(MISSIONS).toHaveLength(7) // 6 campaign + Pavlov slice
     for(const m of MISSIONS){ expect(m.objectives.length).toBeGreaterThanOrEqual(3)
       for(const o of m.objectives) expect(o.enemies).toBeGreaterThan(0) } })
   it('mosin is bolt-action slow, ppsh is auto',()=>{ expect(WEAPONS[0].auto).toBe(false)

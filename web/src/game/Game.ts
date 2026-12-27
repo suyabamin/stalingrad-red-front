@@ -1,15 +1,18 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { MISSIONS, WEAPONS, SPEEDS, clamp, damageFalloff, type MissionDef } from './data'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { RELEASE_SAFE, filterAssetDefs } from './release'
+import { MISSIONS, WEAPONS, SPEEDS, PAVLOV_SLICE, MISSION01, MISSION02, MISSION03, MISSION04, MISSION05, MISSION06, clamp, damageFalloff, type MissionDef } from './data'
 import { GameAudio } from './audio'
 import type { BoxDef, Physics } from './physics'
+import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number }
 type Cb = { onHud:(h:HudState)=>void; onComplete:(kills:number)=>void; onDeath:()=>void; onPause:()=>void }
 
 interface Enemy { group:THREE.Group; hp:number; state:'patrol'|'combat'|'dead'; shootCd:number; strafeDir:number; strafeT:number; home:THREE.Vector3; walkPhase:number; rifle:THREE.Group }
-interface Collider { min:THREE.Vector3; max:THREE.Vector3 }
+interface Collider { min:THREE.Vector3; max:THREE.Vector3; rx?:number; cx?:number; cy?:number; cz?:number; w?:number; h?:number; d?:number }
 
 const rand=(a:number,b:number)=>a+Math.random()*(b-a)
 // deterministic-ish placement per mission
@@ -29,7 +32,9 @@ export class Game {
   private tracers: {line:THREE.Line; life:number}[]=[]
   private audio=new GameAudio(); private physics!: Physics; physicsReady=false; private settings: Settings; private cb: Cb
   private hitmark=0; private damageFlash=0; private stepT=0; private fps=60; private fpsT=0; private frames=0
-  private marker!: THREE.Mesh; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
+  private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Mesh; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
+  private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
+  private snowPts?:THREE.Points; private pickups:{mesh:THREE.Object3D;kind:string;amount:number;taken:boolean;baseY:number}[]=[]; private smokeCols:THREE.Mesh[]=[]; private fireLights:THREE.PointLight[]=[]
   private onKeyDown=(e:KeyboardEvent)=>{ this.keys.add(e.code)
     if(e.code==='Digit1') this.switchWeapon(0); if(e.code==='Digit2') this.switchWeapon(1)
     if(e.code==='KeyR') this.startReload()
@@ -43,7 +48,7 @@ export class Game {
   private onMouseUp=(e:MouseEvent)=>{ if(e.button===0) this.mouseDown=false; if(e.button===2) this.ads=false }
   private onCtx=(e:Event)=>e.preventDefault()
   private onResize=()=>{ this.camera.aspect=innerWidth/innerHeight; this.camera.updateProjectionMatrix(); this.renderer.setSize(innerWidth,innerHeight) }
-  private onLockChange=()=>{ if(document.pointerLockElement!==this.renderer.domElement && !this.finished && !this.disposed) this.cb.onPause() }
+  private onLockChange=()=>{ if(this.bench) return; if(document.pointerLockElement!==this.renderer.domElement && !this.finished && !this.disposed){ this.paused=true; this.mouseDown=false; this.cb.onPause() } }
 
   constructor(container:HTMLElement, missionId:number, settings:Settings, cb:Cb){
     this.mission=MISSIONS[missionId-1]; this.settings=settings; this.cb=cb
@@ -52,12 +57,17 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, settings.quality==='high'?1.75:settings.quality==='medium'?1.25:1))
     this.renderer.shadowMap.enabled=settings.quality!=='low'
     this.renderer.shadowMap.type=THREE.PCFShadowMap
+    this.renderer.toneMapping=THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure=1.08 // Phase13 env quality audit: filmic highlights, less washed sky/fog
     container.appendChild(this.renderer.domElement)
     this.camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.08,400)
     this.audio.setVolume(settings.volume)
-    this.buildWorld(); this.buildViewmodel(); this.spawnObjectiveEnemies(); void this.loadAssets()
-    const boxes:BoxDef[]=this.colliders.map(c=>({x:(c.min.x+c.max.x)/2,y:(c.min.y+c.max.y)/2,z:(c.min.z+c.max.z)/2,w:c.max.x-c.min.x,h:c.max.y-c.min.y,d:c.max.z-c.min.z}))
-    import('./physics').then(async m=>{ this.physics=new m.Physics(); await this.physics.init({x:0,y:0.95,z:8},boxes); this.physicsReady=true; console.log('RAPIER_READY',this.physics.pos()); (window as unknown as {__game:Game}).__game=this }).catch(e=>console.error('Rapier init failed',e))
+    this.buildWorld(); this.mergeStaticBoxes() // Phase16: merge static boxes by material+z-band (draw calls)
+    if(this.mission.theme!=='house'){ // owner-uploaded asset footprints (models load async)
+      for(const [x,z,w,d] of [[-9.5,-52,3.4,6.4],[9.5,-66,3.4,6.4],[-10,-30,3,3],[10,-24,2.2,4.4]] as const)
+        this.colliders.push({min:new THREE.Vector3(x-w/2,0,z-d/2),max:new THREE.Vector3(x+w/2,2.4,z+d/2)}) }
+    this.buildViewmodel(); this.spawnObjectiveEnemies(); void this.loadAssets()
+    const boxes:BoxDef[]=this.colliders.map(c=>c.rx!==undefined?{x:c.cx!,y:c.cy!,z:c.cz!,w:c.w!,h:c.h!,d:c.d!,rx:c.rx}:{x:(c.min.x+c.max.x)/2,y:(c.min.y+c.max.y)/2,z:(c.min.z+c.max.z)/2,w:c.max.x-c.min.x,h:c.max.y-c.min.y,d:c.max.z-c.min.z})
+    import('./physics').then(async m=>{ const ph=new m.Physics(); await ph.init({x:0,y:0.95,z:8},boxes); if(this.disposed){ ph.dispose(); return } this.physics=ph; this.physicsReady=true; console.log('RAPIER_READY',this.physics.pos()); (window as unknown as {__game:Game}).__game=this }).catch(e=>console.error('Rapier init failed',e))
     addEventListener('keydown',this.onKeyDown); addEventListener('keyup',this.onKeyUp)
     addEventListener('mousemove',this.onMouseMove); addEventListener('resize',this.onResize)
     this.renderer.domElement.addEventListener('mousedown',this.onMouseDown)
@@ -65,9 +75,11 @@ export class Game {
     document.addEventListener('pointerlockchange',this.onLockChange)
     this.loop()
   }
-  start(){ this.audio.init(); this.renderer.domElement.requestPointerLock() }
+  start(){ this.audio.init(); if(!this.bench) this.renderer.domElement.requestPointerLock() }
   setPaused(p:boolean){ this.paused=p; if(p){ this.mouseDown=false; document.exitPointerLock() } else { this.clock.getDelta(); this.renderer.domElement.requestPointerLock() } }
-  dispose(){ this.disposed=true; cancelAnimationFrame(this.raf)
+  dispose(){ if(this.disposed) return; this.disposed=true; cancelAnimationFrame(this.raf)
+    if(document.pointerLockElement===this.renderer.domElement) document.exitPointerLock()
+    this.audio.dispose(); this.keys.clear(); this.mouseDown=false
     removeEventListener('keydown',this.onKeyDown); removeEventListener('keyup',this.onKeyUp)
     removeEventListener('mousemove',this.onMouseMove); removeEventListener('resize',this.onResize)
     removeEventListener('mouseup',this.onMouseUp); document.removeEventListener('pointerlockchange',this.onLockChange)
@@ -82,13 +94,13 @@ export class Game {
   private texMat(name:string,rx=2,ry=2,tint=0xffffff){
     const key=`${name}|${rx}|${ry}|${tint}`; const hit=this.texCache.get(key); if(hit) return hit
     const load=(suffix:string,srgb:boolean)=>{ const t=new THREE.TextureLoader().load(`assets/textures/${name}_${suffix}_512.jpg`)
-      t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.anisotropy=4
+      t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())
       if(srgb) t.colorSpace=THREE.SRGBColorSpace; return t }
     const m=new THREE.MeshStandardMaterial({map:load('diff',true),normalMap:load('nor_gl',false),color:tint,roughness:0.96,metalness:0.0})
     this.texCache.set(key,m); return m }
   private box(x:number,y:number,z:number,w:number,h:number,d:number,color:number,collide=true,ry=0,matOverride?:THREE.Material){
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matOverride??this.mat(color))
-    m.position.set(x,y,z); m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true; this.scene.add(m); this.solids.push(m)
+    m.position.set(x,y,z); m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true; this.scene.add(m); this.solids.push(m); this.staticBoxes.push(m)
     if(collide&&ry===0) this.colliders.push({min:new THREE.Vector3(x-w/2,y-h/2,z-d/2),max:new THREE.Vector3(x+w/2,y+h/2,z+d/2)})
     return m }
   private buildWorld(){
@@ -102,29 +114,48 @@ export class Game {
     const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,260),this.texMat(m.theme==='river'?'burned_ground_01':'rubble',36,42,0xdccbb2))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
     // street / path
-    this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',2,34,0xd6cec2))
-    if(m.theme==='river'){ const water=new THREE.Mesh(new THREE.PlaneGeometry(220,42),new THREE.MeshStandardMaterial({color:0x2e5d7d,roughness:0.25,metalness:0.35}))
-      water.rotation.x=-Math.PI/2; water.position.set(0,0.05,34); this.scene.add(water)
-      for(let i=0;i<7;i++) this.box(-18+i*6,0.5,12,3.4,1,1.2,0x6e5b40) // landing crates
-      this.box(0,1.2,16,16,0.5,3,0x77644a) }
+    if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',2,34,0xd6cec2))
+    if(m.theme==='pavlov'){ this.buildPavlov(rnd)
+      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
+        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.scene.add(this.marker); this.updateMarker(); return }
+    if(m.theme==='streets'){ this.buildStreets(rnd)
+      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
+        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.scene.add(this.marker); this.updateMarker(); return }
+    if(m.theme==='house'){ this.buildHouse(rnd)
+      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
+        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.scene.add(this.marker); this.updateMarker(); return }
+    if(m.theme==='factory'){ this.buildFactory(rnd)
+      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
+        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.scene.add(this.marker); this.updateMarker(); return }
+    if(m.theme==='encirclement'){ this.buildEncirclement(rnd)
+      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
+        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.scene.add(this.marker); this.updateMarker(); return }
+    if(m.theme==='river'){ this.buildRiver(rnd)
+      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
+        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.scene.add(this.marker); this.updateMarker(); return }
+    if(m.theme==='final'){ this.buildFinal(rnd)
+      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
+        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.scene.add(this.marker); this.updateMarker(); return }
     // ruined buildings both sides
     const brick=[0x8a5a44,0x7c5040,0x96644c,0x6f4c3c], conc=[0x8d867c,0x7d766c,0x99917f]
     for(let side=-1;side<=1;side+=2) for(let i=0;i<9;i++){
       const z=6-i*13-rnd()*4, x=side*(15+rnd()*7), w=9+rnd()*6, h=6+rnd()*11, d=8+rnd()*4
-      const c=m.theme==='factory'?conc[i%3]:brick[i%4]
-      const wallTex=m.theme==='factory'?'factory_brick':i%3===0?'broken_brick_wall':i%3===1?'damaged_plaster':'cracked_concrete_wall'
-      this.box(x,h/2,z,w,h,d,c,true,0,this.texMat(wallTex,Math.max(1,Math.round(w/4)),Math.max(1,Math.round(h/4)),m.theme==='factory'?0xa89890:0xc4b2a4))
+      const c=brick[i%4]
+      const wallTex=i%3===0?'broken_brick_wall':i%3===1?'damaged_plaster':'cracked_concrete_wall'
+      this.box(x,h/2,z,w,h,d,c,true,0,this.texMat(wallTex,Math.max(1,Math.round(w/4)),Math.max(1,Math.round(h/4)),0xc4b2a4))
       this.box(x,h+0.3,z,w*0.7,0.6,d*0.7,0x3d3833,false) // broken roof slab
       for(let f=0;f<Math.floor(h/3);f++) for(let wn=0;wn<3;wn++)
         this.box(x-side*(w/2+0.06),1.8+f*3,z-d/2+1.6+wn*(d-3.2)/2,0.12,1.5,1.1,0x1c2126,false)
       if(rnd()<0.5) this.box(x-side*(w/2+1.5),0.7,z+rand(-3,3),2.6,1.4,2.2,0x6b5f4e,true,0,this.texMat('rubble',1,1,0xb0a294)) // rubble
     }
-    if(m.theme==='factory'){ for(let i=0;i<5;i++){ const ch=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.5,26,10),this.mat(0x7a4a3c))
-        ch.position.set(-24+i*12,13,-88); ch.castShadow=true; this.scene.add(ch) }
-      for(let i=0;i<6;i++) this.box(rand(-9,9),1.1,-30-i*8,3.2,2.2,1.6,0x4e5a55) // machinery
-      this.box(12,0.25,-55,0.5,0.5,80,0x333333,false); this.box(13.4,0.25,-55,0.5,0.5,80,0x333333,false) } // rails
-    if(m.theme==='house'){ for(let i=0;i<5;i++){ this.box(-7,2.2,-24-i*11,1,4.4,8,0x8a6a52); this.box(7,2.2,-29-i*11,1,4.4,8,0x7c5f49) } }
-    if(m.theme==='encirclement'||m.theme==='final'){ for(let i=0;i<4;i++) this.box(0,0.55,-26-i*14,20,1.1,1.4,0x5c4f38) } // trench/sandbag lines
+    if(m.theme==='final'){ for(let i=0;i<4;i++) this.box(0,0.55,-26-i*14,20,1.1,1.4,0x5c4f38) } // trench/sandbag lines
     // cover: sandbags, crates, barrels, wreck
     for(let i=0;i<16;i++){ const x=(rnd()<0.5?-1:1)*rand(2.5,9), z=-12-rnd()*68
       const kind=rnd()
@@ -157,15 +188,725 @@ export class Game {
       new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
     this.scene.add(this.marker); this.updateMarker()
   }
-  private updateMarker(){ const o=this.mission.objectives[this.objectiveIdx]; if(o) this.marker.position.set(o.x,3.5,o.z) }
+  private updateMarker(){ const o=this.mission.objectives[this.objectiveIdx]; if(o) this.marker.position.set(o.x,(o.y??0)+3.5,o.z) }
+
+  // Phase 16 draw-call optimization: hundreds of static box() meshes
+  // (windows, lintels, partitions, skyline...) merged by material
+  // signature and 32m z-band (bands keep frustum culling useful).
+  // Colliders and raycast solids are preserved (merged mesh replaces
+  // the individual boxes in solids). Visual result is identical.
+  private mergeStaticBoxes(){
+    if(!this.staticBoxes.length) return
+    this.scene.updateMatrixWorld(true)
+    const groups=new Map<string,{mat:THREE.Material;geos:THREE.BufferGeometry[];meshes:THREE.Mesh[]}>()
+    for(const m of this.staticBoxes){
+      const mat=m.material as THREE.MeshStandardMaterial
+      const sig=mat.map?`tex|${mat.uuid}`:`plain|${mat.color.getHex()}|${mat.roughness}|${mat.metalness}`
+      const key=`${sig}|${Math.floor(m.position.z/32)}`
+      let g=groups.get(key); if(!g){ g={mat,geos:[],meshes:[]}; groups.set(key,g) }
+      g.geos.push(m.geometry.clone().applyMatrix4(m.matrixWorld)); g.meshes.push(m) }
+    const removed=new Set<THREE.Object3D>()
+    for(const g of groups.values()){
+      if(g.meshes.length<2) continue
+      const merged=mergeGeometries(g.geos,false); if(!merged) continue
+      const mesh=new THREE.Mesh(merged,g.mat); mesh.name='static-merged'
+      mesh.castShadow=true; mesh.receiveShadow=true; this.scene.add(mesh); this.solids.push(mesh)
+      for(const m of g.meshes){ this.scene.remove(m); m.geometry.dispose(); removed.add(m) } }
+    if(removed.size) this.solids=this.solids.filter(o=>!removed.has(o))
+    this.staticBoxes=[] }
+  // Merge a loaded model's meshes by material (placed props + soldier
+  // clones): one draw call per material instead of per sub-mesh.
+  private mergeModelMeshes(root:THREE.Object3D){
+    root.updateMatrixWorld(true)
+    const inv=new THREE.Matrix4().copy(root.matrixWorld).invert()
+    const meshes:THREE.Mesh[]=[]
+    root.traverse(o=>{ const m=o as THREE.Mesh
+      if(m.isMesh&&!(m as THREE.SkinnedMesh).isSkinnedMesh&&!Array.isArray(m.material)) meshes.push(m) })
+    if(meshes.length<2) return
+    const groups=new Map<string,{mat:THREE.Material;geos:THREE.BufferGeometry[];meshes:THREE.Mesh[]}>()
+    for(const m of meshes){
+      const attrs=Object.keys(m.geometry.attributes).sort().join(',')
+      const key=`${(m.material as THREE.Material).uuid}|${attrs}|${m.geometry.index?'i':'n'}`
+      let g=groups.get(key); if(!g){ g={mat:m.material as THREE.Material,geos:[],meshes:[]}; groups.set(key,g) }
+      const local=new THREE.Matrix4().multiplyMatrices(inv,m.matrixWorld)
+      g.geos.push(m.geometry.clone().applyMatrix4(local)); g.meshes.push(m) }
+    for(const g of groups.values()){
+      if(g.meshes.length<2) continue
+      const merged=mergeGeometries(g.geos,false); if(!merged) continue
+      const mesh=new THREE.Mesh(merged,g.mat); mesh.castShadow=true; mesh.receiveShadow=true; root.add(mesh)
+      for(const m of g.meshes){ m.removeFromParent(); m.geometry.dispose() } } }
+
+
+  private addPickups(list:readonly {kind:string;x:number;z:number;amount:number;y?:number}[]){
+    for(const pk of list){
+      const g=new THREE.Group()
+      const crate=new THREE.Mesh(new THREE.BoxGeometry(0.85,0.5,0.6),this.mat(pk.kind==='mosin'?0x6e5b40:0x55604e))
+      crate.position.y=0.28; crate.castShadow=true; g.add(crate)
+      const band=new THREE.Mesh(new THREE.BoxGeometry(0.88,0.1,0.63),new THREE.MeshBasicMaterial({color:0xffd34d}))
+      band.position.y=0.55; g.add(band); g.position.set(pk.x,pk.y??0,pk.z); this.scene.add(g)
+      this.pickups.push({mesh:g,kind:pk.kind,amount:pk.amount,taken:false,baseY:pk.y??0}) } }
+
+
+
+  // ---------- Phase 12: Mission 04 Factory District (INSPIRED layout,
+  // owner-uploaded assets placed in loadAssets) ----------
+  private buildFactory(rnd:()=>number){
+    const q=MISSION04.detail[this.settings.quality]
+    this.scene.fog=new THREE.Fog(0xa3a49c,30,175)
+    const bounce=new THREE.DirectionalLight(0xffd9b0,0.5); bounce.position.set(-26,22,-70); this.scene.add(bounce)
+    const brickTex=this.texMat('factory_brick',4,3,0xb8a294), concTex=this.texMat('cracked_concrete_wall',3,2,0xbfb4a2)
+    // factory gate wall z=-12 with central breach, gate posts + sign
+    this.box(-8,3,-12,10,6,0.7,0x7c5040,true,0,brickTex)
+    this.box(8,3,-12,10,6,0.7,0x7c5040,true,0,brickTex)
+    this.box(0,5.2,-12,6,1.6,0.7,0x6f4c3c,true,0,brickTex) // lintel over gate gap
+    for(const gx of[-3.2,3.2]){ this.box(gx,2.6,-12,0.9,5.2,0.9,0x8d867c,true,0,concTex)
+      this.box(gx,5.5,-12,1.3,0.5,1.3,0x6d6a63,false) }
+    this.box(0,4.1,-11.55,4.6,0.9,0.1,0x9a3324,false) // red factory sign board (original)
+    // yard: crates, machinery blocks, sandbag cover (tanks/pillbox = uploaded models)
+    for(const [x,z] of [[-6,-20],[6,-26],[-5,-30]] as const){ this.box(x,0.6,z,1.4,1.2,1.4,0x6e5b40); this.box(x,1.7,z,1.15,1,1.15,0x77644a,false) }
+    for(const [x,z,w] of [[0,-24,7],[-6,-34,6],[6,-40,6]] as const){ this.box(x,0.5,z,w,1,1.1,0x8a7a58); this.box(x,1.15,z,w*0.82,0.32,0.9,0x7d6e50,false) }
+    // production hall: side walls x=+-12 z-34..-58, pillars, trusses, broken roof
+    for(const side of[-1,1]){ this.box(side*12.3,4,-46,0.6,8,24,0x7c5040,true,0,brickTex)
+      for(let i=0;i<5;i++) this.box(side*11.6,3.5,-36-i*5,0.8,7,0.8,0x8d867c,true,0,concTex) // pillars
+      for(let i=0;i<4;i++) this.box(side*11.94,5.6,-38-i*5.5,0.1,1.8,2.6,0x2c3844,false) } // high windows
+    this.box(0,6.8,-34,25.2,2.4,0.6,0x6f4c3c,true,0,brickTex) // hall front gable above entry
+    this.box(-8.5,2.8,-34,7,5.6,0.6,0x7c5040,true,0,brickTex)
+    this.box(8.5,2.8,-34,7,5.6,0.6,0x7c5040,true,0,brickTex) // entry gap x-5..5
+    for(let i=0;i<5;i++){ const z=-37-i*4.8 // roof trusses + partial slabs (breached roof)
+      this.box(0,7.6,z,24,0.28,0.28,0x3a3f42,false)
+      const d1=this.box(-6,7.1,z,12.6,0.16,0.16,0x3a3f42,false); d1.rotation.z=0.09
+      const d2=this.box(6,7.1,z,12.6,0.16,0.16,0x3a3f42,false); d2.rotation.z=-0.09
+      if(i%2===0) this.box(-6,7.95,z-1.2,11,0.16,2.6,0x4a4238,false) }
+    // gantry crane beam + hook block
+    this.box(0,6.4,-48,22,0.5,0.6,0x8a6a2c,false); this.box(2,5.4,-48,0.14,1.8,0.14,0x333333,false)
+    this.box(2,4.3,-48,1.1,0.7,1.1,0x5a5e52) // hanging load (cover height)
+    // machinery rows: lathes/presses (boxes + cylinders), conveyor
+    for(const [x,z] of [[-8,-40],[8,-42],[-8,-50],[8,-52],[-4,-56]] as const){
+      this.box(x,0.9,z,3.2,1.8,1.7,0x4e5a55,true,0,concTex)
+      const drum=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,1.6,12),this.mat(0x6a7076,0.45))
+      drum.rotation.z=Math.PI/2; drum.position.set(x,2.15,z); drum.castShadow=true; this.scene.add(drum); this.solids.push(drum) }
+    this.box(0,0.85,-46,1.6,0.18,16,0x33383c,false) // conveyor belt
+    for(let i=0;i<6;i++) this.box(0,0.4,-39.5-i*2.7,1.8,0.8,0.3,0x4e4234) // conveyor legs/cover
+    // railway siding z-58..-74: rails along z at x=6, sleepers, flat wagons, buffer
+    this.box(5.3,0.09,-66,0.14,0.12,30,0x4a4d4f,false); this.box(6.7,0.09,-66,0.14,0.12,30,0x4a4d4f,false)
+    const M=new THREE.Matrix4()
+    const sleeper=new THREE.InstancedMesh(new THREE.BoxGeometry(2.4,0.07,0.34),this.mat(0x4e3d2c),44)
+    for(let i=0;i<44;i++){ M.makeTranslation(6,0.035,-52-i*0.68); sleeper.setMatrixAt(i,M) }
+    sleeper.receiveShadow=true; this.scene.add(sleeper)
+    for(const z of[-62,-70]){ this.box(6,1.05,z,3,0.35,7,0x5a4a3a) // flat wagon deck (cover)
+      this.box(6,1.75,z-1,2.4,1.05,3.6,0x6e5b40,false) // crate load
+      for(const wz of[-2.6,2.6]) for(const wx of[-1,1]){
+        const wheel=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.16,12),this.mat(0x2e3236,0.45))
+        wheel.rotation.z=Math.PI/2; wheel.position.set(6+wx,0.42,z+wz); this.scene.add(wheel) } }
+    this.box(6,0.8,-79,3.2,1.6,0.6,0x7a3a2c) // buffer stop
+    // furnace barricade far end: furnace block with glow mouth, chimneys, sandbags
+    this.box(0,3.4,-87,13,6.8,4,0x6f4c3c,true,0,brickTex)
+    this.box(0,1.5,-84.9,3.4,2.6,0.18,0xff7a2c,false) // furnace mouth glow (emissive-look plane)
+    for(const cx of[-9,9]){ const ch=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.6,24,12),this.mat(0x7a4a3c))
+      ch.position.set(cx,12,-88); ch.castShadow=true; this.scene.add(ch); this.solids.push(ch)
+      this.colliders.push({min:new THREE.Vector3(cx-1.6,0,-89.6),max:new THREE.Vector3(cx+1.6,24,-86.4)}) }
+    for(const [x,w] of [[-7,9],[6,10]] as const){ this.box(x,0.55,-82,w,1.1,1.2,0x8a7a58); this.box(x,1.25,-82,w*0.8,0.35,0.95,0x7d6e50,false) }
+    // side factory blocks + skyline chimneys
+    for(const side of[-1,1]) for(let i=0;i<3;i++){ const z=-18-i*26,x=side*20,h=9+rnd()*6
+      this.box(x,h/2,z,13,h,20,0x7d766c,true,0,i%2?brickTex:concTex)
+      for(let f=0;f<Math.floor(h/3);f++) for(let wn=0;wn<4;wn++)
+        this.box(x-side*6.57,2+f*3,z-7+wn*4.6,0.14,1.7,1.6,0x1c2126,false) }
+    for(let i=0;i<6;i++){ const ch=new THREE.Mesh(new THREE.CylinderGeometry(1,1.5,27,10),this.mat(0x7a4a3c))
+      ch.position.set(-30+i*12,13.5,-108); this.scene.add(ch) }
+    // craters, puddles, instanced rubble/bricks
+    for(const [x,z,r] of [[-6,-16,2.7],[7,-32,3],[-7,-60,2.6],[3,-76,2.8]] as const){
+      const cr=new THREE.Mesh(new THREE.CircleGeometry(r,18),this.texMat('burned_ground_01',2,2,0x7c6c5c))
+      cr.rotation.x=-Math.PI/2; cr.position.set(x,0.045,z); cr.receiveShadow=true; this.scene.add(cr) }
+    for(const [x,z] of [[4,-22],[-8,-66]] as const){
+      const pu=new THREE.Mesh(new THREE.CircleGeometry(1.7,16),new THREE.MeshStandardMaterial({color:0x39566b,roughness:0.12,metalness:0.5}))
+      pu.rotation.x=-Math.PI/2; pu.position.set(x,0.05,z); this.scene.add(pu) }
+    const E=new THREE.Euler(),Q=new THREE.Quaternion(),V=new THREE.Vector3(),Sc=new THREE.Vector3()
+    const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
+    for(let i=0;i<q.rubble;i++){ const side=rnd()<0.5?-1:1
+      V.set(side*(5+rnd()*7),0.18,-4-rnd()*82); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
+      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+    rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
+    const brk=new THREE.InstancedMesh(new THREE.BoxGeometry(0.26,0.09,0.13),this.mat(0x8a5140),q.bricks)
+    for(let i=0;i<q.bricks;i++){ V.set((rnd()-0.5)*23,0.06,-2-rnd()*86); E.set(0,rnd()*Math.PI,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); brk.setMatrixAt(i,M) }
+    brk.receiveShadow=true; this.scene.add(brk)
+    for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,34,8),
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.32,roughness:1}))
+      sm.position.set(-36+i*15,19,-100-rnd()*10); this.scene.add(sm); this.smokeCols.push(sm) }
+    ;[[-8,-28],[8,-56]].forEach(([x,z],idx)=>{
+      const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
+      b.position.set(x,0.55,z); b.castShadow=true; this.scene.add(b); this.solids.push(b)
+      this.colliders.push({min:new THREE.Vector3(x-0.45,0,z-0.45),max:new THREE.Vector3(x+0.45,1.1,z+0.45)})
+      const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
+        new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
+      flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,15,14,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+    const furnaceLight=new THREE.PointLight(0xff8a3c,20,18,1.8); furnaceLight.position.set(0,2,-83); this.scene.add(furnaceLight); this.fireLights.push(furnaceLight)
+    this.addPickups(MISSION04.pickups)
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,8,16)})
+    this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,8,16)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(14,8,-91)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,15),max:new THREE.Vector3(14,8,16)})
+  }
+
+
+  // ---------- Phase 13: Mission 05 Encirclement (Uranus steppe, INSPIRED) ----------
+  private buildEncirclement(rnd:()=>number){
+    const q=MISSION05.detail[this.settings.quality]
+    this.scene.fog=new THREE.Fog(0xc3c9c6,28,165)
+    const bounce=new THREE.DirectionalLight(0xdfe9f2,0.55); bounce.position.set(-30,26,20); this.scene.add(bounce)
+    // snow steppe overlay + churned track
+    const snow=new THREE.Mesh(new THREE.PlaneGeometry(150,220),new THREE.MeshStandardMaterial({color:0xdfe6e8,roughness:0.92}))
+    snow.rotation.x=-Math.PI/2; snow.position.set(0,0.03,-45); snow.receiveShadow=true; this.scene.add(snow); this.solids.push(snow)
+    this.box(0,0.055,-45,4.6,0.03,190,0xa79a86,false,0,new THREE.MeshStandardMaterial({color:0xa79a86,roughness:1}))
+    const earth=this.texMat('rubble',3,1,0xa08b72), logTex=this.texMat('damaged_plaster',2,1,0xa88f72)
+    // trench lines (earth parapet + sandbags) with assault gaps
+    const trench=(z:number,gapX:number)=>{ for(const [x,w] of [[-13+ (gapX+13-2.2)/2, gapX+13-2.2],[gapX+2.2+(13-gapX-2.2)/2,13-gapX-2.2]] as const){
+        if(w<1) continue; this.box(x,0.55,z,w,1.1,1.6,0x6b5a44,true,0,earth); this.box(x,1.22,z,w*0.92,0.3,1.2,0x8a7a58,false) }
+      this.box(gapX,0.06,z,4.4,0.05,2.4,0x7c6c58,false) } // churned gap floor
+    trench(-26,-3); trench(-46,4); trench(-66,-4)
+    // anti-tank ditch (dark strip) + hedgehogs + wire
+    this.box(0,0.04,-56,26,0.05,3.2,0x4c4438,false)
+    for(let i=0;i<7;i++){ const x=-11+i*3.7; if(Math.abs(x-2)<2.4) continue
+      for(let k=0;k<3;k++){ const beam=this.box(x,0.55,-56,2.2,0.16,0.16,0x3a3f42,false); beam.rotation.set(k*1.05,0.4,k*0.8) }
+      this.colliders.push({min:new THREE.Vector3(x-0.8,0,-56.8),max:new THREE.Vector3(x+0.8,1.1,-55.2)}) }
+    const M=new THREE.Matrix4(),E=new THREE.Euler(),Q=new THREE.Quaternion(),V=new THREE.Vector3(),Sc=new THREE.Vector3()
+    const wire=new THREE.InstancedMesh(new THREE.TorusGeometry(0.55,0.035,6,14),this.mat(0x555a5e,0.5),q.wireLoops)
+    for(let i=0;i<q.wireLoops;i++){ const row=i%2, x=-12+(i/q.wireLoops)*24+(rnd()-0.5)
+      V.set(x,0.55,row?-36.5:-52.5); E.set(0,rnd()*0.6,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); wire.setMatrixAt(i,M) }
+    this.scene.add(wire)
+    for(let i=0;i<12;i++) this.box(-12+i*2.2,0.6,i%2?-36.5:-52.5,0.09,1.2,0.09,0x4e3d2c,false)
+    // dugouts: log walls + earth roof + dark doorway
+    for(const [x,z] of [[-9,-32],[9,-48],[-9,-62],[8,-72]] as const){
+      this.box(x,1,z,4.6,2,3.4,0x6e5638,true,0,logTex); this.box(x,2.25,z,5.2,0.5,4,0x7c6c58,false,0,earth)
+      this.box(x,0.85,z+1.72,1,1.7,0.08,0x141210,false); this.box(x-1.4,2.8,z,0.28,1.1,0.28,0x5a4a3a,false) }
+    // ruined village rally point far end: izba shells, pitched roofs, chimneys
+    for(const [x,z,h] of [[-10,-86,4.2],[-3.5,-89,5],[4,-88,4.6],[10.5,-85,3.8]] as const){
+      this.box(x,h/2,z,5.6,h,5,0x7a6248,true,0,logTex)
+      const roof=this.box(x,h+0.8,z,6.2,0.18,3.4,0x4a3b2c,false); roof.rotation.x=0.55
+      const roof2=this.box(x,h+0.8,z,6.2,0.18,3.4,0x54432f,false); roof2.rotation.x=-0.55
+      this.box(x+1.6,h+1.5,z,0.55,1.6,0.55,0x7a4a3c,false)
+      for(const wx of[-1.6,1.6]) this.box(x+wx,1.7,z+2.54,0.95,1.25,0.1,0x1c2126,false) }
+    // signal post: antenna mast + crate desk near rally
+    this.box(7,4.5,-78,0.14,9,0.14,0x3a3f42,false); this.box(7,8.2,-78,2.2,0.08,0.08,0x3a3f42,false)
+    this.box(6.2,0.5,-77,1.5,1,1.1,0x55604e)
+    // dead trees, haystacks, craters
+    for(let i=0;i<10;i++){ const x=(rnd()<0.5?-1:1)*(8+rnd()*16),z=-8-rnd()*76
+      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.2,3.6,7),this.mat(0x3c332a))
+      trunk.position.set(x,1.8,z); trunk.rotation.z=(rnd()-0.5)*0.25; trunk.castShadow=true; this.scene.add(trunk)
+      for(let b=0;b<3;b++){ const br=this.box(x+(rnd()-0.5)*1.6,3.1+b*0.45,z,1.7,0.07,0.07,0x3c332a,false); br.rotation.z=(rnd()-0.5)*0.9 } }
+    for(const [x,z] of [[-11,-18],[11,-40],[-11,-76]] as const){
+      const hay=new THREE.Mesh(new THREE.ConeGeometry(1.7,2.6,10),this.mat(0xa89468))
+      hay.position.set(x,1.3,z); hay.castShadow=true; this.scene.add(hay); this.solids.push(hay)
+      this.colliders.push({min:new THREE.Vector3(x-1.4,0,z-1.4),max:new THREE.Vector3(x+1.4,2.4,z+1.4)}) }
+    for(const [x,z,r] of [[-6,-16,2.8],[7,-34,3.1],[-7,-58,2.7],[3,-74,2.9],[9,-22,2.2]] as const){
+      const cr=new THREE.Mesh(new THREE.CircleGeometry(r,18),this.texMat('burned_ground_01',2,2,0x8a7c6c))
+      cr.rotation.x=-Math.PI/2; cr.position.set(x,0.07,z); cr.receiveShadow=true; this.scene.add(cr)
+      const rim=new THREE.Mesh(new THREE.TorusGeometry(r,0.22,7,20),earth)
+      rim.rotation.x=Math.PI/2; rim.position.set(x,0.1,z); rim.receiveShadow=true; this.scene.add(rim) }
+    // cover crates/sandbags between lines
+    for(const [x,z] of [[-5,-14],[6,-30],[-6,-52],[5,-68]] as const){ this.box(x,0.55,z,3.4,1.1,1.2,0x8a7a58); this.box(x,1.25,z,2.8,0.35,0.95,0x7d6e50,false) }
+    // distant steppe hills + treeline + smoke
+    for(let i=0;i<9;i++){ const hill=new THREE.Mesh(new THREE.SphereGeometry(26+rnd()*18,12,8),this.mat(0xb9c2c2))
+      hill.scale.y=0.16; hill.position.set(-110+i*28,0,-135-rnd()*25); this.scene.add(hill) }
+    for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,32,8),
+      new THREE.MeshStandardMaterial({color:0x44484a,transparent:true,opacity:0.3,roughness:1}))
+      sm.position.set(-42+i*17,18,-102-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
+    // instanced snow rubble + dry grass tufts (quality-scaled)
+    const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xcac0ae),q.rubble)
+    for(let i=0;i<q.rubble;i++){ V.set((rnd()-0.5)*24,0.16,-2-rnd()*86); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
+      const sc=0.5+rnd()*1.4; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+    rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
+    const tuft=new THREE.InstancedMesh(new THREE.ConeGeometry(0.13,0.42,6),this.mat(0x8a7c54),q.tufts)
+    for(let i=0;i<q.tufts;i++){ V.set((rnd()-0.5)*30,0.3,8-rnd()*96); E.set((rnd()-0.5)*0.4,rnd()*Math.PI,(rnd()-0.5)*0.4); Q.setFromEuler(E); Sc.set(1,0.7+rnd(),1); M.compose(V,Q,Sc); tuft.setMatrixAt(i,M) }
+    this.scene.add(tuft)
+    // falling snow (quality-scaled, animated in loop)
+    const sgeo=new THREE.BufferGeometry(); const sarr=new Float32Array(q.snow*3)
+    for(let i=0;i<q.snow;i++) sarr.set([(rnd()-0.5)*44,rnd()*16,14-rnd()*104],i*3)
+    sgeo.setAttribute('position',new THREE.BufferAttribute(sarr,3))
+    this.snowPts=new THREE.Points(sgeo,new THREE.PointsMaterial({color:0xffffff,size:0.09,transparent:true,opacity:0.85}))
+    this.scene.add(this.snowPts)
+    ;[[-7,-38],[7,-60]].forEach(([x,z],idx)=>{
+      const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
+      b.position.set(x,0.55,z); b.castShadow=true; this.scene.add(b); this.solids.push(b)
+      this.colliders.push({min:new THREE.Vector3(x-0.45,0,z-0.45),max:new THREE.Vector3(x+0.45,1.1,z+0.45)})
+      const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
+        new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
+      flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14,13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+    this.addPickups(MISSION05.pickups)
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,8,16)})
+    this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,8,16)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(14,8,-91)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,15),max:new THREE.Vector3(14,8,16)})
+  }
+
+
+  // ---------- Phase 14: Mission 06 Final Stand (Mamayev-inspired summit) ----------
+  private buildFinal(rnd:()=>number){
+    const q=MISSION06.detail[this.settings.quality]
+    this.scene.fog=new THREE.Fog(0xc2b096,26,170)
+    const dawn=new THREE.DirectionalLight(0xffc890,1.1); dawn.position.set(30,18,-90); this.scene.add(dawn)
+    const earth=this.texMat('rubble',3,1,0xa08b72), brickTex=this.texMat('broken_brick_wall',3,2,0xb8a294), concTex=this.texMat('cracked_concrete_wall',3,2,0xbfb4a2)
+    // cratered slope terraces rising to summit (visual steps, flat colliders)
+    for(let i=0;i<4;i++) this.box(0,0.14+i*0.1,-30-i*18,27,0.28+i*0.2,17,0x6b5f4e,false,0,earth)
+    // sandbag rings with assault gaps
+    const ring=(z:number,gapX:number)=>{ for(const [x,w] of [[-13+(gapX+13-2.2)/2,gapX+13-2.2],[gapX+2.2+(13-gapX-2.2)/2,13-gapX-2.2]] as const){
+        if(w<1) continue; this.box(x,0.55,z,w,1.1,1.5,0x8a7a58); this.box(x,1.22,z,w*0.92,0.3,1.15,0x7d6e50,false) } }
+    ring(-26,3); ring(-46,-4); ring(-66,4)
+    // command bunker: concrete block, dark entrance, log roof, antenna
+    this.box(-6,1.6,-70,7,3.2,5,0x7d766c,true,0,concTex); this.box(-6,3.45,-70,7.8,0.5,5.8,0x5a4a3a,false)
+    this.box(-6,1.05,-67.45,1.4,2.1,0.12,0x141210,false); this.box(-3.4,4.6,-71,0.12,2.6,0.12,0x3a3f42,false)
+    this.box(7,1.3,-68,5,2.6,4,0x6e5638,true,0,brickTex); this.box(7,2.85,-68,5.6,0.45,4.6,0x7c6c58,false,0,earth)
+    // summit strongpoint: ruined wall arc, flag pole + red flag, memorial plinth
+    this.box(0,2.2,-88,16,4.4,1.2,0x7c5040,true,0,brickTex)
+    for(const x of[-10,10]) this.box(x,1.8,-84,1.2,3.6,7,0x6f4c3c,true,0,brickTex)
+    for(let i=0;i<5;i++) this.box(-6+i*3,3.2,-87.3,1.2,1.6,0.12,0x1c2126,false)
+    this.box(0,0.5,-84,4.5,1,3,0x8d867c,true,0,concTex) // plinth cover
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,9,8),this.mat(0x4a4d4f,0.5))
+    pole.position.set(0,5.5,-86); pole.castShadow=true; this.scene.add(pole)
+    const flag=this.box(1.15,8.9,-86,2.3,1.3,0.06,0x9a1f1f,false); flag.rotation.y=0.18
+    // wire, hedgehogs, craters, dead trees
+    const M=new THREE.Matrix4(),E=new THREE.Euler(),Q=new THREE.Quaternion(),V=new THREE.Vector3(),Sc=new THREE.Vector3()
+    const wire=new THREE.InstancedMesh(new THREE.TorusGeometry(0.55,0.035,6,14),this.mat(0x555a5e,0.5),q.wireLoops)
+    for(let i=0;i<q.wireLoops;i++){ V.set(-12+(i/q.wireLoops)*24+(rnd()-0.5),0.55,i%2?-36.5:-56.5); E.set(0,rnd()*0.6,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); wire.setMatrixAt(i,M) }
+    this.scene.add(wire)
+    for(let i=0;i<7;i++){ const x=-11+i*3.7; if(Math.abs(x)<2.4) continue
+      for(let k=0;k<3;k++){ const beam=this.box(x,0.55,-52,2.2,0.16,0.16,0x3a3f42,false); beam.rotation.set(k*1.05,0.4,k*0.8) }
+      this.colliders.push({min:new THREE.Vector3(x-0.8,0,-52.8),max:new THREE.Vector3(x+0.8,1.1,-51.2)}) }
+    for(const [x,z,r] of [[-6,-16,2.9],[7,-34,3.2],[-7,-58,2.8],[4,-76,2.6],[10,-22,2.2]] as const){
+      const cr=new THREE.Mesh(new THREE.CircleGeometry(r,18),this.texMat('burned_ground_01',2,2,0x7c6c5c))
+      cr.rotation.x=-Math.PI/2; cr.position.set(x,0.32,z); cr.receiveShadow=true; this.scene.add(cr)
+      const rim=new THREE.Mesh(new THREE.TorusGeometry(r,0.24,7,20),earth); rim.rotation.x=Math.PI/2; rim.position.set(x,0.36,z); this.scene.add(rim) }
+    for(let i=0;i<8;i++){ const x=(rnd()<0.5?-1:1)*(9+rnd()*10),z=-10-rnd()*70
+      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.2,3.8,7),this.mat(0x3c332a))
+      trunk.position.set(x,1.9,z); trunk.rotation.z=(rnd()-0.5)*0.3; trunk.castShadow=true; this.scene.add(trunk) }
+    for(const [x,z] of [[-5,-14],[6,-32],[-6,-50],[5,-72]] as const){ this.box(x,0.6,z,1.3,1.2,1.3,0x6e5b40); this.box(x,1.7,z,1.1,1,1.1,0x77644a,false) }
+    // distant ruined skyline + Volga glint strip + smoke
+    for(let i=0;i<22;i++){ const h=8+rnd()*22; this.box(-85+i*8,h/2,-122-rnd()*18,6+rnd()*5,h,6,0x6d6258,false) }
+    this.box(58,0.1,-70,44,0.08,150,0x39566b,false)
+    for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,34,8),
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.3,roughness:1}))
+      sm.position.set(-40+i*16,19,-104-rnd()*10); this.scene.add(sm); this.smokeCols.push(sm) }
+    const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
+    for(let i=0;i<q.rubble;i++){ V.set((rnd()-0.5)*24,0.3,-2-rnd()*86); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
+      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+    rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
+    const brk=new THREE.InstancedMesh(new THREE.BoxGeometry(0.26,0.09,0.13),this.mat(0x8a5140),q.bricks)
+    for(let i=0;i<q.bricks;i++){ V.set((rnd()-0.5)*23,0.3,-2-rnd()*86); E.set(0,rnd()*Math.PI,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); brk.setMatrixAt(i,M) }
+    brk.receiveShadow=true; this.scene.add(brk)
+    ;[[-8,-40],[8,-62]].forEach(([x,z],idx)=>{
+      const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
+      b.position.set(x,0.85,z); b.castShadow=true; this.scene.add(b); this.solids.push(b)
+      this.colliders.push({min:new THREE.Vector3(x-0.45,0,z-0.45),max:new THREE.Vector3(x+0.45,1.4,z+0.45)})
+      const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
+      flame.position.set(x,1.9,z); this.scene.add(flame); this.smokeCols.push(flame)
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,15,14,1.8); fl.position.set(x,2.2,z); this.scene.add(fl); this.fireLights.push(fl) } })
+    this.addPickups(MISSION06.pickups)
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,9,16)})
+    this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,9,16)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(14,9,-91)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,15),max:new THREE.Vector3(14,9,16)})
+  }
+
+  // ---------- Phase 11: Mission 03 House of Resistance (multi-level interior) ----------
+  private stairRamp(cx:number,zFrom:number,yFrom:number,zTo:number,yTo:number){
+    const run=Math.abs(zTo-zFrom), rise=yTo-yFrom, len=Math.hypot(run,rise), rx=Math.atan2(rise,run)
+    // invisible smooth ramp collider (Rapier rotated cuboid); visual steps below
+    this.colliders.push({min:new THREE.Vector3(),max:new THREE.Vector3(),rx,cx,cy:(yFrom+yTo)/2-0.15,cz:(zFrom+zTo)/2,w:4,h:0.3,d:len+0.6})
+    const steps=13
+    for(let i=0;i<steps;i++){ const t=(i+0.5)/steps
+      this.box(cx,yFrom+rise*t-0.09,zFrom+(zTo-zFrom)*t,4,0.18,run/steps+0.12,0x7d766c,false,0,this.texMat('cracked_concrete_wall',2,1,0xbfb4a2)) }
+    // stringer + railing posts on open side
+    const openSide=cx>0?-1:1
+    for(let i=0;i<6;i++){ const t=i/5
+      this.box(cx+openSide*1.95,yFrom+rise*t+0.5,zFrom+(zTo-zFrom)*t,0.08,1,0.08,0x3a3f42,false) }
+    const rail=this.box(cx+openSide*1.95,(yFrom+yTo)/2+1,(zFrom+zTo)/2,0.07,0.07,len,0x3a3f42,false)
+    rail.rotation.x=rx
+  }
+  private buildHouse(rnd:()=>number){
+    const q=MISSION03.detail[this.settings.quality]
+    this.scene.fog=new THREE.Fog(0xa9ada6,30,170)
+    const bounce=new THREE.DirectionalLight(0xffe2c4,0.45); bounce.position.set(24,26,30); this.scene.add(bounce)
+    const wallTex=this.texMat('broken_brick_wall',4,3,0xc0aa96), plaster=this.texMat('damaged_plaster',3,2,0xcbb9a2)
+    const floorTex=this.texMat('cracked_concrete_wall',6,6,0xa99c8a)
+    // exterior approach: ruined blocks, sandbags, rubble cover
+    for(const side of[-1,1]) for(let i=0;i<2;i++){ const z=4-i*13,x=side*19,h=8+rnd()*6
+      this.box(x,h/2,z,12,h,11,0x8a5a44,true,0,this.texMat(i?'damaged_plaster':'broken_brick_wall',3,3,0xc4b2a4))
+      for(let f=0;f<Math.floor(h/3);f++) for(let wn=0;wn<3;wn++)
+        this.box(x-side*6.07,1.9+f*3,z-3.4+wn*3.4,0.14,1.6,1.15,0x1c2126,false) }
+    for(const [x,z] of [[-6,-2],[6,-6],[-5,6]] as const){ this.box(x,0.55,z,3.4,1.1,1.2,0x8a7a58); this.box(x,1.25,z,2.8,0.35,0.95,0x7d6e50,false) }
+    // house shell: side/back walls full height, front wall with breach x -2.2..2.2
+    this.box(-12.3,4.8,-46,0.6,9.6,72,0x8a5a44,true,0,wallTex)
+    this.box(12.3,4.8,-46,0.6,9.6,72,0x8a5a44,true,0,wallTex)
+    this.box(0,4.8,-82.3,25.2,9.6,0.6,0x7c5040,true,0,wallTex)
+    this.box(-7.1,4.8,-10,9.8,9.6,0.6,0x8a5a44,true,0,wallTex)
+    this.box(7.1,4.8,-10,9.8,9.6,0.6,0x8a5a44,true,0,wallTex)
+    this.box(0,6.4,-10,4.4,6.4,0.6,0x7c5040,true,0,plaster) // wall above breach (opening 0..3.2m)
+    for(let f=0;f<3;f++) for(const wx of[-9,-5.5,5.5,9]) // front windows (dark/broken)
+      this.box(wx,1.9+f*3.2,-9.66,1.25,1.7,0.12,rnd()<0.4?0x14181c:0x2c3844,false)
+    // floor slabs (tops y=3.2 / 6.4) with stairwell openings
+    this.box(-2.5,3.05,-58,19,0.3,48,0x8d867c,true,0,floorTex)   // level2 main x-12..7
+    this.box(9.5,3.05,-64,5,0.3,36,0x8d867c,true,0,floorTex)     // level2 east z-82..-46
+    this.box(11.75,3.05,-40,0.5,0.3,12,0x8d867c,true,0,floorTex) // stair1 hole edge
+    this.box(2.5,6.25,-70,19,0.3,24,0x8d867c,true,0,floorTex)    // level3 main x-7..12
+    this.box(-9.5,6.25,-74,5,0.3,16,0x8d867c,true,0,floorTex)    // level3 west z-82..-66
+    this.box(-11.75,6.25,-62,0.5,0.3,8,0x8d867c,true,0,floorTex) // stair2 hole edge
+    this.box(-5,9.45,-75,14,0.3,14,0x6f6258,false,0,floorTex)    // partial roof (breach east)
+    for(let i=0;i<5;i++){ const beam=this.box(4+i*1.8,9.2,-74,0.24,0.24,13,0x2e2620,false); beam.rotation.z=0.1 }
+    // stairs: east ground->level2, west level2->level3
+    this.stairRamp(9.25,-30,0,-46,3.2)
+    this.stairRamp(-9.25,-52,3.2,-68,6.4)
+    this.box(6.9,1.6,-38,0.4,3.2,16,0x7c5040,true,0,plaster)     // stair1 west wall (door gap at z-30 end)
+    this.box(-6.9,4.8,-60,0.4,3.2,16,0x7c5040,true,0,plaster)    // stair2 east wall
+    // partitions with door gaps, per floor
+    this.box(-7.5,1.6,-24,9,3.2,0.45,0x8a6a52,true,0,plaster)    // ground x-12..-3
+    this.box(3.75,1.6,-24,5.5,3.2,0.45,0x8a6a52,true,0,plaster)  // ground x1..6.5 (door -3..1)
+    this.box(-4,1.6,-30,0.45,3.2,8,0x7c5f49,true,0,plaster)
+    this.box(-3,4.8,-52,6,3.2,0.45,0x8a6a52,true,0,plaster)     // level2 x-6..0
+    this.box(7.2,4.8,-52,9.6,3.2,0.45,0x8a6a52,true,0,plaster)   // level2 x2.4..12 (door 0..2.4)
+    this.box(3,4.8,-45,0.45,3.2,9,0x7c5f49,true,0,plaster)
+    this.box(-7,8,-74,10,3.2,0.45,0x8a6a52,true,0,plaster)       // level3 x-12..-2
+    this.box(7,8,-74,10,3.2,0.45,0x8a6a52,true,0,plaster)        // level3 x2..12 (door -2..2)
+    this.box(-2.55,1.6,-34,18.9,3.2,0.45,0x6f4c3c,true,0,wallTex) // ground north wall x-12..6.9; east stair corridor stays open
+    // interior cover/furniture per floor: crates, tables, beds, stove, shelves
+    const cover:[number,number,number][]=[[-7,0,-18],[4,0,-20],[-2,0,-29],[5,3.2,-42],[-5,3.2,-47],[6,3.2,-57],[-3,3.2,-62],[3,6.4,-68],[-5,6.4,-78],[7,6.4,-80]]
+    for(const [x,y,z] of cover){ this.box(x,y+0.6,z,1.4,1.2,1.4,0x6e5b40); this.box(x,y+1.55,z,1.15,0.7,1.15,0x77644a,false) }
+    for(const [x,y,z] of [[-9,0,-27],[8,3.2,-58],[-8,6.4,-70]] as const){
+      this.box(x,y+0.75,z,2.4,0.12,1.1,0x6e5638,false); this.box(x,y+0.38,z,2.2,0.76,0.9,0x54402a) } // table
+    for(const [x,y,z] of [[10,0,-14],[-10,3.2,-38],[10,6.4,-66]] as const){
+      this.box(x,y+0.35,z,1.1,0.5,2.3,0x5c6248); this.box(x,y+0.68,z-0.8,0.9,0.18,0.6,0xd8d2c4,false) } // bed + pillow
+    for(const [x,y,z] of [[-10.5,0,-32],[10.5,3.2,-50],[-10.5,6.4,-80]] as const){
+      const stove=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.48,1.15,10),this.mat(0x33383c,0.5))
+      stove.position.set(x,y+0.58,z); stove.castShadow=true; this.scene.add(stove); this.solids.push(stove)
+      this.colliders.push({min:new THREE.Vector3(x-0.45,y,z-0.45),max:new THREE.Vector3(x+0.45,y+1.15,z+0.45)})
+      const pipe=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,2,7),this.mat(0x2e3236,0.5))
+      pipe.position.set(x,y+2.1,z); this.scene.add(pipe) }
+    // posters / signs (original coloured planes) + window light planes on side walls
+    const posterCols=[0x9a3324,0xc9a44a,0x4a5a6a,0x7a3a2c]
+    for(let i=0;i<8;i++){ const f=i%3, side=i%2?1:-1
+      this.box(side*11.94,1.8+f*3.2,-18-i*8,0.06,1.5,1.05,posterCols[i%4],false) }
+    for(let f=0;f<3;f++) for(const wz of[-20,-40,-60,-76]) for(const side of[-1,1])
+      this.box(side*11.95,1.9+f*3.2,wz,0.08,1.6,1.2,0x36434e,false)
+    // hanging lamps (quality-scaled point lights) — interior readability
+    const lampPos:[number,number,number][]=[[0,2.9,-20],[9.25,4.6,-40],[0,6.1,-47],[-9.25,7.8,-62],[0,9.3,-77]]
+    lampPos.forEach(([x,y,z],idx)=>{
+      const bulb=new THREE.Mesh(new THREE.SphereGeometry(0.14,10,8),new THREE.MeshBasicMaterial({color:0xffd9a0}))
+      bulb.position.set(x,y,z); this.scene.add(bulb)
+      this.box(x,y+0.35,z,0.04,0.6,0.04,0x222222,false)
+      if(idx<q.lamps){ const pl=new THREE.PointLight(0xffc98a,16,17,1.7); pl.position.set(x,y-0.2,z); this.scene.add(pl); this.fireLights.push(pl) } })
+    // instanced rubble/bricks: street + each floor (visual only)
+    const M=new THREE.Matrix4(),E=new THREE.Euler(),Q=new THREE.Quaternion(),V=new THREE.Vector3(),Sc=new THREE.Vector3()
+    const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
+    for(let i=0;i<q.rubble;i++){ const zone=rnd()
+      if(zone<0.4) V.set((rnd()-0.5)*22,0.18,8-rnd()*20)
+      else if(zone<0.6) V.set((rnd()-0.5)*21,0.18,-12-rnd()*20)
+      else if(zone<0.8) V.set((rnd()-0.5)*21,3.38,-36-rnd()*24)
+      else V.set((rnd()-0.5)*21,6.58,-60-rnd()*20)
+      E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
+      const sc=0.5+rnd()*1.3; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+    rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
+    const brk=new THREE.InstancedMesh(new THREE.BoxGeometry(0.26,0.09,0.13),this.mat(0x8a5140),q.bricks)
+    for(let i=0;i<q.bricks;i++){ V.set((rnd()-0.5)*22,0.06,8-rnd()*30); E.set(0,rnd()*Math.PI,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); brk.setMatrixAt(i,M) }
+    brk.receiveShadow=true; this.scene.add(brk)
+    for(let i=0;i<18;i++){ const h=9+rnd()*20; this.box(-70+i*8.4,h/2,-112-rnd()*16,7,h,7,0x6d6a63,false) }
+    for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,32,8),
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.3,roughness:1}))
+      sm.position.set(-44+i*19,18,-100-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
+    ;[[-8,-4],[8,-16]].forEach(([x,z],idx)=>{
+      const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
+      b.position.set(x,0.55,z); b.castShadow=true; this.scene.add(b); this.solids.push(b)
+      this.colliders.push({min:new THREE.Vector3(x-0.45,0,z-0.45),max:new THREE.Vector3(x+0.45,1.1,z+0.45)})
+      const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
+        new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
+      flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14,13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+    this.addPickups(MISSION03.pickups)
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,12,16)})
+    this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,12,16)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(14,12,-91)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,15),max:new THREE.Vector3(14,12,16)})
+  }
+
+  // ---------- Phase 10: Mission 02 Ruined Streets (INSPIRED layout) ----------
+  private buildStreets(rnd:()=>number){
+    const q=MISSION02.detail[this.settings.quality]
+    this.scene.fog=new THREE.Fog(0xb0b6b0,32,175)
+    const bounce=new THREE.DirectionalLight(0xffe2c4,0.5); bounce.position.set(-28,20,-50); this.scene.add(bounce)
+    // ruined apartment blocks both sides; east side leaves alley gap x 8.5..12 (z -24..-56)
+    const tex=['broken_brick_wall','damaged_plaster','cracked_concrete_wall']
+    for(const side of[-1,1]) for(let i=0;i<7;i++){
+      const z=2-i*14, x=side*19, h=8+rnd()*8
+      if(side===1&&z<-20&&z>-60) continue // alley corridor stays open
+      this.box(x,h/2,z,12,h,12,0x8a5a44,true,0,this.texMat(tex[i%3],3,3,0xc4b2a4))
+      this.box(x,h+0.3,z,8,0.6,8,0x3d3833,false)
+      for(let f=0;f<Math.floor(h/3);f++) for(let wn=0;wn<3;wn++)
+        this.box(x-side*6.07,1.9+f*3,z-3.6+wn*3.6,0.14,1.6,1.15,rnd()<0.4?0x14181c:0x27313a,false) }
+    // alley walls: inner wall x=8.2 with entry/exit gaps, outer wall x=12.6
+    this.box(8.2,2.2,-33,0.5,4.4,12,0x7c5040,true,0,this.texMat('damaged_plaster',3,2,0xc4b2a4))
+    this.box(8.2,2.2,-50,0.5,4.4,8,0x8a5a44,true,0,this.texMat('broken_brick_wall',2,2,0xc4b2a4))
+    this.box(12.6,3,-40,0.6,6,34,0x6f4c3c,true,0,this.texMat('cracked_concrete_wall',4,2,0xbfb4a2))
+    for(let i=0;i<5;i++) this.box(10.4,0.55,-28-i*6,1.3,1.1,1.3,i%2?0x6e5b40:0x8a7a58) // alley cover crates/sandbags
+    // tram crossing: rails across street at z=-42, sleepers, wrecked tram car
+    this.box(0,0.07,-41.2,26,0.1,0.14,0x4a4d4f,false); this.box(0,0.07,-42.8,26,0.1,0.14,0x4a4d4f,false)
+    const M=new THREE.Matrix4()
+    const sleeper=new THREE.InstancedMesh(new THREE.BoxGeometry(0.34,0.07,2.4),this.mat(0x4e3d2c),40)
+    for(let i=0;i<40;i++){ M.makeTranslation(-12+i*0.62,0.035,-42); sleeper.setMatrixAt(i,M) }
+    sleeper.receiveShadow=true; this.scene.add(sleeper)
+    this.box(-4,1.5,-42,7,3,2.6,0x5a4a3a,true,0,this.texMat('cracked_concrete_wall',3,1,0xa89a86)) // burnt tram body (cover)
+    this.box(-4,3.25,-42,7.4,0.5,2.9,0x3a332c,false)
+    for(let i=0;i<5;i++) this.box(-6.8+i*1.4,1.9,-40.65,0.9,1.1,0.12,0x1c2126,false) // tram windows
+    // courtyard: broken walls forming U, well, crates (z -56..-72)
+    this.box(-9,1.8,-64,0.5,3.6,14,0x7c5040,true,0,this.texMat('damaged_plaster',3,2,0xc4b2a4))
+    this.box(9,1.8,-64,0.5,3.6,14,0x8a5a44,true,0,this.texMat('broken_brick_wall',3,2,0xc4b2a4))
+    const well=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.25,1,12,1,true),this.texMat('cracked_concrete_wall',3,1,0xb8ac9c))
+    well.position.set(0,0.5,-64); well.castShadow=true; this.scene.add(well); this.solids.push(well)
+    this.colliders.push({min:new THREE.Vector3(-1.2,0,-65.2),max:new THREE.Vector3(1.2,1.05,-62.8)})
+    for(const [x,z] of [[-6,-60],[6,-68],[-5,-70]] as const){ this.box(x,0.6,z,1.3,1.2,1.3,0x6e5b40); this.box(x,1.7,z,1.1,1,1.1,0x77644a,false) }
+    // far barricade: sandbags + beams + wire at z=-80
+    for(const [x,w] of [[-7,9],[5,11]] as const){ this.box(x,0.55,-80,w,1.1,1.2,0x8a7a58); this.box(x,1.25,-80,w*0.8,0.35,0.95,0x7d6e50,false) }
+    for(let i=0;i<5;i++){ const beam=this.box(-8+i*4,0.8,-77.5,0.26,0.26,4.5,0x2e2620,false,0.4+i*0.25); beam.rotation.z=0.14 }
+    // street cover, craters, puddles, rubble/bricks instanced
+    for(const [x,z] of [[-6,-14],[6,-26],[-7,-36],[5,-52],[-6,-74]] as const)
+      this.box(x,0.8,z,3.4,1.6,2.8,0x6b5f4e,true,0,this.texMat('rubble',1,1,0xb0a294))
+    for(const [x,z,r] of [[3,-12,2.6],[-5,-30,3],[6,-58,2.7],[-3,-76,2.9]] as const){
+      const cr=new THREE.Mesh(new THREE.CircleGeometry(r,18),this.texMat('burned_ground_01',2,2,0x8a7c6c))
+      cr.rotation.x=-Math.PI/2; cr.position.set(x,0.045,z); cr.receiveShadow=true; this.scene.add(cr) }
+    for(const [x,z] of [[-4,-22],[10.4,-44],[4,-66]] as const){
+      const pu=new THREE.Mesh(new THREE.CircleGeometry(1.6,16),new THREE.MeshStandardMaterial({color:0x39566b,roughness:0.12,metalness:0.5}))
+      pu.rotation.x=-Math.PI/2; pu.position.set(x,0.05,z); this.scene.add(pu) }
+    const E=new THREE.Euler(),Q=new THREE.Quaternion(),V=new THREE.Vector3(),Sc=new THREE.Vector3()
+    const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
+    for(let i=0;i<q.rubble;i++){ const side=rnd()<0.5?-1:1
+      V.set(side*(5.5+rnd()*7),0.18,-2-rnd()*86); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
+      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+    rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
+    const brk=new THREE.InstancedMesh(new THREE.BoxGeometry(0.26,0.09,0.13),this.mat(0x8a5140),q.bricks)
+    for(let i=0;i<q.bricks;i++){ V.set((rnd()-0.5)*23,0.06,-2-rnd()*86); E.set(0,rnd()*Math.PI,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); brk.setMatrixAt(i,M) }
+    brk.receiveShadow=true; this.scene.add(brk)
+    for(const [x,z] of [[-8,-8],[8,-18],[-8,-48],[8,-72]] as const){
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,5.2,8),this.mat(0x33383c,0.5))
+      pole.position.set(x,2.6,z); pole.rotation.z=x<0?0.07:-0.09; pole.castShadow=true; this.scene.add(pole); this.solids.push(pole)
+      this.colliders.push({min:new THREE.Vector3(x-0.2,0,z-0.2),max:new THREE.Vector3(x+0.2,5,z+0.2)}) }
+    for(let i=0;i<18;i++){ const h=9+rnd()*20; this.box(-70+i*8.4,h/2,-112-rnd()*16,7,h,7,0x6d6a63,false) }
+    for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,32,8),
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.3,roughness:1}))
+      sm.position.set(-44+i*17,18,-98-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
+    ;[[-7,-34],[10.4,-52]].forEach(([x,z],idx)=>{
+      const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
+      b.position.set(x,0.55,z); b.castShadow=true; this.scene.add(b); this.solids.push(b)
+      this.colliders.push({min:new THREE.Vector3(x-0.45,0,z-0.45),max:new THREE.Vector3(x+0.45,1.1,z+0.45)})
+      const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
+        new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
+      flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14,13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+    this.addPickups(MISSION02.pickups)
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,6,16)})
+    this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,6,16)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(14,6,-91)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,15),max:new THREE.Vector3(14,6,16)})
+  }
+
+  // ---------- Phase 9: Mission 01 Across the Volga (INSPIRED layout) ----------
+  private buildRiver(rnd:()=>number){
+    const q=MISSION01.detail[this.settings.quality]
+    this.scene.fog=new THREE.Fog(0xa8bfc9,38,185)
+    const bounce=new THREE.DirectionalLight(0xcfe4f2,0.5); bounce.position.set(30,16,60); this.scene.add(bounce)
+    // Volga water behind/east of the landing (spawn bank), foam edge, far bank
+    const water=new THREE.Mesh(new THREE.PlaneGeometry(260,64),new THREE.MeshStandardMaterial({color:0x2c5a7c,roughness:0.18,metalness:0.45}))
+    water.rotation.x=-Math.PI/2; water.position.set(0,0.04,48); this.scene.add(water); this.solids.push(water)
+    for(let i=0;i<9;i++) this.box(-24+i*6,0.07,16.6+(i%2)*0.7,4.6,0.05,0.5,0xdfe9e4,false) // foam strips
+    this.box(0,1.4,72,260,2.8,10,0x5a6248,false) // far (east) bank silhouette
+    for(let i=0;i<26;i++){ const tree=new THREE.Mesh(new THREE.ConeGeometry(1.6+rnd(),5+rnd()*3,7),this.mat(0x44513c))
+      tree.position.set(-70+i*5.6+rnd()*2,4.5,69+rnd()*4); this.scene.add(tree) }
+    // muddy landing slope + sand strip
+    this.box(0,0.12,12.5,30,0.24,8,0x8a7a5c,false,0,this.texMat('burned_ground_01',8,2,0xd8c8a8))
+    // wooden jetty: instanced planks + posts, spawn -> bank
+    const M=new THREE.Matrix4()
+    const planks=new THREE.InstancedMesh(new THREE.BoxGeometry(3.6,0.12,0.55),this.mat(0x6e5638,0.9),30)
+    for(let i=0;i<30;i++){ M.makeTranslation(0,0.32,13.5-i*0.62); planks.setMatrixAt(i,M) }
+    planks.castShadow=true; planks.receiveShadow=true; this.scene.add(planks); this.solids.push(planks)
+    for(let i=0;i<8;i++) for(const sx of[-1.8,1.8]){
+      const post=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,1.5,7),this.mat(0x54402a))
+      post.position.set(sx,0.4,12-i*2.4); this.scene.add(post) }
+    // two landing barges flanking the jetty (original procedural hulls)
+    for(const sx of[-8.5,8.5]){
+      this.box(sx,0.55,15,5.4,1.1,11,0x4c5548,true,0,this.texMat('cracked_concrete_wall',2,3,0x9aa48e))
+      this.box(sx,1.35,19.6,4.6,0.9,1.6,0x424b3e,false) // stern block
+      this.box(sx,0.28,9.2,4.2,0.14,2.6,0x6e5638,false) // lowered ramp
+      const mast=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.08,5.4,7),this.mat(0x3a3f42,0.5))
+      mast.position.set(sx,3.6,18); this.scene.add(mast)
+      for(let i=0;i<4;i++) this.box(sx-1.6+(i%2)*3.2,1.45,13.5+Math.floor(i/2)*2.4,1.2,0.7,1.2,0x6e5b40,false) }
+    // reeds along the waterline (quality-scaled, visual only)
+    const reed=new THREE.InstancedMesh(new THREE.ConeGeometry(0.09,1.5,5),this.mat(0x6a7a4a),q.reeds)
+    const E=new THREE.Euler(),Q=new THREE.Quaternion(),V=new THREE.Vector3(),Sc=new THREE.Vector3()
+    for(let i=0;i<q.reeds;i++){ const side=rnd()<0.5?-1:1
+      V.set(side*(4+rnd()*16),0.65,13.5+rnd()*3.5); E.set((rnd()-0.5)*0.35,0,(rnd()-0.5)*0.35); Q.setFromEuler(E)
+      const sc=0.7+rnd()*0.9; Sc.set(sc,sc,sc); M.compose(V,Q,Sc); reed.setMatrixAt(i,M) }
+    this.scene.add(reed)
+    // cratered bank: scorch craters + puddles + instanced rubble
+    for(const [x,z,r] of [[-6,-8,2.8],[7,-20,3.2],[-3,-30,2.5],[8,-44,3],[-8,-58,2.6],[5,-68,2.9]] as const){
+      const cr=new THREE.Mesh(new THREE.CircleGeometry(r,18),this.texMat('burned_ground_01',2,2,0x7c6c5c))
+      cr.rotation.x=-Math.PI/2; cr.position.set(x,0.045,z); cr.receiveShadow=true; this.scene.add(cr) }
+    for(const [x,z] of [[4,-16],[-7,-40],[6,-62]] as const){
+      const pu=new THREE.Mesh(new THREE.CircleGeometry(1.8,16),new THREE.MeshStandardMaterial({color:0x39566b,roughness:0.12,metalness:0.5}))
+      pu.rotation.x=-Math.PI/2; pu.position.set(x,0.05,z); this.scene.add(pu) }
+    const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
+    for(let i=0;i<q.rubble;i++){ const side=rnd()<0.5?-1:1
+      V.set(side*(5+rnd()*7.5),0.18,-4-rnd()*80); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
+      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+    rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
+    for(const [x,z] of [[-10,-24],[10,-38],[-10,-52],[9,-70]] as const)
+      this.box(x,0.8,z,3.4,1.6,2.8,0x6b5f4e,true,0,this.texMat('rubble',1,1,0xb0a294)) // rubble cover cores
+    // bank defences + trench line (sandbag segments with gaps to push through)
+    for(const [x,z,w] of [[-7,-32,9],[6.5,-32,8],[-6.5,-52,10],[7,-52,7],[0,-64,12]] as const){
+      this.box(x,0.5,z,w,1,1.1,0x8a7a58); this.box(x,1.15,z,w*0.82,0.32,0.9,0x7d6e50,false) }
+    this.box(0,0.06,-50.5,24,0.1,2.2,0x4e4234,false) // trench floor strip
+    for(let i=0;i<5;i++){ // anti-tank hedgehogs
+      const hx=-9+i*4.5
+      for(const rz of[0.7,-0.7]){ const beam=this.box(hx,0.55,-44,0.16,1.7,0.16,0x3a3f42,false); beam.rotation.z=rz }
+      this.colliders.push({min:new THREE.Vector3(hx-0.6,0,-44.6),max:new THREE.Vector3(hx+0.6,1.2,-43.4)}) }
+    // ruined city edge: brick blocks both sides from z=-58, windows, broken roofs
+    for(const side of[-1,1]) for(let i=0;i<4;i++){
+      const z=-58-i*11, x=side*18, h=8+rnd()*7
+      this.box(x,h/2,z,11,h,10,0x8a5a44,true,0,this.texMat(i%2?'broken_brick_wall':'damaged_plaster',3,3,0xc4b2a4))
+      this.box(x,h+0.3,z,7,0.6,7,0x3d3833,false)
+      for(let f=0;f<Math.floor(h/3);f++) for(let wn=0;wn<3;wn++)
+        this.box(x-side*5.57,1.9+f*3,z-3+wn*3,0.14,1.6,1.15,0x1c2126,false) }
+    for(let i=0;i<18;i++){ const h=9+rnd()*20; this.box(-70+i*8.4,h/2,-112-rnd()*16,7,h,7,0x6d6a63,false) } // skyline
+    for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,32,8),
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.3,roughness:1}))
+      sm.position.set(-44+i*17,18,-98-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
+    ;[[-8,-26],[8,-58]].forEach(([x,z],idx)=>{
+      const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
+      b.position.set(x,0.55,z); b.castShadow=true; this.scene.add(b); this.solids.push(b)
+      this.colliders.push({min:new THREE.Vector3(x-0.45,0,z-0.45),max:new THREE.Vector3(x+0.45,1.1,z+0.45)})
+      const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
+        new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
+      flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14,13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+    this.addPickups(MISSION01.pickups)
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,6,16)})
+    this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,6,16)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(14,6,-91)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,15),max:new THREE.Vector3(14,6,16)})
+  }
+
+  // ---------- Phase 7: Pavlov vicinity vertical slice (INSPIRED layout) ----------
+  private buildPavlov(rnd:()=>number){
+    const q=PAVLOV_SLICE.detail[this.settings.quality]
+    this.scene.fog=new THREE.Fog(0xa9b0a8,30,165)
+    const bounce=new THREE.DirectionalLight(0xffd9b0,0.55); bounce.position.set(-30,18,-60); this.scene.add(bounce)
+    // main four-storey apartment block (west), broken top, balconies, windows
+    const bx=-19,bz=-46,bw=13,bd=34
+    this.box(bx,6,bz,bw,12,bd,0x8a5a44,true,0,this.texMat('broken_brick_wall',4,3,0xa89888))
+    for(let i=0;i<9;i++) this.box(bx+ (rnd()-0.5)*8,12.3+rnd()*1.4,bz-15+i*3.8,2.4,0.8+rnd()*1.6,2.6,0x6f4c3c,false,0,this.texMat('damaged_plaster',1,1,0xbfae9c))
+    for(let f=0;f<4;f++) for(let wn=0;wn<8;wn++){ const z=bz-14+wn*4, y=1.9+f*3
+      const broken=rnd()<0.45
+      this.box(bx+bw/2+0.07,y,z,0.14,1.7,1.25,broken?0x14181c:0x27313a,false)
+      this.box(bx+bw/2+0.12,y+0.95,z,0.2,0.16,1.5,0x9a8d7a,false) // lintel
+      this.box(bx+bw/2+0.12,y-0.95,z,0.24,0.14,1.5,0x8d8070,false) // sill
+      if(f>0&&wn%2===0){ this.box(bx+bw/2+0.75,y-1.05,z,1.5,0.14,2.2,0x7d766c,false) // balcony slab
+        this.box(bx+bw/2+1.45,y-0.55,z,0.06,0.9,2.2,0x3a3f42,false) } }
+    // enterable ground-floor annex with doorway gap (east side)
+    const ax=10.5,az=-58
+    this.box(ax,1.6,az-4.5,5,3.2,0.5,0x7c5040,true,0,this.texMat('damaged_plaster',2,1,0xc4b2a4))
+    this.box(ax,1.6,az+4.5,5,3.2,0.5,0x7c5040,true,0,this.texMat('damaged_plaster',2,1,0xc4b2a4))
+    this.box(ax+2.5,1.6,az,0.5,3.2,9.5,0x6f4c3c)
+    this.box(ax-2.5,1.6,az-3.2,0.5,3.2,3.4,0x8a5a44); this.box(ax-2.5,1.6,az+3.2,0.5,3.2,3.4,0x8a5a44) // doorway gap z az±1.5
+    this.box(ax,3.4,az,5.6,0.35,10,0x4a4238,false) // roof slab
+    this.box(ax+1,0.55,az+2.5,1.6,1.1,1.1,0x6e5b40) // interior crate cover
+    // east ruined blocks + factory silhouette far end
+    for(const [x,z,h] of [[22,-18,9],[23,-38,13],[21,-78,8],[-19,-84,10]] as const){
+      this.box(x,h/2,z,12,h,15,0x7d766c,true,0,this.texMat('cracked_concrete_wall',3,3,0xbfb4a2))
+      for(let f=0;f<Math.floor(h/3);f++) for(let wn=0;wn<4;wn++)
+        this.box(x-(x>0?6.07:-6.07),1.9+f*3,z-5+wn*3.4,0.14,1.6,1.1,0x1c2126,false) }
+    for(let i=0;i<4;i++){ const ch=new THREE.Mesh(new THREE.CylinderGeometry(1,1.4,24,10),this.mat(0x7a4a3c))
+      ch.position.set(-18+i*12,12,-108); this.scene.add(ch) }
+    for(let i=0;i<14;i++){ const h=8+rnd()*16
+      this.box(-38-rnd()*14,h/2,10-i*9,10+rnd()*8,h,8,0x6d6a63,false)
+      const h2=8+rnd()*16; this.box(38+rnd()*14,h2/2,6-i*9,10+rnd()*8,h2,8,0x716c62,false) }
+    // square: fountain basin, craters, puddles
+    const basin=new THREE.Mesh(new THREE.CylinderGeometry(3.4,3.7,0.9,18,1,true),this.texMat('cracked_concrete_wall',4,1,0xb8ac9c))
+    basin.position.set(0,0.45,-24); basin.castShadow=true; this.scene.add(basin); this.solids.push(basin)
+    this.colliders.push({min:new THREE.Vector3(-3.4,0,-27.4),max:new THREE.Vector3(3.4,0.95,-20.6)})
+    const stub=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.6,1.7,10),this.mat(0x8d867c)); stub.position.set(0,1.2,-24); stub.rotation.z=0.18; this.scene.add(stub)
+    for(const [x,z,r] of [[-6,-14,2.6],[7,-42,3.1],[-4,-63,2.4],[8,-76,2.8]] as const){
+      const cr=new THREE.Mesh(new THREE.CircleGeometry(r,18),this.texMat('burned_ground_01',2,2,0x8a7c6c))
+      cr.rotation.x=-Math.PI/2; cr.position.set(x,0.045,z); cr.receiveShadow=true; this.scene.add(cr) }
+    for(const [x,z] of [[4,-10],[-7,-36],[6,-55]] as const){
+      const pu=new THREE.Mesh(new THREE.CircleGeometry(1.7,16),new THREE.MeshStandardMaterial({color:0x39566b,roughness:0.12,metalness:0.5}))
+      pu.rotation.x=-Math.PI/2; pu.position.set(x,0.05,z); this.scene.add(pu) }
+    // tram rails + sleepers (instanced)
+    this.box(-1.1,0.07,-45,0.14,0.1,95,0x4a4d4f,false); this.box(0.35,0.07,-45,0.14,0.1,95,0x4a4d4f,false)
+    const sleeper=new THREE.InstancedMesh(new THREE.BoxGeometry(2.2,0.07,0.34),this.mat(0x4e3d2c),60)
+    const M=new THREE.Matrix4()
+    for(let i=0;i<60;i++){ M.makeTranslation(-0.38,0.035,2-i*1.55); sleeper.setMatrixAt(i,M) }
+    sleeper.receiveShadow=true; this.scene.add(sleeper)
+    // instanced rubble + bricks (visual; core piles get colliders below)
+    const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
+    const E=new THREE.Euler(),Q=new THREE.Quaternion(),V=new THREE.Vector3(),Sc=new THREE.Vector3()
+    for(let i=0;i<q.rubble;i++){ const side=rnd()<0.5?-1:1
+      V.set(side*(6+rnd()*6.5),0.18,-4-rnd()*82); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
+      const sc=0.6+rnd()*1.7; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+    rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
+    const brk=new THREE.InstancedMesh(new THREE.BoxGeometry(0.26,0.09,0.13),this.mat(0x8a5140),q.bricks)
+    for(let i=0;i<q.bricks;i++){ V.set((rnd()-0.5)*22,0.06,-2-rnd()*86); E.set(0,rnd()*Math.PI,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); brk.setMatrixAt(i,M) }
+    brk.receiveShadow=true; this.scene.add(brk)
+    for(const [x,z] of [[-10,-16],[10,-30],[-10,-50],[9,-68],[-9,-80]] as const)
+      this.box(x,0.8,z,3.4,1.6,2.8,0x6b5f4e,true,0,this.texMat('rubble',1,1,0xb0a294)) // rubble pile cores (cover)
+    // sandbag lines + barricade + burnt beams + lamp posts
+    for(const [x,z,w] of [[-5.5,4,6],[5.5,4,6],[-5,-32,8],[5,-52,8],[0,-74,11]] as const){
+      this.box(x,0.5,z,w,1,1.1,0x8a7a58); this.box(x,1.15,z,w*0.82,0.32,0.9,0x7d6e50,false) }
+    for(let i=0;i<5;i++){ const beam=this.box(-8+i*4,0.7,-40+(i%2)*2,0.28,0.28,5.5,0x2e2620,false,0.5+i*0.22); beam.rotation.z=0.12 }
+    for(const [x,z] of [[-8,-8],[8,-26],[-8,-48],[8,-66]] as const){
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,5.2,8),this.mat(0x33383c,0.5))
+      pole.position.set(x,2.6,z); pole.rotation.z=x<0?0.06:-0.1; pole.castShadow=true; this.scene.add(pole); this.solids.push(pole)
+      this.box(x+(x<0?0.8:-0.8),5.1,z,1.7,0.1,0.1,0x33383c,false)
+      this.colliders.push({min:new THREE.Vector3(x-0.2,0,z-0.2),max:new THREE.Vector3(x+0.2,5,z+0.2)}) }
+    // barbed-wire obstacle (posts + torus loops, quality-scaled)
+    for(let i=0;i<6;i++) this.box(-10+i*4,0.6,-84,0.12,1.2,0.12,0x4e3d2c)
+    const wire=new THREE.InstancedMesh(new THREE.TorusGeometry(0.42,0.02,5,14),this.mat(0x555a5e,0.45),q.wireLoops)
+    for(let i=0;i<q.wireLoops;i++){ V.set(-10+ (i%20)*(20/19),0.45+Math.floor(i/20)*0.45,-84); E.set(0,Math.PI/2,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); wire.setMatrixAt(i,M) }
+    this.scene.add(wire)
+    // smoke columns (animated in loop) + burning barrels with flicker lights
+    for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.4,3,30,8),
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.3,roughness:1}))
+      sm.position.set(-42+i*18,17,-96-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
+    ;[[-7,-20],[8,-60]].forEach(([x,z],idx)=>{
+      const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
+      b.position.set(x,0.55,z); b.castShadow=true; this.scene.add(b); this.solids.push(b)
+      this.colliders.push({min:new THREE.Vector3(x-0.45,0,z-0.45),max:new THREE.Vector3(x+0.45,1.1,z+0.45)})
+      const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
+        new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
+      flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14,13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+    // ammo pickups (FICTIONAL gameplay spawns, walk over to collect)
+    for(const pk of PAVLOV_SLICE.pickups){
+      const g=new THREE.Group()
+      const crate=new THREE.Mesh(new THREE.BoxGeometry(0.85,0.5,0.6),this.mat(pk.kind==='mosin'?0x6e5b40:0x55604e))
+      crate.position.y=0.28; crate.castShadow=true; g.add(crate)
+      const band=new THREE.Mesh(new THREE.BoxGeometry(0.88,0.1,0.63),new THREE.MeshBasicMaterial({color:0xffd34d}))
+      band.position.y=0.55; g.add(band); g.position.set(pk.x,0,pk.z); this.scene.add(g)
+      this.pickups.push({mesh:g,kind:pk.kind,amount:pk.amount,taken:false,baseY:0}) }
+    // boundaries
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,6,16)})
+    this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,6,16)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(14,6,-91)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,15),max:new THREE.Vector3(14,6,16)})
+  }
 
   // ---------- licensed real assets (see public/assets/ASSET_MANIFEST.md) ----------
   private async loadAssets(){
     const loader=new GLTFLoader()
     const defs:[string,string][]=[['soldier','wehrmacht_soldier'],['ruins','city_ruins'],['panzer','panzer_i'],
       ['hs129','crashed_hs129'],['barrier','concrete_road_barrier'],['crate','wooden_military_crate'],
-      ['barrel','barrel_03'],['ammo','ammo_box'],['jerrycan','metal_jerrycan_green'],['cannon','cannon_01']]
-    await Promise.all(defs.map(async([key,file])=>{ try{
+      ['barrel','barrel_03'],['ammo','ammo_box'],['jerrycan','metal_jerrycan_green'],['cannon','cannon_01'],
+      // owner-uploaded assets (Phase 12, owner instruction; licence warning in ASSET_MANIFEST)
+      ['t34','t34'],['panzeriv','panzer_iv'],['pillbox','pillbox'],['rubblepile','rubble_pile'],
+      ['wallbrick','wall_brick'],['carwreck','car_wreck'],['lamppost','lamppost'],['barrelfire','barrel_fire'],
+      ['panzergrenadier','panzergrenadier'],['sentinel','red_star_sentinel']]
+    // Phase16 release-safe: UNKNOWN-licence models are not even loaded
+    await Promise.all(filterAssetDefs(defs,RELEASE_SAFE).map(async([key,file])=>{ try{
       const gltf=await loader.loadAsync(`assets/models/${file}.glb`)
       gltf.scene.traverse(o=>{ const mm=o as THREE.Mesh; if(mm.isMesh){ mm.castShadow=true; mm.receiveShadow=true } })
       this.templates.set(key,gltf.scene as THREE.Group)
@@ -174,7 +915,7 @@ export class Game {
     console.log('ASSETS_READY',[...this.templates.keys()].join(','))
     for(const e of this.enemies) this.applySoldier(e)
     // city ruins facades (CC-BY falk lochmann), raw span ~300m -> scale 0.035
-    for(const [x,z,ry] of [[-13.2,-24,Math.PI/2],[13.2,-40,-Math.PI/2],[-13.2,-62,Math.PI/2],[13.2,-78,-Math.PI/2]] as const)
+    for(const [x,z,ry] of (this.mission.theme==='house'?[]:[[-13.2,-24,Math.PI/2],[13.2,-40,-Math.PI/2],[-13.2,-62,Math.PI/2],[13.2,-78,-Math.PI/2]] as const))
       this.placeModel('ruins',x,z,ry,0.035)
     // Panzer I wreck (CC-BY D_U) replaces procedural tank landmark
     if(this.wreckGroup&&this.templates.has('panzer')){ this.wreckGroup.visible=false
@@ -189,7 +930,92 @@ export class Game {
       ['ammo',-10.6,-32,0.5,0.55],['ammo',10.6,-56,-0.4,0.55],
       ['jerrycan',10.6,-28,0.8,0.5],['jerrycan',-10.6,-52,-0.6,0.5],
       ['cannon',11,-42,-0.5,3.4],['cannon',-11,-80,0.4,3.4]]
-    for(const [k,x,z,ry,size] of props) this.placeModel(k,x,z,ry,undefined,size)
+    if(this.mission.theme!=='house') for(const [k,x,z,ry,size] of props) this.placeModel(k,x,z,ry,undefined,size)
+    // owner-uploaded assets in every outdoor mission (tanks/characters/props)
+    // Phase16 release-safe build: original procedural replacements at the
+    // same positions/footprints instead of UNKNOWN-licence models.
+    if(this.mission.theme!=='house'){
+      if(RELEASE_SAFE) this.placeProceduralReplacements()
+      else {
+        this.placeModel('t34',-9.5,-52,0.35,undefined,6.8)
+        this.placeModel('panzeriv',9.5,-66,-0.4,undefined,6.8)
+        this.placeModel('pillbox',-10,-30,0.5,undefined,3.2)
+        this.placeModel('carwreck',10,-24,0.9,undefined,4.4)
+        this.placeModel('rubblepile',-10.5,-44,0.3,undefined,3.4)
+        this.placeModel('rubblepile',10.5,-80,1.2,undefined,3.4)
+        this.placeModel('wallbrick',-10.5,-72,Math.PI/2,undefined,4.2)
+        this.placeModel('lamppost',-8.5,-14,0,undefined,5.2)
+        this.placeModel('lamppost',8.5,-58,0,undefined,5.2)
+        this.placeModel('barrelfire',7.5,-38,0,undefined,1.15)
+        this.placeModel('sentinel',3.6,6.5,Math.PI,undefined,1.9) // friendly guard at spawn
+      }
+    }
+  }
+  // Phase 16: original procedural stand-ins for the 9 UNKNOWN-licence
+  // owner uploads, same positions as the model placements above.
+  // Colliders for tank/pillbox/car footprints already exist (constructor).
+  private placeProceduralReplacements(){
+    const add=(g:THREE.Group,x:number,z:number,ry=0)=>{ g.position.set(x,0,z); g.rotation.y=ry
+      g.traverse(o=>{ o.castShadow=true; o.receiveShadow=true }); this.scene.add(g); this.solids.push(g); return g }
+    const bx=(g:THREE.Group,x:number,y:number,z:number,w:number,h:number,d:number,mat:THREE.Material)=>{
+      const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.set(x,y,z); g.add(m); return m }
+    const tank=(hullC:number,turretC:number)=>{ const g=new THREE.Group()
+      bx(g,0,0.85,0,2.9,1.15,6.6,this.mat(hullC))
+      for(const sx of[-1.45,1.45]) bx(g,sx,0.45,0,0.55,0.9,6.8,this.mat(0x33302c)) // tracks
+      bx(g,0,1.75,-0.3,1.9,0.75,2.7,this.mat(turretC))
+      const barrel=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.1,3.8,8),this.mat(0x3a4034,0.45))
+      barrel.rotation.x=Math.PI/2.15; barrel.position.set(0,1.95,-3.4); g.add(barrel); return g }
+    add(tank(0x4a5a42,0x54644a),-9.5,-52,0.35)          // replaces t34
+    add(tank(0x5c584c,0x666254),9.5,-66,-0.4)           // replaces panzer_iv
+    { const g=new THREE.Group()                          // replaces pillbox
+      bx(g,0,1.05,0,3.1,2.1,3.1,this.texMat('cracked_concrete_wall',2,1,0xbfb4a2))
+      bx(g,0,2.3,0,3.5,0.4,3.5,this.mat(0x7d766c))
+      bx(g,0,1.45,1.57,1.7,0.42,0.08,this.mat(0x14181c)) // firing slit
+      add(g,-10,-30,0.5) }
+    { const g=new THREE.Group()                          // replaces car_wreck
+      bx(g,0,0.62,0,1.8,0.72,4.3,this.mat(0x4c4438))
+      bx(g,0,1.18,0.25,1.65,0.62,2.1,this.mat(0x554c3e))
+      bx(g,0,1.2,0.25,1.7,0.45,1.9,this.mat(0x1c2126))   // burnt cabin glass band
+      for(const [wx,wz] of [[-0.85,-1.45],[0.85,-1.45],[-0.85,1.45],[0.85,1.45]] as const){
+        const wheel=new THREE.Mesh(new THREE.CylinderGeometry(0.36,0.36,0.18,12),this.mat(0x222222))
+        wheel.rotation.z=Math.PI/2; wheel.position.set(wx,0.36,wz); g.add(wheel) }
+      add(g,10,-24,0.9) }
+    const rubblePile=(x:number,z:number,ry:number)=>{ const g=new THREE.Group()
+      const rnd=seeded(Math.round(-z))
+      for(let i=0;i<14;i++){ const m=bx(g,(rnd()-0.5)*2.4,0.25+rnd()*0.7,(rnd()-0.5)*2.4,
+        0.5+rnd()*0.9,0.35+rnd()*0.5,0.5+rnd()*0.9,this.texMat('rubble',1,1,0xb0a294))
+        m.rotation.set(rnd()*0.6,rnd()*Math.PI,rnd()*0.6) }
+      add(g,x,z,ry) }
+    rubblePile(-10.5,-44,0.3); rubblePile(10.5,-80,1.2)  // replaces rubble_pile x2
+    { const g=new THREE.Group()                          // replaces wall_brick
+      bx(g,0,1.35,0,4.2,2.7,0.45,this.texMat('broken_brick_wall',2,1,0xc0aa96))
+      bx(g,-1.2,3,0,1.6,0.6,0.45,this.texMat('broken_brick_wall',1,1,0xb8a294)) // broken top
+      add(g,-10.5,-72,Math.PI/2) }
+    const lamppost=(x:number,z:number)=>{ const g=new THREE.Group()
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.1,5.2,8),this.mat(0x33383c,0.5))
+      pole.position.y=2.6; pole.rotation.z=x<0?0.05:-0.08; g.add(pole)
+      bx(g,x<0?0.8:-0.8,5.15,0,1.7,0.1,0.1,this.mat(0x33383c,0.5))
+      bx(g,x<0?1.55:-1.55,5,0,0.42,0.22,0.42,this.mat(0x2c3844,0.4)) // lamp head
+      add(g,x,z) }
+    lamppost(-8.5,-14); lamppost(8.5,-58)                // replaces lamppost x2
+    { const g=new THREE.Group()                          // replaces barrel_fire
+      const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
+      b.position.y=0.55; g.add(b)
+      const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
+        new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
+      flame.position.y=1.6; g.add(flame); this.smokeCols.push(flame)
+      add(g,7.5,-38) }
+    { // replaces red_star_sentinel: procedural Soviet guard (original)
+      const g=new THREE.Group(); const uni=this.mat(0x5c6248), dark=this.mat(0x474d38), skin=this.mat(0xc9a17c,0.8)
+      bx(g,0,0.4,0,0.42,0.8,0.26,dark); bx(g,0,1.14,0,0.52,0.68,0.3,uni)
+      bx(g,0,0.86,0,0.54,0.12,0.32,this.mat(0x2e2a22))
+      const head=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,10),skin); head.position.y=1.68; g.add(head)
+      const helmet=new THREE.Mesh(new THREE.SphereGeometry(0.21,14,8,0,Math.PI*2,0,Math.PI/1.9),this.mat(0x4a5540,0.6))
+      helmet.position.y=1.72; g.add(helmet)
+      bx(g,0,1.3,0.2,0.34,0.34,0.05,this.mat(0x9a3324))   // red chest plate (original marking)
+      bx(g,-0.18,1.28,-0.28,0.12,0.12,0.5,uni); bx(g,0.3,1.26,-0.16,0.12,0.12,0.42,uni) // arms to rifle
+      bx(g,0.18,1.32,-0.3,0.05,0.08,1.05,this.mat(0x5e4028,0.8))
+      add(g,3.6,6.5,Math.PI) }
   }
   private placeModel(key:string,x:number,z:number,ry:number,scale?:number,targetSize?:number){
     const tpl=this.templates.get(key); if(!tpl) return
@@ -199,18 +1025,27 @@ export class Game {
       obj.scale.setScalar(targetSize/Math.max(s.x,s.y,s.z,0.001)) }
     obj.position.set(x,0,z); obj.updateMatrixWorld(true)
     const b=new THREE.Box3().setFromObject(obj); obj.position.y-=b.min.y
-    this.scene.add(obj); this.solids.push(obj)
+    this.scene.add(obj); this.solids.push(obj); this.mergeModelMeshes(obj) // Phase16 draw calls
   }
   private applySoldier(e:Enemy){
-    const tpl=this.templates.get('soldier'); if(!tpl||e.group.userData.realModel) return
+    const variant=e.group.userData.variant===1&&this.templates.has('panzergrenadier')
+    const tpl=variant?this.templates.get('panzergrenadier'):this.templates.get('soldier')
+    if(!tpl||e.group.userData.realModel) return
     e.group.userData.realModel=true
     for(const c of [...e.group.children]) if(c!==e.rifle) e.group.remove(c)
     const model=tpl.clone(true)
-    // raw model 2.0m centred, faces +Z (toward player under lookAt); scale to 1.8m, feet at y=0
-    model.scale.setScalar(0.9); model.position.y=0.9
-    model.traverse(o=>{ const mm=o as THREE.Mesh; if(mm.isMesh){ const mt=(mm.material as THREE.MeshStandardMaterial).clone()
-      if(mt.emissive) mt.emissive.setHex(0x1c1c1c); mm.material=mt } })
-    e.group.add(model)
+    if(variant){ const b=new THREE.Box3().setFromObject(model); const h=Math.max(b.max.y-b.min.y,0.001)
+      const sc=1.82/h; model.scale.setScalar(sc); model.position.y=-b.min.y*sc; model.rotation.y=Math.PI }
+    else { // raw model 2.0m centred, faces +Z (toward player under lookAt); scale to 1.8m, feet at y=0
+      model.scale.setScalar(0.9); model.position.y=0.9 }
+    const clonedMats=new Map<string,THREE.Material>()
+    model.traverse(o=>{ const mm=o as THREE.Mesh; if(mm.isMesh&&!Array.isArray(mm.material)){
+      let mt=clonedMats.get(mm.material.uuid)
+      if(!mt){ mt=(mm.material as THREE.MeshStandardMaterial).clone()
+        if((mt as THREE.MeshStandardMaterial).emissive) (mt as THREE.MeshStandardMaterial).emissive.setHex(0x1c1c1c)
+        clonedMats.set(mm.material.uuid,mt) }
+      mm.material=mt } })
+    e.group.add(model); this.mergeModelMeshes(model) // Phase16 draw calls
     e.rifle.rotation.y=Math.PI; e.rifle.position.set(0.18,1.32,0.28)
   }
   private buildViewmodel(){
@@ -237,10 +1072,10 @@ export class Game {
     this.camera.add(this.viewmodel); this.scene.add(this.camera)
     this.muzzle.position.set(0.24,-0.16,-1.5); this.camera.add(this.muzzle)
   }
-  private switchWeapon(i:number){ if(i===this.weaponIdx||this.reloadT>0) return; this.weaponIdx=i
+  private switchWeapon(i:number){ if(!canSwitchWeapon(this.weaponIdx,i,this.reloadT>0)) return; this.weaponIdx=i
     this.viewmodel.children.forEach((c,idx)=>c.visible=idx===i); this.fireCd=Math.max(this.fireCd,0.35) }
   private startReload(){ const w=WEAPONS[this.weaponIdx]
-    if(this.reloadT>0||this.ammo[this.weaponIdx]>=w.mag||this.reserve[this.weaponIdx]<=0) return
+    if(!canStartReload(this.reloadT>0,this.ammo[this.weaponIdx],w.mag,this.reserve[this.weaponIdx])) return
     this.reloadT=w.reloadTime; this.audio.reload() }
 
   private makeSoldier():Enemy{
@@ -266,8 +1101,10 @@ export class Game {
   private spawnObjectiveEnemies(){
     const o=this.mission.objectives[this.objectiveIdx]; if(!o) return
     for(let i=0;i<o.enemies;i++){ const e=this.makeSoldier()
-      e.group.position.set(clamp(o.x+rand(-8,8),-11,11),0,o.z+rand(-7,5))
-      e.home.copy(e.group.position); this.scene.add(e.group); this.enemies.push(e); this.applySoldier(e) }
+      const anchor=this.mission.id===1?MISSION01.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===2?MISSION02.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===3?MISSION03.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===4?MISSION04.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===5?MISSION05.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===6?MISSION06.enemySpawns[this.objectiveIdx]?.[i]:undefined
+      if(anchor) e.group.position.set(anchor.x,(anchor as {y?:number}).y??0,anchor.z)
+      else e.group.position.set(clamp(o.x+rand(-8,8),-11,11),0,o.z+rand(-7,5))
+      { const [px,pz]=pushOutOfBoxes(e.group.position.x,e.group.position.z,this.colliderBoxes(),0.4,0.35,e.group.position.y); e.group.position.x=px; e.group.position.z=pz } e.home.copy(e.group.position); e.group.userData.variant=i%2; this.scene.add(e.group); this.enemies.push(e); this.applySoldier(e) }
   }
   private burst(pos:THREE.Vector3,color:number,count:number,speed:number,life=0.6,size=0.06){
     const geo=new THREE.BufferGeometry(); const arr=new Float32Array(count*3); const v=new Float32Array(count*3)
@@ -299,7 +1136,7 @@ export class Game {
     if(hits.length){ const h=hits[0]; this.tracer(muzzleWorld,h.point)
       let obj:THREE.Object3D|null=h.object; let enemy:Enemy|undefined
       while(obj){ if(obj.userData.enemy){ enemy=obj.userData.enemy as Enemy; break } obj=obj.parent }
-      if(enemy&&enemy.state!=='dead'&&(envDist===null||envDist>=h.distance-0.01)){ const head=h.point.y>1.5
+      if(enemy&&enemy.state!=='dead'&&!shotBlockedByEnv(envDist,h.distance)){ const head=h.point.y>enemy.group.position.y+1.5
         enemy.hp-=damageFalloff(w.damage,h.distance)*(head?2:1); enemy.state='combat'
         this.burst(h.point,0x8a1f1f,10,1.6,0.5); this.hitmark=0.18; this.audio.hit()
         if(enemy.hp<=0) this.killEnemy(enemy)
@@ -307,9 +1144,10 @@ export class Game {
     } else this.tracer(muzzleWorld,origin.clone().add(dir.multiplyScalar(120)))
   }
   private killEnemy(e:Enemy){ e.state='dead'; this.kills++; this.audio.explosion()
-    e.group.rotation.x=-Math.PI/2; e.group.position.y=0.25
+    e.group.rotation.x=-Math.PI/2; e.group.position.y=e.home.y+0.25
     this.burst(e.group.position.clone().add(new THREE.Vector3(0,0.6,0)),0x9a8a70,16,2.2,0.8) }
 
+  private colliderBoxes(){ return this.colliders.filter(c=>c.rx===undefined).map(c=>({minX:c.min.x,maxX:c.max.x,minZ:c.min.z,maxZ:c.max.z,maxY:c.max.y,minY:c.min.y})) }
   private collide(p:THREE.Vector3,r=0.45){
     for(const c of this.colliders){
       if(p.x>c.min.x-r&&p.x<c.max.x+r&&p.z>c.min.z-r&&p.z<c.max.z+r&&p.y-1.6<c.max.y&&p.y>c.min.y){
@@ -333,10 +1171,10 @@ export class Game {
     if(this.keys.has('KeyD'))move.add(right); if(this.keys.has('KeyA'))move.sub(right)
     const moving=move.lengthSq()>0
     if(moving) move.normalize().multiplyScalar(speed)
-    let jumped=false
+    let jumped=false; const jumpPressed=this.jumpEdge.update(this.keys.has('Space'))
     this.physics.advance(dt,()=>{
       this.physics.setMoveVelocity(move.x,move.z)
-      if(this.keys.has('Space')&&!jumped){ jumped=this.physics.jump() } })
+      if(jumpPressed&&!jumped){ jumped=this.physics.jump() } })
     const pp=this.physics.pos(); const eyeH=this.crouch?1.45:1.62
     this.pos.set(pp.x,pp.y+(eyeH-(this.crouch?0.8:0.9)),pp.z)
     this.grounded=this.physics.grounded()
@@ -354,7 +1192,7 @@ export class Game {
     this.fireCd-=dt
     if(this.reloadT>0){ this.reloadT-=dt
       if(this.reloadT<=0){ const w=WEAPONS[this.weaponIdx]
-        const take=Math.min(w.mag-this.ammo[this.weaponIdx],this.reserve[this.weaponIdx])
+        const take=reloadTake(this.ammo[this.weaponIdx],w.mag,this.reserve[this.weaponIdx])
         this.ammo[this.weaponIdx]+=take; this.reserve[this.weaponIdx]-=take } }
     else if(this.mouseDown&&this.fireCd<=0&&(WEAPONS[this.weaponIdx].auto||true)){ this.shoot()
       if(!WEAPONS[this.weaponIdx].auto) this.mouseDown=false }
@@ -366,17 +1204,17 @@ export class Game {
       const p=e.group.position; const toPlayer=eye.clone().sub(p.clone().add(new THREE.Vector3(0,1.4,0)))
       const dist=toPlayer.length()
       if(e.state==='patrol'&&dist<42&&!this.losBlocked(p.clone().add(new THREE.Vector3(0,1.5,0)),eye)) e.state='combat'
-      e.group.lookAt(eye.x,0,eye.z)
+      e.group.lookAt(eye.x,p.y,eye.z)
       if(e.state==='patrol'){ e.walkPhase+=dt*2
-        p.x=e.home.x+Math.sin(e.walkPhase*0.4)*2.4; p.y=Math.abs(Math.sin(e.walkPhase))*0.05; continue }
+        p.x=e.home.x+Math.sin(e.walkPhase*0.4)*2.4; { const [px,pz]=pushOutOfBoxes(p.x,p.z,this.colliderBoxes(),0.4,0.35,e.home.y); p.x=px; p.z=pz } p.y=e.home.y+Math.abs(Math.sin(e.walkPhase))*0.05; continue }
       // combat: keep range, strafe between cover-ish positions
       e.strafeT-=dt; if(e.strafeT<=0){ e.strafeT=rand(1.2,2.6); e.strafeDir=Math.random()<0.5?-1:1 }
       const dir=toPlayer.clone().setY(0).normalize()
       const side=new THREE.Vector3(-dir.z,0,dir.x).multiplyScalar(e.strafeDir)
       const advance=dist>20?1:dist<9?-0.7:0
       p.add(dir.multiplyScalar(advance*2.1*dt)).add(side.multiplyScalar(1.5*dt))
-      p.x=clamp(p.x,-12,12); p.z=clamp(p.z,-90,13); e.walkPhase+=dt*7
-      p.y=Math.abs(Math.sin(e.walkPhase))*0.06
+      p.x=clamp(p.x,-12,12); p.z=clamp(p.z,-90,13); { const [px,pz]=pushOutOfBoxes(p.x,p.z,this.colliderBoxes(),0.4,0.35,e.home.y); p.x=px; p.z=pz } e.walkPhase+=dt*7
+      p.y=e.home.y+Math.abs(Math.sin(e.walkPhase))*0.06
       e.shootCd-=dt
       if(e.shootCd<=0&&dist<55){ e.shootCd=rand(1.1,2.4)
         const from=p.clone().add(new THREE.Vector3(0.18,1.35,0))
@@ -390,18 +1228,33 @@ export class Game {
   private updateObjective(){
     const o=this.mission.objectives[this.objectiveIdx]; if(!o) return
     const alive=this.enemies.filter(e=>e.state!=='dead').length
-    const d=Math.hypot(this.pos.x-o.x,this.pos.z-o.z)
-    if(alive===0&&d<4.5){ this.objectiveIdx++; this.audio.objective(); this.health=Math.min(100,this.health+30)
+    const d=Math.hypot(this.pos.x-o.x,(this.pos.y-1.62)-(o.y??0),this.pos.z-o.z)
+    if(objectiveReady(alive,d)){ this.objectiveIdx++; this.audio.objective(); this.health=Math.min(100,this.health+30)
       this.reserve[0]+=10; this.reserve[1]+=70
       if(this.objectiveIdx>=this.mission.objectives.length){ if(!this.finished){ this.finished=true; document.exitPointerLock(); this.cb.onComplete(this.kills) } }
       else { this.updateMarker(); this.spawnObjectiveEnemies() } }
   }
   private loop=()=>{ if(this.disposed) return; this.raf=requestAnimationFrame(this.loop)
-    const dt=Math.min(0.05,this.clock.getDelta())
-    this.frames++; this.fpsT+=dt; if(this.fpsT>=0.5){ this.fps=Math.round(this.frames/this.fpsT); this.frames=0; this.fpsT=0 }
+    const rawDt=this.clock.getDelta(); const dt=Math.min(0.05,rawDt)
+    if(this.bench&&!this.benchDone&&this.physicsReady&&!this.paused){ this.benchT+=rawDt; if(this.benchT>2) this.benchStats.push(rawDt*1000) // Phase15: 2s warmup (asset load), then real frame ms; old gate gave frames=0 on slow hardware
+      this.yaw=Math.sin(this.benchT*0.35)*0.9; this.keys.add('KeyW')
+      if(this.benchT>=this.benchSec+2){ this.benchDone=true; this.keys.delete('KeyW')
+        this.benchStats.drawCalls=this.renderer.info.render.calls; this.benchStats.triangles=this.renderer.info.render.triangles
+        const sum=this.benchStats.summary(); (window as unknown as {__bench:unknown}).__bench=sum; document.title='BENCH '+JSON.stringify(sum); console.log('BENCH',JSON.stringify(sum)) } }
+    this.frames++; this.fpsT+=rawDt // Phase15/16: HUD FPS from real frame time, not capped dt
+    if(this.fpsT>=0.5){ this.fps=Math.round(this.frames/this.fpsT); this.frames=0; this.fpsT=0 }
     if(!this.paused&&!this.finished&&this.physicsReady){
       this.updatePlayer(dt); this.updateEnemies(dt); this.updateObjective()
       this.marker.rotation.y+=dt*1.4
+      for(const pk of this.pickups){ if(pk.taken) continue; pk.mesh.rotation.y+=dt*1.8
+        pk.mesh.position.y=pk.baseY+0.08+Math.sin(performance.now()*0.004)*0.05
+        if(Math.hypot(this.pos.x-pk.mesh.position.x,this.pos.z-pk.mesh.position.z)<1.4&&Math.abs((this.pos.y-1.62)-pk.baseY)<2){ pk.taken=true; pk.mesh.visible=false
+          if(pk.kind==='mosin') this.reserve[0]+=pk.amount; else this.reserve[1]+=pk.amount
+          this.audio.objective(); this.burst(pk.mesh.position.clone().add(new THREE.Vector3(0,0.7,0)),0xffd34d,14,1.8,0.7) } }
+      if(this.snowPts){ const arr=this.snowPts.geometry.getAttribute('position') as THREE.BufferAttribute
+        for(let i=0;i<arr.count;i++){ let y=arr.getY(i)-dt*1.6; if(y<0.1)y=16; arr.setY(i,y); arr.setX(i,arr.getX(i)+Math.sin(performance.now()*0.001+i)*dt*0.5) } arr.needsUpdate=true }
+      this.smokeCols.forEach((sm,i)=>{ sm.rotation.y+=dt*(0.05+i*0.02); const sc=1+Math.sin(performance.now()*0.003+i*1.7)*0.06; sm.scale.set(sc,1,sc) })
+      this.fireLights.forEach((fl,i)=>{ fl.intensity=12+Math.sin(performance.now()*0.02+i*3)*4+Math.random()*2 })
       for(let i=this.particles.length-1;i>=0;i--){ const pt=this.particles[i]; pt.life-=dt
         const arr=(pt.p.geometry.getAttribute('position') as THREE.BufferAttribute)
         for(let j=0;j<arr.count;j++){ pt.v[j*3+1]-=5*dt
@@ -417,7 +1270,7 @@ export class Game {
         weapon:WEAPONS[this.weaponIdx].name, objective:o?o.text:'Mission complete',
         enemiesLeft:this.enemies.filter(e=>e.state!=='dead').length, kills:this.kills, fps:this.fps,
         hitmark:this.hitmark, damageFlash:this.damageFlash, reloading:this.reloadT>0,
-        distance:o?Math.round(Math.hypot(this.pos.x-o.x,this.pos.z-o.z)):0 })
+        distance:o?Math.round(Math.hypot(this.pos.x-o.x,(this.pos.y-1.62)-(o.y??0),this.pos.z-o.z)):0 })
     }
     this.renderer.render(this.scene,this.camera) }
 }

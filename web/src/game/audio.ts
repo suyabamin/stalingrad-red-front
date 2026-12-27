@@ -4,6 +4,7 @@ export class GameAudio {
   init(){ if(this.ctx) { void this.ctx.resume(); return }
     const AC = window.AudioContext || (window as unknown as {webkitAudioContext:typeof AudioContext}).webkitAudioContext
     this.ctx=new AC(); this.master=this.ctx.createGain(); this.master.gain.value=this.volume; this.master.connect(this.ctx.destination); this.wind() }
+  dispose(){ if(this.ctx){ void this.ctx.close().catch(()=>{}); this.ctx=null; this.master=null } }
   setVolume(v:number){ this.volume=v; if(this.master&&this.ctx) this.master.gain.setValueAtTime(v,this.ctx.currentTime) }
   private noise(dur:number,freq:number,gain:number,type:BiquadFilterType='lowpass'){
     if(!this.ctx||!this.master) return; const c=this.ctx

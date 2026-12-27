@@ -1,36 +1,40 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 const MapReferencePage=lazy(()=>import('./map-reference/MapReferencePage'))
 import { Game, type HudState, type Settings } from './game/Game'
-import { MISSIONS } from './game/data'
+import { MISSIONS, MISSION06 } from './game/data'
+import { parseRoute } from './game/qa'
+import { loadSaveFrom, persistSaveTo, completeMission, type SaveState } from './game/campaign'
+import { RELEASE_SAFE } from './game/release'
 
 type Screen='menu'|'missions'|'settings'|'briefing'|'playing'|'paused'|'complete'|'dead'|'credits'
-const loadSave=()=>{ try{ return JSON.parse(localStorage.getItem('srf-web-save')||'{}') }catch{ return {} } }
 
 export default function App(){
-  if(window.location.pathname==='/map-reference') return <Suspense fallback={<div style={{color:'#f2ead8',padding:20}}>Loading map…</div>}><MapReferencePage/></Suspense>
-  const save=loadSave()
+  if(parseRoute(window.location.pathname,window.location.search).kind==='map') return <Suspense fallback={<div style={{color:'#f2ead8',padding:20}}>Loading map…</div>}><MapReferencePage/></Suspense>
+  const [save]=useState<SaveState>(()=>loadSaveFrom(localStorage))
   const [screen,setScreen]=useState<Screen>('menu')
   const [missionId,setMissionId]=useState(1)
-  const [unlocked,setUnlocked]=useState<number>(save.unlocked||1)
-  const [settings,setSettings]=useState<Settings>(save.settings||{quality:'medium',sensitivity:1,volume:0.8})
+  const [unlocked,setUnlocked]=useState<number>(save.unlocked)
+  const [campaignDone,setCampaignDone]=useState<boolean>(save.campaignDone)
+  const [settings,setSettings]=useState<Settings>(save.settings)
+  const saveRef=useRef(save); saveRef.current={unlocked,campaignDone,settings}
   const [hud,setHud]=useState<HudState|null>(null)
   const [kills,setKills]=useState(0)
   const hostRef=useRef<HTMLDivElement>(null); const gameRef=useRef<Game|null>(null)
   const screenRef=useRef(screen); screenRef.current=screen
 
-  const persist=(u:number,s:Settings)=>localStorage.setItem('srf-web-save',JSON.stringify({unlocked:u,settings:s}))
+  const persist=(next:SaveState)=>{ saveRef.current=next; persistSaveTo(localStorage,next) }
   const stopGame=()=>{ gameRef.current?.dispose(); gameRef.current=null }
   const startMission=(id:number)=>{
     stopGame(); setMissionId(id); setScreen('playing')
     requestAnimationFrame(()=>{ if(!hostRef.current) return
       const g=new Game(hostRef.current,id,settings,{
         onHud:setHud,
-        onComplete:(k)=>{ setKills(k); const u=Math.max(unlocked,Math.min(6,id+1)); setUnlocked(u); persist(u,settings); setScreen('complete') },
+        onComplete:(k)=>{ setKills(k); const next=completeMission(saveRef.current,id); setUnlocked(next.unlocked); setCampaignDone(next.campaignDone); persist(next); setScreen('complete') },
         onDeath:()=>setScreen('dead'),
-        onPause:()=>{ if(screenRef.current==='playing') setScreen('paused') },
+        onPause:()=>{ if(screenRef.current==='playing'){ gameRef.current?.setPaused(true); setScreen('paused') } },
       }); gameRef.current=g; g.start() }) }
-  useEffect(()=>{ const q=new URLSearchParams(location.search).get('mission')
-    if(q) startMission(Math.min(6,Math.max(1,+q||1)))
+  useEffect(()=>{ const r=parseRoute(location.pathname,location.search)
+    if(r.kind==='game'&&r.missionId) startMission(r.missionId)
     return ()=>stopGame() },[]) // eslint-disable-line
   const mission=MISSIONS[missionId-1]
 
@@ -51,16 +55,16 @@ export default function App(){
     </>}
     {screen==='menu'&&<div className="panel menu">
       <div className="kicker">BROWSER FPS · THREE.JS</div><h1>STALINGRAD<br/><span>RED FRONT</span></h1>
-      <p className="sub">Web Edition — six-mission campaign in your browser.</p>
-      <button className="primary" onClick={()=>setScreen('briefing')}>▶ New Campaign</button>
+      <p className="sub">Web Edition — six-mission campaign + Pavlov vertical slice in your browser.</p>
+      <button className="primary" onClick={()=>{setMissionId(1);setScreen('briefing')}}>▶ New Campaign</button>
       <button onClick={()=>setScreen('missions')}>Mission Select</button>
       <button onClick={()=>setScreen('settings')}>Settings</button>
       <button onClick={()=>setScreen('credits')}>Credits</button>
       <button onClick={()=>{window.location.pathname='/map-reference'}}>🗺 Volgograd Map Reference</button>
       <p className="note">Desktop keyboard + mouse recommended. Click a mission, then click the game to capture the mouse.</p></div>}
     {screen==='missions'&&<div className="panel"><h2>Mission Select</h2>
-      {MISSIONS.map(m=><button key={m.id} disabled={m.id>unlocked} onClick={()=>{setMissionId(m.id);setScreen('briefing')}}>
-        {m.id}. {m.title} {m.id>unlocked?'🔒':m.id<unlocked?'✓':''}</button>)}
+      {MISSIONS.map(m=><button key={m.id} disabled={m.id>unlocked&&m.id!==7} onClick={()=>{setMissionId(m.id);setScreen('briefing')}}>
+        {m.id}. {m.title} {m.id===7?'★ slice':m.id>unlocked?'🔒':(m.id<unlocked||(m.id===6&&campaignDone))?'✓':''}</button>)}
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}
     {screen==='briefing'&&<div className="panel"><div className="kicker">MISSION {mission.id}</div><h2>{mission.title}</h2>
       <p>{mission.briefing}</p><h3>Objectives</h3>
@@ -70,14 +74,14 @@ export default function App(){
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}
     {screen==='settings'&&<div className="panel"><h2>Settings</h2>
       <label>Graphics quality
-        <select value={settings.quality} onChange={e=>{const s={...settings,quality:e.target.value as Settings['quality']};setSettings(s);persist(unlocked,s)}}>
+        <select value={settings.quality} onChange={e=>{const s={...settings,quality:e.target.value as Settings['quality']};setSettings(s);persist({...saveRef.current,settings:s})}}>
           <option value="low">Low (UHD 620 safe)</option><option value="medium">Medium</option><option value="high">High</option></select></label>
       <label>Mouse sensitivity {settings.sensitivity.toFixed(1)}
         <input type="range" min="0.4" max="2" step="0.1" value={settings.sensitivity}
-          onChange={e=>{const s={...settings,sensitivity:+e.target.value};setSettings(s);persist(unlocked,s)}}/></label>
+          onChange={e=>{const s={...settings,sensitivity:+e.target.value};setSettings(s);persist({...saveRef.current,settings:s})}}/></label>
       <label>Volume {Math.round(settings.volume*100)}%
         <input type="range" min="0" max="1" step="0.05" value={settings.volume}
-          onChange={e=>{const s={...settings,volume:+e.target.value};setSettings(s);persist(unlocked,s)}}/></label>
+          onChange={e=>{const s={...settings,volume:+e.target.value};setSettings(s);persist({...saveRef.current,settings:s})}}/></label>
       <button onClick={()=>setScreen(screenRef.current==='settings'?'menu':'menu')}>← Back</button></div>}
     {screen==='paused'&&<div className="panel"><h2>Paused</h2>
       <button className="primary" onClick={()=>{setScreen('playing');gameRef.current?.setPaused(false)}}>▶ Resume</button>
@@ -86,7 +90,11 @@ export default function App(){
     {screen==='complete'&&<div className="panel"><h2>Mission Complete ✓</h2>
       <p>{mission.title} secured. Kills: {kills}</p>
       {missionId<6?<button className="primary" onClick={()=>{setMissionId(missionId+1);setScreen('briefing')}}>Next Mission →</button>
-        :<p>🏆 Campaign complete — Stalingrad holds.</p>}
+        :missionId===7?<p>★ Pavlov vertical slice complete.</p>
+        :<><p>🏆 {MISSION06.campaignEnding.title}</p><p>{MISSION06.campaignEnding.text}</p>
+          <button onClick={()=>{stopGame();setScreen('credits')}}>Credits</button>
+          <button onClick={()=>{window.location.pathname='/map-reference'}}>🗺 Volgograd Map Reference</button></>}
+      <button onClick={()=>startMission(missionId)}>↻ Replay Mission</button>
       <button onClick={()=>{stopGame();setScreen('menu')}}>Main Menu</button></div>}
     {screen==='dead'&&<div className="panel"><h2>You fell at Stalingrad</h2>
       <button className="primary" onClick={()=>startMission(missionId)}>Retry Mission</button>
@@ -96,6 +104,10 @@ export default function App(){
       <p>3D assets (CC BY 4.0): "WW2 German Wehrmacht Soldier" by Tactical_Gamer; "City Ruins Environment" by falk lochmann; "low-poly Pz.Kpfw. I Ausf. A" by D_U; "Low Poly Hs-129" by PolyDucky — via Sketchfab, https://creativecommons.org/licenses/by/4.0/</p>
       <p>Environment textures and props: Poly Haven (polyhaven.com), CC0 1.0 — broken brick / cracked concrete / rubble / damaged road / plaster / factory brick / burned ground textures; concrete road barrier, cannon, ammo box, wooden military crate, jerrycan and barrel models.</p>
       <p>Remaining geometry and all audio: original procedural / synthesized for the Web Edition.</p>
+      <p>Map reference: MapLibre GL JS; map data © OpenStreetMap contributors (ODbL 1.0, attribution + share-alike for the derived AOI dataset in assets/osm); tiles/style © OpenFreeMap. Modern Volgograd is a geographic reference only, not the 1942 battlefield.</p>
+      {RELEASE_SAFE
+        ? <p>Release-safe build: owner-uploaded models with licence UNKNOWN are excluded and replaced with original procedural geometry. Panzergrenadier model: CC0 per project integration report. See assets/ASSET_MANIFEST.md.</p>
+        : <p>Owner-uploaded 3D assets integrated at owner instruction (T-34, Panzer IV, pillbox, car wreck, rubble pile, brick wall, lamppost, burning barrel, Red Star Sentinel): licence UNKNOWN — verify source/licence or replace before any commercial or public release. Panzergrenadier model: CC0 per project integration report. See assets/ASSET_MANIFEST.md.</p>}
       <p>Historical framing: missions are labelled INSPIRED / FICTIONAL in their briefings; no fictional event is presented as documented history.</p>
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}
   </div>

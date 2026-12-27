@@ -20,9 +20,10 @@ derivatives in `textures/` (836 KB total): broken_brick_wall (Amal Kumar),
 cracked_concrete_wall, rubble, road_damaged, damaged_plaster, factory_brick,
 burned_ground_01 — diffuse + OpenGL normal, applied to buildings, ground,
 street and rubble with repeat wrapping.
-Props (existing derived GLBs from Poly Haven 1K packages): concrete_road_barrier,
-cannon_01, ammo_box, wooden_military_crate, metal_jerrycan_green, barrel_03
-in `models/` (~2.9 MB), placed along street edges all missions.
+Props (existing derived GLBs from Poly Haven 1K packages) in `models/`
+(~2.9 MB), placed along street edges all missions: `concrete_road_barrier.glb`,
+`cannon_01.glb`, `ammo_box.glb`, `wooden_military_crate.glb`,
+`metal_jerrycan_green.glb`, `barrel_03.glb`.
 
 ## HOLD — not used (license/provenance unresolved)
 | Asset | Reason |
@@ -30,7 +31,7 @@ in `models/` (~2.9 MB), placed along street edges all missions.
 | Mosin-Nagant model (56 MB) | No license.txt in repo |
 | FPS arms rig | No license.txt |
 | Recorded weapon/ambience audio | Exact per-file license not recorded; synthesized audio kept |
-| T-34 / Panzer IV / pillbox / car wreck / red-star sentinel / aircraft downloads | License UNKNOWN in repo audit |
+| Aircraft downloads (Bf 109 / Soviet fighter / Zeppelin) | License UNKNOWN in repo audit; not integrated in web |
 | PPSh-41 (WW2 weapons pack, J.AkioHonda, CC BY 4.0) | License is fine, but the isolated derivative `ppsh_41_prototype.gltf` references external `scene.bin` not present in this sparse clone; integrate when full pack is available |
 | Vefects / Pyrolux VFX packs | Redistribution restrictions; not used |
 
@@ -38,3 +39,34 @@ in `models/` (~2.9 MB), placed along street edges all missions.
 Rigged+animated soldier (current model static), licensed Mosin/PPSh viewmodels,
 Soviet soldier, interior rooms, KTX2 texture compression, LODs.
 No Google Maps imagery or tiles are used.
+
+## Integrated Phase 12 — owner-uploaded assets (owner instruction 2026-12-28)
+Owner explicitly instructed using their uploaded 3D assets in web missions.
+Web copies = optimized derivatives from
+`assets/library/derived/integrated/opt/` (originals untouched), placed in
+every outdoor mission. **Licence warning:** except panzergrenadier (CC0 per
+Godot integration report), these downloads have **licence UNKNOWN** in the
+repo audit (no licence.txt). Integrated for this personal project at owner
+instruction; **verify source/licence or replace before any commercial or
+public release.**
+
+| Web derivative | Size | Usage | Licence |
+|---|---|---|---|
+| `models/t34.glb` | 284 KB | T-34 wreck landmark | UNKNOWN ⚠ |
+| `models/panzer_iv.glb` | 277 KB | Panzer IV wreck landmark | UNKNOWN ⚠ |
+| `models/pillbox.glb` | 177 KB | Pillbox cover landmark | UNKNOWN ⚠ |
+| `models/car_wreck.glb` | 165 KB | Car wreck | UNKNOWN ⚠ |
+| `models/rubble_pile.glb` | 171 KB | Rubble piles | UNKNOWN ⚠ |
+| `models/wall_brick.glb` | 128 KB | Brick wall section | UNKNOWN ⚠ |
+| `models/lamppost.glb` | 68 KB | Lampposts | UNKNOWN ⚠ |
+| `models/barrel_fire.glb` | 82 KB | Burning barrel | UNKNOWN ⚠ |
+| `models/panzergrenadier.glb` | 2.3 MB | Alternate enemy model (every 2nd enemy) | CC0 (Godot report) |
+| `models/red_star_sentinel.glb` | 647 KB | Friendly guard at spawn | UNKNOWN ⚠ |
+
+## Phase 16 — release-safe build (2026-12-28)
+`npm run build:release` excludes the 9 UNKNOWN-licence models above
+(t34, panzer_iv, pillbox, rubble_pile, wall_brick, car_wreck, lamppost,
+barrel_fire, red_star_sentinel) from runtime loading AND from dist/;
+original procedural replacements stand at the same positions.
+`npm run audit:release-safe` verifies exclusion (0 FAIL, 0 WARN).
+Default build is unchanged (owner instruction, warning above stands).

@@ -1,0 +1,84 @@
+// Phase 15 — campaign progression + save persistence, pure and testable.
+// App.tsx uses these helpers so the simulated full playthrough in
+// campaign.test.ts exercises the real unlock/save rules, not a copy.
+import { MISSIONS } from './data'
+import { nextUnlock, objectiveReady } from './qa'
+
+export interface SaveSettings { quality: 'low' | 'medium' | 'high'; sensitivity: number; volume: number }
+export interface SaveState { unlocked: number; campaignDone: boolean; settings: SaveSettings }
+export const SAVE_KEY = 'srf-web-save'
+export const LEGACY_DONE_KEY = 'srf-web-campaign-done'
+export const DEFAULT_SETTINGS: SaveSettings = { quality: 'medium', sensitivity: 1, volume: 0.8 }
+
+const clampNum = (v: unknown, a: number, b: number, fallback: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : fallback
+
+/** Parse + sanitize a stored save. Corrupt/out-of-range values fall back
+ * safely; the legacy separate campaign-done key is migrated in. */
+export function parseSave(raw: string | null, legacyDone: string | null = null): SaveState {
+  let parsed: Record<string, unknown> = {}
+  try { parsed = JSON.parse(raw || '{}') as Record<string, unknown> } catch { parsed = {} }
+  const s = (parsed.settings ?? {}) as Record<string, unknown>
+  const campaignDone = parsed.campaignDone === true || legacyDone === '1'
+  return {
+    // completing the campaign implies every mission is unlocked
+    unlocked: campaignDone ? 6 : Math.trunc(clampNum(parsed.unlocked, 1, 6, 1)),
+    campaignDone,
+    settings: {
+      quality: s.quality === 'low' || s.quality === 'high' ? s.quality : 'medium',
+      sensitivity: clampNum(s.sensitivity, 0.4, 2, DEFAULT_SETTINGS.sensitivity),
+      volume: clampNum(s.volume, 0, 1, DEFAULT_SETTINGS.volume),
+    },
+  }
+}
+
+export const serializeSave = (save: SaveState): string => JSON.stringify(save)
+
+export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
+export function loadSaveFrom(storage: StorageLike): SaveState {
+  return parseSave(storage.getItem(SAVE_KEY), storage.getItem(LEGACY_DONE_KEY))
+}
+export function persistSaveTo(storage: StorageLike, save: SaveState): void {
+  storage.setItem(SAVE_KEY, serializeSave(save))
+  if (save.campaignDone) storage.setItem(LEGACY_DONE_KEY, '1')
+}
+
+/** Apply a mission completion to a save (unlock next; M6 sets ending). */
+export function completeMission(save: SaveState, missionId: number): SaveState {
+  return {
+    ...save,
+    unlocked: nextUnlock(save.unlocked, missionId),
+    campaignDone: save.campaignDone || missionId === 6,
+  }
+}
+
+export interface PlaythroughStep {
+  missionId: number; title: string; objectives: number; enemies: number
+  unlockedAfter: number; campaignDoneAfter: boolean
+}
+
+/** Simulated full campaign playthrough M1→M6: for every objective the
+ * player must clear its enemies and reach the marker (objectiveReady),
+ * exactly the gate Game.ts applies. Throws if a mission is locked when
+ * reached or an objective can never become ready. */
+export function simulateCampaign(start: SaveState = parseSave(null)): { steps: PlaythroughStep[]; save: SaveState; totalEnemies: number } {
+  let save = start
+  const steps: PlaythroughStep[] = []
+  let totalEnemies = 0
+  for (const mission of MISSIONS.filter(m => m.id <= 6)) {
+    if (mission.id > save.unlocked) throw new Error(`Mission ${mission.id} locked (unlocked=${save.unlocked})`)
+    let enemies = 0
+    for (const objective of mission.objectives) {
+      enemies += objective.enemies
+      // gate: not ready while enemies alive or marker far; ready when cleared + at marker
+      if (objectiveReady(objective.enemies, 0)) throw new Error(`objective ready with enemies alive: ${objective.text}`)
+      if (objectiveReady(0, 99)) throw new Error(`objective ready from far away: ${objective.text}`)
+      if (!objectiveReady(0, 0)) throw new Error(`objective never ready: ${objective.text}`)
+    }
+    totalEnemies += enemies
+    save = completeMission(save, mission.id)
+    steps.push({ missionId: mission.id, title: mission.title, objectives: mission.objectives.length, enemies, unlockedAfter: save.unlocked, campaignDoneAfter: save.campaignDone })
+  }
+  if (!save.campaignDone) throw new Error('campaign ending not reached after Mission 6')
+  return { steps, save, totalEnemies }
+}

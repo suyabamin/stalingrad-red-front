@@ -1,0 +1,72 @@
+{
+  "phase": "Phase 3 — OSM AOI data pipeline",
+  "generatedAt": "2026-12-27T17:42:12.679Z",
+  "source": "Overpass API https://overpass-api.de/api/interpreter (single small-bbox query, no tile scraping)",
+  "licence": "© OpenStreetMap contributors, ODbL 1.0 — attribution + share-alike for this derived database",
+  "aoi": {
+    "south": 48.698,
+    "west": 44.498,
+    "north": 48.718,
+    "east": 44.528,
+    "centre": [
+      48.708,
+      44.513
+    ],
+    "approxSizeKm": "2.2 x 2.2"
+  },
+  "osmTimestamp": "2026-12-27T17:40:36Z",
+  "elementsReturned": 4407,
+  "skippedUnclassifiedOrNoGeometry": 10,
+  "files": {
+    "buildings": {
+      "file": "buildings.geojson",
+      "features": 1162,
+      "bytes": 588299,
+      "geometryTypes": {
+        "Polygon": 1160,
+        "MultiPolygon": 2
+      }
+    },
+    "roads": {
+      "file": "roads.geojson",
+      "features": 2368,
+      "bytes": 753412,
+      "geometryTypes": {
+        "LineString": 2368
+      }
+    },
+    "railways": {
+      "file": "railways.geojson",
+      "features": 182,
+      "bytes": 91736,
+      "geometryTypes": {
+        "LineString": 182
+      }
+    },
+    "waterways": {
+      "file": "waterways.geojson",
+      "features": 6,
+      "bytes": 17793,
+      "geometryTypes": {
+        "Polygon": 3,
+        "LineString": 2,
+        "MultiPolygon": 1
+      }
+    },
+    "landuse": {
+      "file": "landuse.geojson",
+      "features": 679,
+      "bytes": 296380,
+      "geometryTypes": {
+        "Polygon": 673,
+        "LineString": 5,
+        "MultiPolygon": 1
+      }
+    }
+  },
+  "limitations": [
+    "Modern OSM data, not 1942 Stalingrad.",
+    "Relation multipolygons simplified: outer rings only, inner holes dropped.",
+    "Building heights only where OSM has height/building:levels tags."
+  ]
+}

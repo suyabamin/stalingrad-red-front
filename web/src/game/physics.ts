@@ -6,7 +6,7 @@ export const PLAYER = { standHeight: 1.8, crouchHeight: 1.6, radius: 0.3 }
 // Rapier capsule takes half-height of the cylindrical section: total = 2*(halfHeight+radius)
 export const halfHeightFor = (total: number) => total / 2 - PLAYER.radius
 
-export interface BoxDef { x: number; y: number; z: number; w: number; h: number; d: number }
+export interface BoxDef { x: number; y: number; z: number; w: number; h: number; d: number; rx?: number }
 
 export class Physics {
   world!: RAPIER.World
@@ -27,7 +27,9 @@ export class Physics {
     const ground = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.5, -45))
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(120, 0.5, 140), ground)
     for (const b of boxes) {
-      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(b.x, b.y, b.z))
+      const desc = RAPIER.RigidBodyDesc.fixed().setTranslation(b.x, b.y, b.z)
+      if (b.rx) desc.setRotation({ x: Math.sin(b.rx / 2), y: 0, z: 0, w: Math.cos(b.rx / 2) }) // stair ramp
+      const body = this.world.createRigidBody(desc)
       this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.w / 2, b.h / 2, b.d / 2), body)
     }
     this.player = this.world.createRigidBody(

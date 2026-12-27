@@ -1,1 +1,1 @@
-{"framework":"vite","buildCommand":"npm run build","outputDirectory":"dist","installCommand":"npm ci"}
+{"buildCommand":"npm run build","framework":"vite","headers":[{"headers":[{"key":"Cache-Control","value":"public, max-age=86400"}],"source":"/assets/(.*)"}],"installCommand":"npm ci","outputDirectory":"dist","rewrites":[{"destination":"/index.html","source":"/(.*)"}]}
