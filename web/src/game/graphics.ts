@@ -9,13 +9,13 @@ export interface MissionLook {
   exposure: number; shadowExtent: number; dust: number; clouds: number
 }
 export const MISSION_LOOKS: Record<string, MissionLook> = {
-  river:        { skyTop:0x9fc2da, skyHorizon:0xd8e2da, fog:0xc2d0c8, fogNear:46, fogFar:240, sun:0xffe7c4, sunIntensity:2.9, sunPos:[55,38,-30], hemiSky:0xcfe0ec, hemiGround:0x57503e, hemiIntensity:0.95, exposure:1.16, shadowExtent:62, dust:140, clouds:10 },
-  streets:      { skyTop:0xaec4d2, skyHorizon:0xcfd0c2, fog:0xbfc2b2, fogNear:38, fogFar:215, sun:0xffebce, sunIntensity:2.6, sunPos:[42,58,28],  hemiSky:0xc2d2de, hemiGround:0x60543f, hemiIntensity:1.0,  exposure:1.14, shadowExtent:58, dust:220, clouds:8 },
-  house:        { skyTop:0x9db4c2, skyHorizon:0xbcc4ba, fog:0xadb6ac, fogNear:32, fogFar:195, sun:0xffe3bc, sunIntensity:2.35,sunPos:[35,52,20],  hemiSky:0xb4c8d4, hemiGround:0x554b39, hemiIntensity:1.1,  exposure:1.18, shadowExtent:52, dust:320, clouds:6 },
-  factory:      { skyTop:0xa8b8c0, skyHorizon:0xc6bba6, fog:0xb7ab96, fogNear:36, fogFar:210, sun:0xffdfb2, sunIntensity:2.7, sunPos:[-48,44,-20],hemiSky:0xbecdd2, hemiGround:0x594d3c, hemiIntensity:0.95, exposure:1.15, shadowExtent:60, dust:300, clouds:7 },
-  encirclement: { skyTop:0xbcd4e6, skyHorizon:0xe2eaec, fog:0xd6e0e0, fogNear:48, fogFar:255, sun:0xfff3dc, sunIntensity:2.8, sunPos:[60,34,10],  hemiSky:0xdceaf4, hemiGround:0x969a90, hemiIntensity:1.1,  exposure:1.12, shadowExtent:66, dust:90,  clouds:12 },
-  final:        { skyTop:0xb8a2ac, skyHorizon:0xecc9a0, fog:0xd6b996, fogNear:40, fogFar:230, sun:0xffd09a, sunIntensity:3.1, sunPos:[-58,26,-45],hemiSky:0xd4c2b2, hemiGround:0x60503e, hemiIntensity:0.9,  exposure:1.19, shadowExtent:62, dust:200, clouds:9 },
-  pavlov:       { skyTop:0xa8c0ce, skyHorizon:0xd0d4c0, fog:0xbec2b0, fogNear:38, fogFar:220, sun:0xffe6c0, sunIntensity:2.75,sunPos:[48,50,24],  hemiSky:0xc4d6e2, hemiGround:0x5c5340, hemiIntensity:1.0,  exposure:1.16, shadowExtent:58, dust:240, clouds:8 },
+  river:        { skyTop:0x7fb0cc, skyHorizon:0xcfe0dc, fog:0xaec6c4, fogNear:46, fogFar:240, sun:0xffe7c4, sunIntensity:2.9, sunPos:[55,38,-30], hemiSky:0xcfe0ec, hemiGround:0x57503e, hemiIntensity:0.95, exposure:1.16, shadowExtent:62, dust:140, clouds:10 },
+  streets:      { skyTop:0xa8b6bc, skyHorizon:0xd8cdb4, fog:0xc4bda6, fogNear:38, fogFar:215, sun:0xffebce, sunIntensity:2.6, sunPos:[42,58,28],  hemiSky:0xc2d2de, hemiGround:0x60543f, hemiIntensity:1.0,  exposure:1.14, shadowExtent:58, dust:220, clouds:8 },
+  house:        { skyTop:0x8aa39a, skyHorizon:0xb4beb0, fog:0x9aa894, fogNear:32, fogFar:195, sun:0xffe3bc, sunIntensity:2.35,sunPos:[35,52,20],  hemiSky:0xb4c8d4, hemiGround:0x554b39, hemiIntensity:1.1,  exposure:1.18, shadowExtent:52, dust:320, clouds:6 },
+  factory:      { skyTop:0x9aa4a8, skyHorizon:0xd8b490, fog:0xbe9c78, fogNear:36, fogFar:210, sun:0xffdfb2, sunIntensity:2.7, sunPos:[-48,44,-20],hemiSky:0xbecdd2, hemiGround:0x594d3c, hemiIntensity:0.95, exposure:1.15, shadowExtent:60, dust:300, clouds:7 },
+  encirclement: { skyTop:0xa9cbe8, skyHorizon:0xeaf2f4, fog:0xdce8ec, fogNear:48, fogFar:255, sun:0xfff3dc, sunIntensity:2.8, sunPos:[60,34,10],  hemiSky:0xdceaf4, hemiGround:0x969a90, hemiIntensity:1.1,  exposure:1.12, shadowExtent:66, dust:90,  clouds:12 },
+  final:        { skyTop:0xa8849a, skyHorizon:0xf2c184, fog:0xdca87e, fogNear:40, fogFar:230, sun:0xffd09a, sunIntensity:3.1, sunPos:[-58,26,-45],hemiSky:0xd4c2b2, hemiGround:0x60503e, hemiIntensity:0.9,  exposure:1.19, shadowExtent:62, dust:200, clouds:9 },
+  pavlov:       { skyTop:0x94b4c8, skyHorizon:0xd4d8bc, fog:0xb8c0a4, fogNear:38, fogFar:220, sun:0xffe6c0, sunIntensity:2.75,sunPos:[48,50,24],  hemiSky:0xc4d6e2, hemiGround:0x5c5340, hemiIntensity:1.0,  exposure:1.16, shadowExtent:58, dust:240, clouds:8 },
 }
 export function lookFor(theme: string): MissionLook {
   return MISSION_LOOKS[theme] ?? MISSION_LOOKS.streets
@@ -63,3 +63,60 @@ export const WINDOW_GLASS=0x35485a
 export const WINDOW_BROKEN=0x222a30
 /** Phase24 viewmodel lighting: warm fill + cool rim, cheap point lights. */
 export function viewmodelLights(){ return { fill:0.85, rim:0.5 } }
+
+/** Phase25 ground depth: each battlefield gets a distinct ground
+ *  surface recipe — wet mud, cracked concrete pavement, rubble,
+ *  snow — instead of one flat tinted plane everywhere. Pure data. */
+export type GroundKind='mud'|'concrete'|'rubble'|'snow'|'ash'
+export interface GroundProfile{
+  base:string; baseTint:number; normalScale:number; roughness:number
+  patches:{kind:GroundKind;count:number}[]
+  /** edge terrain undulation amplitude (m); 0 = flat interior */
+  relief:number
+}
+export function groundProfile(theme:string):GroundProfile{
+  const P:Record<string,GroundProfile>={
+    river:{base:'burned_ground_01',baseTint:0x8a7a60,normalScale:1.35,roughness:0.82,relief:0.55,
+      patches:[{kind:'mud',count:46},{kind:'rubble',count:34},{kind:'ash',count:18}]},
+    streets:{base:'rubble',baseTint:0xa89070,normalScale:1.3,roughness:0.95,relief:0.35,
+      patches:[{kind:'concrete',count:64},{kind:'rubble',count:44},{kind:'ash',count:22},{kind:'mud',count:14}]},
+    house:{base:'rubble',baseTint:0x85755e,normalScale:1.25,roughness:0.96,relief:0.18,
+      patches:[{kind:'concrete',count:36},{kind:'rubble',count:40},{kind:'ash',count:16}]},
+    factory:{base:'rubble',baseTint:0xa08a6c,normalScale:1.4,roughness:0.9,relief:0.3,
+      patches:[{kind:'concrete',count:72},{kind:'ash',count:30},{kind:'rubble',count:36},{kind:'mud',count:16}]},
+    encirclement:{base:'rubble',baseTint:0xdde4e4,normalScale:0.7,roughness:0.92,relief:0.7,
+      patches:[{kind:'snow',count:70},{kind:'mud',count:26},{kind:'rubble',count:20}]},
+    final:{base:'burned_ground_01',baseTint:0x8f7a5e,normalScale:1.45,roughness:0.94,relief:0.85,
+      patches:[{kind:'ash',count:40},{kind:'rubble',count:48},{kind:'mud',count:18}]},
+    pavlov:{base:'rubble',baseTint:0xa89070,normalScale:1.3,roughness:0.95,relief:0.35,
+      patches:[{kind:'concrete',count:58},{kind:'rubble',count:42},{kind:'ash',count:20}]},
+  }
+  return P[theme]??P.streets
+}
+/** Phase25 instanced ground-detail counts per quality tier. */
+export function groundDetailCounts(quality:'low'|'medium'|'high'){
+  return quality==='high'
+    ? {patchScale:1,mounds:64,contact:110}
+    : quality==='medium'
+      ? {patchScale:0.65,mounds:42,contact:72}
+      : {patchScale:0.35,mounds:22,contact:38}
+}
+/** Phase25: a prop of height h sits grounded when its centre is at
+ *  most h/2 above the surface (sunk a little reads as settled). */
+export function groundedY(height:number,sink=0.18){ return height/2*(1-sink) }
+
+/** Phase26 mission identity: owner said every mission environment
+ *  looked the same. Each theme now has a signature prop kind,
+ *  accent palette and weather/atmosphere note, on top of its
+ *  distinct look (sky/fog/sun) and ground recipe (Phase25). */
+export interface EnvIdentity{ signature:string; accent:number; secondary:number; weather:string; skyline:number }
+export const ENV_IDENTITY:Record<string,EnvIdentity>={
+  river:{signature:'reedbed',accent:0x5c7040,secondary:0x7d94a4,weather:'river mist',skyline:0x5f6d72},
+  streets:{signature:'signboard',accent:0x9a4a34,secondary:0x3f6d6a,weather:'street dust',skyline:0x6d6258},
+  house:{signature:'furniture',accent:0x7a5a3a,secondary:0x8a9a7c,weather:'interior dust',skyline:0x5d665c},
+  factory:{signature:'coalpile',accent:0x2e2a28,secondary:0xb05a2c,weather:'factory smoke',skyline:0x4c423c},
+  encirclement:{signature:'iceshard',accent:0xbcd8e4,secondary:0xe8f0f2,weather:'blowing snow',skyline:0x8fa4ae},
+  final:{signature:'banner',accent:0x9a1f1f,secondary:0x6d5a4a,weather:'ash fall',skyline:0x5c4a42},
+  pavlov:{signature:'lamp',accent:0x3f6d5a,secondary:0xc8b88a,weather:'square haze',skyline:0x66705e},
+}
+export function identityFor(theme:string){ return ENV_IDENTITY[theme]??ENV_IDENTITY.streets }

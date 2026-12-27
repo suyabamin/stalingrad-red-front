@@ -9,7 +9,7 @@ import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
-import { lookFor, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights } from './graphics'
+import { lookFor, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty }
@@ -89,7 +89,8 @@ export class Game {
       for(const [x,z,w,d] of [[-9.5,-52,3.4,6.4],[9.5,-66,3.4,6.4],[-10,-30,3,3],[10,-24,2.2,4.4]] as const)
         this.colliders.push({min:new THREE.Vector3(x-w/2,0,z-d/2),max:new THREE.Vector3(x+w/2,2.4,z+d/2)}) }
     this.audio.setAmbience(presentationFor(missionId).ambience); this.buildInteractables(); this.buildViewmodel();
-    { const wp=+new URLSearchParams(location.search).get('weapon')! // ?weapon=2..4 start weapon (testing)
+    { const pp=parseFloat(new URLSearchParams(location.search).get('pitch')||''); if(!Number.isNaN(pp)) this.pitch=clamp(pp,-1.2,1.2) // ?pitch=-0.4 low-angle view (testing/screenshots)
+      const wp=+new URLSearchParams(location.search).get('weapon')! // ?weapon=2..4 start weapon (testing)
       if(wp>=2&&wp<=WEAPONS.length){ this.weaponIdx=wp-1
         this.viewmodel.children.forEach((c,i)=>c.visible=i===this.weaponIdx) } } this.buildSquad(); this.buildAA(); this.spawnObjectiveEnemies(); this.saveCheckpoint(); void this.loadAssets()
     const boxes:BoxDef[]=this.colliders.map(c=>c.rx!==undefined?{x:c.cx!,y:c.cy!,z:c.cz!,w:c.w!,h:c.h!,d:c.d!,rx:c.rx}:{x:(c.min.x+c.max.x)/2,y:(c.min.y+c.max.y)/2,z:(c.min.z+c.max.z)/2,w:c.max.x-c.min.x,h:c.max.y-c.min.y,d:c.max.z-c.min.z})
@@ -109,7 +110,7 @@ export class Game {
     for(const t of this.timers) window.clearTimeout(t); this.timers.clear()
     this.renderer.domElement.removeEventListener('contextmenu',this.onCtx)
     for(const m of this.texCache.values()){ m.map?.dispose(); m.normalMap?.dispose() } this.texCache.clear()
-    for(const m of this.matCache.values()) m.dispose(); this.matCache.clear(); this.grungeTex?.dispose()
+    for(const m of this.matCache.values()) m.dispose(); this.matCache.clear(); this.grungeTex?.dispose(); this.contactTex?.dispose()
     removeEventListener('keydown',this.onKeyDown); removeEventListener('keyup',this.onKeyUp)
     removeEventListener('mousemove',this.onMouseMove); removeEventListener('resize',this.onResize)
     removeEventListener('mouseup',this.onMouseUp); document.removeEventListener('pointerlockchange',this.onLockChange)
@@ -137,12 +138,12 @@ export class Game {
     const m=new THREE.MeshStandardMaterial({color,map:this.grunge(),roughness:rough,metalness:rough<0.6?0.35:0.02,envMapIntensity:0.55})
     this.matCache.set(key,m); return m }
   // Poly Haven CC0 textures (512px derivatives in public/assets/textures)
-  private texMat(name:string,rx=2,ry=2,tint=0xffffff){
-    const key=`${name}|${rx}|${ry}|${tint}`; const hit=this.texCache.get(key); if(hit) return hit
+  private texMat(name:string,rx=2,ry=2,tint=0xffffff,normalScale=1.05,roughness=0.94){
+    const key=`${name}|${rx}|${ry}|${tint}|${normalScale}|${roughness}`; const hit=this.texCache.get(key); if(hit) return hit
     const load=(suffix:string,srgb:boolean)=>{ const t=new THREE.TextureLoader().load(`assets/textures/${name}_${suffix}_512.jpg`)
       t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())
       if(srgb) t.colorSpace=THREE.SRGBColorSpace; return t }
-    const m=new THREE.MeshStandardMaterial({map:load('diff',true),normalMap:load('nor_gl',false),normalScale:new THREE.Vector2(1.05,1.05),color:tint,roughness:0.94,metalness:0.0,envMapIntensity:0.5})
+    const m=new THREE.MeshStandardMaterial({map:load('diff',true),normalMap:load('nor_gl',false),normalScale:new THREE.Vector2(normalScale,normalScale),color:tint,roughness,metalness:0.0,envMapIntensity:0.5})
     this.texCache.set(key,m); return m }
   private box(x:number,y:number,z:number,w:number,h:number,d:number,color:number,collide=true,ry=0,matOverride?:THREE.Material){
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matOverride??this.mat(color))
@@ -174,8 +175,20 @@ export class Game {
     sun.target.position.set(0,0,-45); this.scene.add(sun.target)
     this.scene.add(sun); this.scene.add(new THREE.HemisphereLight(look.hemiSky,look.hemiGround,look.hemiIntensity))
     this.addSkyDetail(rnd,look.clouds); this.addDetailScatter(rnd)
-    const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,260),this.texMat(m.theme==='river'?'burned_ground_01':'rubble',18,22,groundTint(m.theme)))
+    // Phase25: ground surface recipe per theme + gentle relief
+    // undulation outside the play corridor (flat where gameplay is,
+    // so colliders/props never float) for terrain depth at low angle.
+    const gp=groundProfile(m.theme)
+    const gGeo=new THREE.PlaneGeometry(220,260,56,64)
+    { const pa=gGeo.getAttribute('position') as THREE.BufferAttribute
+      for(let i=0;i<pa.count;i++){ const gx=pa.getX(i), gy=pa.getY(i)
+        const edge=Math.min(1,Math.max(0,(Math.abs(gx)-15)/34))
+        const h=(Math.sin(gx*0.16+gy*0.11)+Math.sin(gx*0.05-gy*0.23+1.7)*1.6+Math.sin((gx+gy)*0.31)*0.5)
+        pa.setZ(i,h*gp.relief*edge) }
+      gGeo.computeVertexNormals() }
+    const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,18,22,gp.baseTint,gp.normalScale,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',1,20,roadTint()))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -253,6 +266,113 @@ export class Game {
   }
   private updateMarker(){ const o=this.mission.objectives[this.objectiveIdx]; if(o) this.marker.position.set(o.x,(o.y??0)+3.5,o.z) }
 
+
+
+  // Phase26 mission identity: one signature instanced prop kind per
+  // battlefield (reedbed / signboards / furniture / coal piles /
+  // ice shards / banners / square lamps) in its accent palette, so
+  // missions no longer read as the same environment re-tinted.
+  private addEnvIdentity(rnd:()=>number){
+    const id=identityFor(this.mission.theme)
+    const n=this.settings.quality==='high'?56:this.settings.quality==='medium'?38:20
+    const geo=id.signature==='reedbed'?new THREE.CylinderGeometry(0.03,0.09,2.4,5)
+      :id.signature==='signboard'?new THREE.BoxGeometry(1.5,0.85,0.08)
+      :id.signature==='furniture'?new THREE.BoxGeometry(1.25,0.75,0.65)
+      :id.signature==='coalpile'?new THREE.ConeGeometry(1.25,1.15,9)
+      :id.signature==='iceshard'?new THREE.ConeGeometry(0.34,1.7,6)
+      :id.signature==='banner'?new THREE.BoxGeometry(0.08,2.9,0.95)
+      :new THREE.SphereGeometry(0.34,10,8) // lamp globe
+    const mat=id.signature==='lamp'
+      ?new THREE.MeshStandardMaterial({color:id.secondary,emissive:0xffca7a,emissiveIntensity:0.55,roughness:0.5})
+      :id.signature==='iceshard'
+        ?new THREE.MeshStandardMaterial({color:id.accent,roughness:0.25,metalness:0.05,envMapIntensity:0.9,transparent:true,opacity:0.92})
+        :this.mat(id.accent,0.9)
+    const im=new THREE.InstancedMesh(geo,mat,n)
+    const m4=new THREE.Matrix4(),e=new THREE.Euler(),qt=new THREE.Quaternion(),pv=new THREE.Vector3(),sc=new THREE.Vector3()
+    const h=id.signature==='reedbed'?2.4:id.signature==='banner'?2.9:id.signature==='iceshard'?1.7
+      :id.signature==='coalpile'?1.15:id.signature==='signboard'?0.85:id.signature==='furniture'?0.75:0.68
+    for(let i=0;i<n;i++){
+      const side=rnd()<0.5?-1:1
+      // lamps/banners/signboards stand taller on posts at the edges;
+      // the rest settle on the ground via groundedY (never float)
+      const lift=id.signature==='lamp'?3.1:id.signature==='signboard'?2.3:0
+      pv.set(side*(6.4+rnd()*6.2),groundedY(h,0.22)+lift,7-rnd()*98)
+      e.set((rnd()-0.5)*0.22,rnd()*Math.PI,(rnd()-0.5)*0.22); qt.setFromEuler(e)
+      const k=0.75+rnd()*0.8; sc.set(k,k,k); m4.compose(pv,qt,sc); im.setMatrixAt(i,m4) }
+    im.instanceMatrix.needsUpdate=true; im.castShadow=true; im.receiveShadow=true; this.scene.add(im)
+    // secondary accent band: flat colour markers low on both edges
+    const band=new THREE.InstancedMesh(new THREE.BoxGeometry(2.4,0.5,0.24),this.mat(id.secondary,0.92),Math.round(n/2))
+    for(let i=0;i<Math.round(n/2);i++){ const side=i%2?1:-1
+      pv.set(side*(11.6+rnd()*1.6),groundedY(0.5,0.15),6-rnd()*96)
+      e.set(0,(rnd()-0.5)*0.5,0); qt.setFromEuler(e); sc.set(1,1,1); m4.compose(pv,qt,sc); band.setMatrixAt(i,m4) }
+    band.instanceMatrix.needsUpdate=true; band.castShadow=true; band.receiveShadow=true; this.scene.add(band)
+  }
+
+  // Phase25 ground depth: instanced surface patches (wet mud /
+  // concrete pavement slabs / rubble / snow drifts / ash), angular
+  // rubble-mound silhouettes along the edges, and radial-gradient
+  // contact-shadow discs under scatter props so nothing floats.
+  // One instanced draw per kind; no colliders; corridor kept clear
+  // of tall pieces (patches are flat, mounds sit at |x|>6).
+  private contactTex?:THREE.CanvasTexture
+  private contactShadowTex(){ if(this.contactTex) return this.contactTex
+    const c=document.createElement('canvas'); c.width=c.height=128
+    const g=c.getContext('2d')!; const grad=g.createRadialGradient(64,64,6,64,64,62)
+    grad.addColorStop(0,'rgba(12,10,8,0.62)'); grad.addColorStop(0.55,'rgba(12,10,8,0.34)'); grad.addColorStop(1,'rgba(12,10,8,0)')
+    g.fillStyle=grad; g.fillRect(0,0,128,128)
+    const t=new THREE.CanvasTexture(c); this.contactTex=t; return t }
+  private addGroundDepth(rnd:()=>number){
+    const gp=groundProfile(this.mission.theme), gc=groundDetailCounts(this.settings.quality)
+    const m4=new THREE.Matrix4(), e=new THREE.Euler(), qt=new THREE.Quaternion(), pv=new THREE.Vector3(), sc=new THREE.Vector3()
+    const inst=(geo:THREE.BufferGeometry,mat:THREE.Material,count:number,place:(i:number)=>void,shadow=false)=>{
+      if(count<=0) return
+      const im=new THREE.InstancedMesh(geo,mat,count)
+      for(let i=0;i<count;i++){ place(i); qt.setFromEuler(e); m4.compose(pv,qt,sc); im.setMatrixAt(i,m4) }
+      im.instanceMatrix.needsUpdate=true; im.receiveShadow=true; im.castShadow=shadow; this.scene.add(im) }
+    const snowY=this.mission.theme==='encirclement'?0.045:0.02
+    for(const patch of gp.patches){
+      const n=Math.round(patch.count*gc.patchScale)
+      if(patch.kind==='concrete'){ // pavement slabs with gaps, slight tilt/settling
+        inst(new THREE.BoxGeometry(1.9,0.09,1.9),this.texMat('cracked_concrete_wall',1,1,0xcac0ae,1.25,0.92),n,()=>{
+          const side=rnd()<0.5?-1:1
+          pv.set(side*(5.6+rnd()*6.4),groundedY(0.09,0.25),8-rnd()*100)
+          e.set((rnd()-0.5)*0.05,rnd()*0.35,(rnd()-0.5)*0.05); const k=0.8+rnd()*0.9; sc.set(k,1,k) },true)
+      } else if(patch.kind==='snow'){ // smooth drifts, half-sunk domes
+        inst(new THREE.SphereGeometry(1,12,8),new THREE.MeshStandardMaterial({color:0xe8eef0,roughness:0.88,envMapIntensity:0.35}),n,()=>{
+          pv.set((rnd()-0.5)*27,snowY,8-rnd()*100); e.set(0,rnd()*Math.PI,0)
+          sc.set(1.4+rnd()*2.6,0.32+rnd()*0.4,1+rnd()*1.8) },true)
+      } else if(patch.kind==='mud'){ // dark wet mud, low roughness sheen
+        inst(new THREE.CircleGeometry(1,16),new THREE.MeshStandardMaterial({color:0x5d4a34,roughness:0.38,metalness:0.05,envMapIntensity:0.9}),n,()=>{
+          pv.set((rnd()-0.5)*24,0.028,8-rnd()*100); e.set(-Math.PI/2,0,rnd()*Math.PI)
+          sc.set(0.9+rnd()*2,0.6+rnd()*1.2,1) })
+      } else if(patch.kind==='ash'){ // pale ash / scorched dust
+        inst(new THREE.CircleGeometry(1,14),new THREE.MeshStandardMaterial({color:0x9a9184,roughness:1,transparent:true,opacity:0.75,depthWrite:false}),n,()=>{
+          pv.set((rnd()-0.5)*24,0.032,8-rnd()*100); e.set(-Math.PI/2,0,rnd()*Math.PI)
+          sc.set(1+rnd()*2.4,0.7+rnd()*1.4,1) })
+      } else { // rubble patches: flattened angular chunks, settled in
+        inst(new THREE.DodecahedronGeometry(0.5),this.texMat('rubble',1,1,0xb4a48c,1.35,0.97),n,()=>{
+          const side=rnd()<0.5?-1:1, k=0.7+rnd()*1.5
+          pv.set(side*(4.8+rnd()*7.6),groundedY(k*0.62,0.45),8-rnd()*100)
+          e.set(rnd()*0.6,rnd()*Math.PI,rnd()*0.6); sc.set(k,k*0.62,k) },true)
+      }
+    }
+    // rubble-mound silhouettes: bigger angular piles at the edges
+    inst(new THREE.DodecahedronGeometry(1),this.texMat('rubble',2,1,0xa89880,1.4,0.97),gc.mounds,()=>{
+      const side=rnd()<0.5?-1:1, k=0.7+rnd()*1.25
+      pv.set(side*(8.4+rnd()*5.4),groundedY(k*0.85,0.5),8-rnd()*100)
+      e.set(rnd()*0.5,rnd()*Math.PI,rnd()*0.5); sc.set(k,k*0.85,k*(0.8+rnd()*0.5)) },true)
+    // contact shadows under the scatter band (props sit at |x|>6)
+    inst(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:this.contactShadowTex(),transparent:true,depthWrite:false}),gc.contact,()=>{
+      const side=rnd()<0.5?-1:1
+      pv.set(side*(5.2+rnd()*7.4),0.04,8-rnd()*100); e.set(-Math.PI/2,0,rnd()*Math.PI)
+      const k=1.1+rnd()*2.6; sc.set(k,k,1) })
+    // curb strips along the street edge where there is a street
+    if(['streets','pavlov','factory','house'].includes(this.mission.theme)){
+      for(const side of[-1,1]){
+        const curb=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.17,190),this.texMat('cracked_concrete_wall',1,26,0xb8ac98,1.2,0.92))
+        curb.position.set(side*5.25,groundedY(0.17,0.15),-45); curb.receiveShadow=true; curb.castShadow=true; this.scene.add(curb) } }
+  }
+
   // Phase 22: clouds, barrage balloons, drifting dust — all instanced /
   // single-draw, quality-scaled, no colliders, outside the play corridor.
   private addSkyDetail(rnd:()=>number,cloudCount:number){
@@ -297,7 +417,7 @@ export class Game {
       im.instanceMatrix.needsUpdate=true; im.castShadow=true; im.receiveShadow=true; this.scene.add(im) }
     const edge=()=> (rnd()<0.5?-1:1)*(6.5+rnd()*6)
     scatter(new THREE.CylinderGeometry(0.09,0.12,3.4,7),this.mat(0x3a2f24,0.95),q.beams,()=>{
-      pv.set(edge(),0.35+rnd()*0.5,8-rnd()*100); e.set(Math.PI/2+(rnd()-0.5)*0.5,rnd()*Math.PI,(rnd()-0.5)*0.4) })
+      pv.set(edge(),groundedY(0.24,0.1)+rnd()*0.05,8-rnd()*100); e.set(Math.PI/2+(rnd()-0.5)*0.5,rnd()*Math.PI,(rnd()-0.5)*0.4) })
     scatter(new THREE.BoxGeometry(1.7,0.06,0.28),this.mat(0x6e5638,0.92),q.planks,()=>{
       pv.set(edge()*(0.7+rnd()*0.5),0.06+rnd()*0.12,8-rnd()*100); e.set((rnd()-0.5)*0.16,rnd()*Math.PI,(rnd()-0.5)*0.16) })
     scatter(new THREE.CylinderGeometry(0.016,0.016,0.07,5),this.mat(0xb08d3e,0.35),q.casings,()=>{
@@ -473,7 +593,7 @@ export class Game {
     const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
     for(let i=0;i<q.rubble;i++){ const side=rnd()<0.5?-1:1
       V.set(side*(5+rnd()*7),0.18,-4-rnd()*82); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
-      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); V.y+=groundedY(0.4*Sc.y,0.35)-0.18; M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
     rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
     const brk=new THREE.InstancedMesh(new THREE.BoxGeometry(0.26,0.09,0.13),this.mat(0x8a5140),q.bricks)
     for(let i=0;i<q.bricks;i++){ V.set((rnd()-0.5)*23,0.06,-2-rnd()*86); E.set(0,rnd()*Math.PI,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); brk.setMatrixAt(i,M) }
@@ -563,7 +683,7 @@ export class Game {
     // instanced snow rubble + dry grass tufts (quality-scaled)
     const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xcac0ae),q.rubble)
     for(let i=0;i<q.rubble;i++){ V.set((rnd()-0.5)*24,0.16,-2-rnd()*86); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
-      const sc=0.5+rnd()*1.4; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+      const sc=0.5+rnd()*1.4; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); V.y+=groundedY(0.4*Sc.y,0.35)-0.18; M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
     rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
     const tuft=new THREE.InstancedMesh(new THREE.ConeGeometry(0.13,0.42,6),this.mat(0x8a7c54),q.tufts)
     for(let i=0;i<q.tufts;i++){ V.set((rnd()-0.5)*30,0.3,8-rnd()*96); E.set((rnd()-0.5)*0.4,rnd()*Math.PI,(rnd()-0.5)*0.4); Q.setFromEuler(E); Sc.set(1,0.7+rnd(),1); M.compose(V,Q,Sc); tuft.setMatrixAt(i,M) }
@@ -638,7 +758,7 @@ export class Game {
       sm.position.set(-40+i*16,19,-104-rnd()*10); this.scene.add(sm); this.smokeCols.push(sm) }
     const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
     for(let i=0;i<q.rubble;i++){ V.set((rnd()-0.5)*24,0.3,-2-rnd()*86); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
-      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); V.y+=groundedY(0.4*Sc.y,0.35)-0.18; M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
     rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
     const brk=new THREE.InstancedMesh(new THREE.BoxGeometry(0.26,0.09,0.13),this.mat(0x8a5140),q.bricks)
     for(let i=0;i<q.bricks;i++){ V.set((rnd()-0.5)*23,0.3,-2-rnd()*86); E.set(0,rnd()*Math.PI,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); brk.setMatrixAt(i,M) }
@@ -752,7 +872,7 @@ export class Game {
       else if(zone<0.8) V.set((rnd()-0.5)*21,3.38,-36-rnd()*24)
       else V.set((rnd()-0.5)*21,6.58,-60-rnd()*20)
       E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
-      const sc=0.5+rnd()*1.3; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+      const sc=0.5+rnd()*1.3; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); V.y+=groundedY(0.4*Sc.y,0.35)-0.18; M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
     rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
     const brk=new THREE.InstancedMesh(new THREE.BoxGeometry(0.26,0.09,0.13),this.mat(0x8a5140),q.bricks)
     for(let i=0;i<q.bricks;i++){ V.set((rnd()-0.5)*22,0.06,8-rnd()*30); E.set(0,rnd()*Math.PI,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); brk.setMatrixAt(i,M) }
@@ -827,7 +947,7 @@ export class Game {
     const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
     for(let i=0;i<q.rubble;i++){ const side=rnd()<0.5?-1:1
       V.set(side*(5.5+rnd()*7),0.18,-2-rnd()*86); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
-      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); V.y+=groundedY(0.4*Sc.y,0.35)-0.18; M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
     rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
     const brk=new THREE.InstancedMesh(new THREE.BoxGeometry(0.26,0.09,0.13),this.mat(0x8a5140),q.bricks)
     for(let i=0;i<q.bricks;i++){ V.set((rnd()-0.5)*23,0.06,-2-rnd()*86); E.set(0,rnd()*Math.PI,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); brk.setMatrixAt(i,M) }
@@ -902,7 +1022,7 @@ export class Game {
     const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
     for(let i=0;i<q.rubble;i++){ const side=rnd()<0.5?-1:1
       V.set(side*(5+rnd()*7.5),0.18,-4-rnd()*80); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
-      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+      const sc=0.6+rnd()*1.6; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); V.y+=groundedY(0.4*Sc.y,0.35)-0.18; M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
     rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
     for(const [x,z] of [[-10,-24],[10,-38],[-10,-52],[9,-70]] as const)
       this.box(x,0.8,z,3.4,1.6,2.8,0x6b5f4e,true,0,this.texMat('rubble',1,1,0xb0a294)) // rubble cover cores
@@ -996,7 +1116,7 @@ export class Game {
     const E=new THREE.Euler(),Q=new THREE.Quaternion(),V=new THREE.Vector3(),Sc=new THREE.Vector3()
     for(let i=0;i<q.rubble;i++){ const side=rnd()<0.5?-1:1
       V.set(side*(6+rnd()*6.5),0.18,-4-rnd()*82); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
-      const sc=0.6+rnd()*1.7; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
+      const sc=0.6+rnd()*1.7; Sc.set(sc,sc*(0.5+rnd()*0.6),sc); V.y+=groundedY(0.4*Sc.y,0.35)-0.18; M.compose(V,Q,Sc); rub.setMatrixAt(i,M) }
     rub.castShadow=this.settings.quality!=='low'; rub.receiveShadow=true; this.scene.add(rub)
     const brk=new THREE.InstancedMesh(new THREE.BoxGeometry(0.26,0.09,0.13),this.mat(0x8a5140),q.bricks)
     for(let i=0;i<q.bricks;i++){ V.set((rnd()-0.5)*22,0.06,-2-rnd()*86); E.set(0,rnd()*Math.PI,0); Q.setFromEuler(E); Sc.set(1,1,1); M.compose(V,Q,Sc); brk.setMatrixAt(i,M) }
