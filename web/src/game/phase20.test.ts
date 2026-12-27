@@ -17,11 +17,11 @@ describe('phase20 presentation',()=>{
     expect(ENEMY_ROLES.officer.hp).toBeGreaterThan(ENEMY_ROLES.rifleman.hp) })
   it('interactables resolve effects',()=>{
     expect(interactablesFor('factory')).toHaveLength(5)
-    expect(resolveInteract('field-dressing',30,[0,0,0],3).health).toBe(85)
-    expect(resolveInteract('ammo-crate',50,[0,0,0],3).reserve).toEqual([15,105,64])
-    expect(resolveInteract('field-radio',50,[0,0,0],2).artillery).toBe(true)
-    expect(resolveInteract('field-radio',50,[0,0,0],0).artillery).toBe(false)
-    expect(resolveInteract('field-phone',50,[0,0,0],2).allyHeal).toBe(45) })
+    expect(resolveInteract('field-dressing',30,[0,0,0,0],3).health).toBe(85)
+    expect(resolveInteract('ammo-crate',50,[0,0,0,0],3).reserve).toEqual([15,105,64,32])
+    expect(resolveInteract('field-radio',50,[0,0,0,0],2).artillery).toBe(true)
+    expect(resolveInteract('field-radio',50,[0,0,0,0],0).artillery).toBe(false)
+    expect(resolveInteract('field-phone',50,[0,0,0,0],2).allyHeal).toBe(45) })
   it('nearest interactable respects distance and cooldown',()=>{
     const list=interactablesFor('river')
     const near=nearestInteractable(list,new Map(),100,-3.2,0,4)

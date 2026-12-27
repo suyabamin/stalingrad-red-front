@@ -33,19 +33,19 @@ describe('phase21 mission gameplay',()=>{
     const rt=parseSave(serializeSave({...bad,settings:{...DEFAULT_SETTINGS,difficulty:'veteran'}}))
     expect(rt.settings.difficulty).toBe('veteran') })
   it('interactions cannot bypass: gates + caps + artillery never one-shots',()=>{
-    const base={health:50,reserve:[10,10,10] as [number,number,number],enemiesAlive:3,objectiveDist:10,allyHurt:true,squadHolding:false}
+    const base={health:50,reserve:[10,10,10,10] as [number,number,number,number],enemiesAlive:3,objectiveDist:10,allyHurt:true,squadHolding:false}
     expect(canUseInteract('field-radio',base).allowed).toBe(true)
     expect(canUseInteract('field-radio',{...base,objectiveDist:60}).allowed).toBe(false)
     expect(canUseInteract('field-radio',{...base,enemiesAlive:0}).allowed).toBe(false)
     expect(canUseInteract('field-dressing',{...base,health:100}).allowed).toBe(false)
     expect(canUseInteract('ammo-crate',{...base,reserve:RESERVE_CAPS}).allowed).toBe(false)
     expect(canUseInteract('field-phone',{...base,allyHurt:false}).allowed).toBe(false)
-    expect(capReserve([999,999,999])).toEqual(RESERVE_CAPS)
+    expect(capReserve([999,999,999,999])).toEqual(RESERVE_CAPS)
     for(const r of Object.values(ENEMY_ROLES)) expect(artilleryDamage(0)).toBeLessThan(r.hp)
     expect(artilleryDamage(20)).toBe(0) })
   it('checkpoint snapshot is immutable copy with sane health',()=>{
     const c=makeCheckpoint({objectiveIdx:2,x:1,y:0,z:-40,yaw:0.5,health:5,
-      ammo:[5,35,32],reserve:[999,10,10],kills:7,allyHp:[0,80]})
+      ammo:[5,35,32,8],reserve:[999,10,10,10],kills:7,allyHp:[0,80]})
     expect(c.health).toBe(35); expect(c.reserve[0]).toBe(RESERVE_CAPS[0])
     expect(checkpointLabel(2,4)).toBe('Checkpoint 3/4') })
   it('regroup: far allies rejoin, near form up, down wait for checkpoint',()=>{

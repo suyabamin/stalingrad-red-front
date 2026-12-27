@@ -56,7 +56,7 @@ export default function App(){
       <div className="hud-bottom">
         <div className="health"><div className="health-bar" style={{width:`${hud.health}%`}}/><span>HP {hud.health}</span></div>
         <div className="ammo"><b className={hud.ammo===0?'empty':hud.ammo<=3?'low':''}>{hud.ammo}</b> / {hud.reserve}<span>{hud.weapon}{hud.reloading?` · RELOADING ${hud.reloadPct}%`:''}</span>
-        <span className="slots">{['1 Mosin','2 PPSh','3 MP40'].map((w,i)=><em key={w} className={i===hud.weaponIdx?'on':''}>{w}</em>)}</span>
+        <span className="slots">{['1 Mosin','2 PPSh','3 MP40','4 TT-33'].map((w,i)=><em key={w} className={i===hud.weaponIdx?'on':''}>{w}</em>)}</span>
         {hud.reloading&&<span className="reload-bar"><i style={{width:`${hud.reloadPct}%`}}/></span>}</div>
       </div>
       {settings.showFps!==false&&<div className="fps">{hud.fps} FPS</div>}
@@ -68,7 +68,7 @@ export default function App(){
       {hud.aircraft&&<div className="aircraft">{hud.aircraft}<span className="plane-bar"><i style={{width:`${hud.planeHp}%`}}/></span></div>}
       {hud.prompt.startsWith('AA GUN')&&<div className="aa-hud">AA ammo {hud.aaAmmo}/60 · heat <span className="heat-bar"><i style={{width:`${hud.aaHeat}%`}}/></span></div>}
       {hud.prompt&&<div className="prompt">{hud.prompt}</div>}
-      <div className="hint">WASD move · E interact / AA gun ·  · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · R reload · F squad hold/follow · G regroup · Right mouse aim · Esc pause</div>
+      <div className="hint">WASD move · E interact / AA gun ·  · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · 4 TT-33 · R reload · F squad hold/follow · G regroup · Right mouse aim · Esc pause</div>
     </>}
     {screen==='menu'&&<div className="panel menu">
       <div className="kicker">BROWSER FPS · THREE.JS</div><h1>STALINGRAD<br/><span>RED FRONT</span></h1>
@@ -93,7 +93,7 @@ export default function App(){
       <p>{mission.briefing}</p><h3>Objectives</h3>
       <ol>{mission.objectives.map((o,i)=><li key={o.text}>{o.text} — <em>{encounterFor(mission.id,i).label}</em>; clear all enemies, then reach the ◆ marker (checkpoint saved)</li>)}</ol>
       <p className="note">Difficulty: {DIFFICULTIES[settings.difficulty??'soldier'].label} — {DIFFICULTIES[settings.difficulty??'soldier'].description} Change in Settings. Death respawns at the last checkpoint.</p>
-      <p className="note">Controls: WASD · mouse look · left mouse fire · right mouse aim · 1/2/3 weapons · F squad · R reload · Shift sprint · Ctrl crouch · Space jump</p>
+      <p className="note">Controls: WASD · mouse look · left mouse fire · right mouse aim · 1/2/3/4 weapons · F squad · R reload · Shift sprint · Ctrl crouch · Space jump</p>
       <button className="primary" onClick={()=>setScreen('intro')}>▶ Start Mission</button>
       <button onClick={()=>startMission(mission.id)}>Skip intro ▸</button>
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}
@@ -147,7 +147,7 @@ export default function App(){
       <p>Stalingrad: Red Front — Web Edition. Godot Desktop Edition remains the canonical project in this repository.</p>
       <p>3D assets (CC BY 4.0): "WW2 German Wehrmacht Soldier" by Tactical_Gamer; "City Ruins Environment" by falk lochmann; "low-poly Pz.Kpfw. I Ausf. A" by D_U; "Low Poly Hs-129" by PolyDucky — via Sketchfab, https://creativecommons.org/licenses/by/4.0/</p>
       <p>Environment textures and props: Poly Haven (polyhaven.com), CC0 1.0 — broken brick / cracked concrete / rubble / damaged road / plaster / factory brick / burned ground textures; concrete road barrier, cannon, ammo box, wooden military crate, jerrycan and barrel models.</p>
-      <p>Phase 18 combat: owner-uploaded gun/character/aircraft models and recorded weapon audio integrated at owner instruction (licence UNKNOWN, excluded from release-safe build); Soviet teammate model CC0 (mint.gg). Fire/explosion/smoke sprite VFX: threefx sprite sheets, CC0 (see assets/vfx/LICENSE). No Vefects/Pyrolux assets used.</p>
+      <p>Phase 18 combat: owner-uploaded gun/character/aircraft models and recorded weapon audio integrated at owner instruction (licence UNKNOWN, excluded from release-safe build); Soviet teammate model CC0 (mint.gg). Fire/explosion/smoke sprite VFX: threefx sprite sheets, CC0 (see assets/vfx/LICENSE). No Vefects/Pyrolux assets used. PPSh-41 / TT-33 / Mauser C96 models: "WW2 Low Poly Weapons Pack" by J.AkioHonda, CC-BY-4.0 (Phase 22 extracts).</p>
       <p>Remaining geometry and fallback audio: original procedural / synthesized for the Web Edition.</p>
       <p>Map reference: MapLibre GL JS; map data © OpenStreetMap contributors (ODbL 1.0, attribution + share-alike for the derived AOI dataset in assets/osm); tiles/style © OpenFreeMap. Modern Volgograd is a geographic reference only, not the 1942 battlefield.</p>
       {RELEASE_SAFE

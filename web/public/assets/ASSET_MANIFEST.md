@@ -81,3 +81,13 @@ Default build is unchanged (owner instruction, warning above stands).
 - `red_star_sentinel.glb` — Red Army female sentinel "Zorynka" — licence UNKNOWN (already listed above), procedural replacement in release-safe build.
 - `assets/audio/*.ogg` — owner-uploaded recorded weapon/ambience sounds, licence UNKNOWN, stripped from release-safe build (synthesized fallback).
 - `assets/vfx/*.png` — threefx fire/explosion/smoke/hit-spark sprite sheets, CC0 1.0 (LICENSE file alongside). Vefects/Pyrolux packs NOT used (licence forbids redistribution).
+
+## Phase 22 weapons-pack extracts (CC-BY-4.0)
+Extracted from owner-uploaded `ww2_weapons_pack` (J.AkioHonda, "WW2 Low Poly
+Weapons Pack", Sketchfab, CC-BY-4.0 — author must be credited; credit in
+game Credits screen). Shipped in BOTH builds (licence verified):
+- `ppsh41.glb` — PPSh-41 + drum magazine, player viewmodel (key 2) + Volkov held gun.
+- `tt33.glb` — TT-33 pistol + magazine, player viewmodel (key 4).
+- `mauser_c96.glb` — Mauser C96, German officer held gun.
+Not integrated: STG 44 / Thompson / M1 Garand / Springfield (anachronistic or
+wrong faction for Stalingrad 1942), knives/grenades/ammo props (no gameplay yet).

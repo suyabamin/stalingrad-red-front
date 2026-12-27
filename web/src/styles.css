@@ -63,3 +63,7 @@
 
 /* Phase21 mission gameplay */
 .encounter{position:absolute;left:18px;bottom:176px;z-index:3;color:#ffe9b8;font-size:13px;text-shadow:0 1px 3px #000;max-width:420px}
+/* Phase 22: cinematic vignette + warm grade over the 3D view (no GPU post cost) */
+.game-host::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:2;
+ background:radial-gradient(ellipse at center,transparent 58%,rgba(10,8,6,.42) 100%),
+ linear-gradient(rgba(255,214,170,.05),rgba(20,24,32,.08))}

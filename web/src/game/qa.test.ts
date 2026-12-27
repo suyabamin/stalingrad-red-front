@@ -49,7 +49,7 @@ describe('phase8 ammo / weapon logic', () => {
     expect(canSwitchWeapon(1, 1, false)).toBe(false)
   })
   it('total starting ammo matches weapon definitions', () => {
-    expect(WEAPONS.map(w => w.mag + w.reserve)).toEqual([45, 210, 160]) // + captured MP40 phase18
+    expect(WEAPONS.map(w => w.mag + w.reserve)).toEqual([45, 210, 160, 72]) // + captured MP40 phase18
   })
   it('obstruction: closer environment surface blocks enemy damage', () => {
     expect(shotBlockedByEnv(3, 8)).toBe(true) // wall before enemy

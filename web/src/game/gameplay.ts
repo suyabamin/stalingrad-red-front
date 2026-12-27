@@ -100,12 +100,12 @@ export function compositionFor(missionId: number, objectiveIdx: number, count: n
 }
 
 // ---------- Interaction anti-bypass audit ----------
-export const RESERVE_CAPS: [number, number, number] = [80, 350, 256]
-export const capReserve = (r: [number, number, number]): [number, number, number] =>
-  [Math.min(r[0], RESERVE_CAPS[0]), Math.min(r[1], RESERVE_CAPS[1]), Math.min(r[2], RESERVE_CAPS[2])]
+export const RESERVE_CAPS: [number, number, number, number] = [80, 350, 256, 128]
+export const capReserve = (r: [number, number, number, number]): [number, number, number, number] =>
+  [Math.min(r[0], RESERVE_CAPS[0]), Math.min(r[1], RESERVE_CAPS[1]), Math.min(r[2], RESERVE_CAPS[2]), Math.min(r[3] ?? 0, RESERVE_CAPS[3])]
 
 export interface InteractContext {
-  health: number; reserve: [number, number, number]; enemiesAlive: number
+  health: number; reserve: [number, number, number, number]; enemiesAlive: number
   /** player distance to current objective marker (m) */
   objectiveDist: number; allyHurt: boolean; squadHolding: boolean
 }
@@ -140,7 +140,7 @@ export const artilleryDamage = (dist: number) => dist < 6 ? 70 : dist < 13 ? 35 
 // ---------- Checkpoints ----------
 export interface Checkpoint {
   objectiveIdx: number; x: number; y: number; z: number; yaw: number
-  health: number; ammo: [number, number, number]; reserve: [number, number, number]
+  health: number; ammo: [number, number, number, number]; reserve: [number, number, number, number]
   kills: number; allyHp: [number, number]
 }
 /** Checkpoint taken when an objective completes (start = objective 0).

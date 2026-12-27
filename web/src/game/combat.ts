@@ -9,11 +9,14 @@ export const WEAPON_REGISTRY: WeaponRegistryEntry[] = [
     model:'mosin_viewmodel.glb', audioFire:'mosin_fire.ogg', audioReload:'mosin_reload.ogg',
     licence:'UNKNOWN — owner upload, excluded from release-safe build' },
   { id:'ppsh', name:'PPSh-41', faction:'soviet', category:'smg', fireMode:'auto',
-    model:null, audioFire:'ppsh_fire.ogg', audioReload:'ppsh_reload.ogg',
-    licence:'audio UNKNOWN — owner upload; viewmodel original procedural' },
+    model:'ppsh41.glb', audioFire:'ppsh_fire.ogg', audioReload:'ppsh_reload.ogg',
+    licence:'model CC-BY-4.0 J.AkioHonda WW2 Low Poly Weapons Pack (Phase22 extract); audio UNKNOWN' },
   { id:'mp40', name:'MP 40 (captured)', faction:'german', category:'smg', fireMode:'auto',
     model:'mp40.glb', audioFire:'german_rifle_fire.ogg', audioReload:'ppsh_reload.ogg',
     licence:'UNKNOWN — owner upload, excluded from release-safe build' },
+  { id:'tt33', name:'TT-33', faction:'soviet', category:'smg', fireMode:'single',
+    model:'tt33.glb', audioFire:'german_rifle_fire.ogg', audioReload:'ppsh_reload.ogg',
+    licence:'model CC-BY-4.0 J.AkioHonda WW2 Low Poly Weapons Pack (Phase22 extract)' },
 ]
 export const AUDIO_REGISTRY = [
   { id:'mosin_fire', file:'mosin_fire.ogg', use:'Mosin fire (player + allies)', licence:'UNKNOWN owner upload' },
@@ -144,6 +147,7 @@ export const WEAPON_FEEL:Record<string,WeaponFeel>={
   mosin:{ hip:[0.2,-0.2,-0.5], ads:[0,-0.115,-0.42], recoilKick:1.0, recoilSide:0.25, recover:5.2, sway:0.6, bob:0.7, switchTime:0.55 },
   ppsh:{ hip:[0.19,-0.19,-0.48], ads:[0,-0.125,-0.4], recoilKick:0.34, recoilSide:0.5, recover:9, sway:1, bob:1, switchTime:0.42 },
   mp40:{ hip:[0.18,-0.18,-0.46], ads:[0,-0.12,-0.4], recoilKick:0.3, recoilSide:0.42, recover:10, sway:1.05, bob:1.05, switchTime:0.4 },
+  tt33:{ hip:[0.16,-0.16,-0.42], ads:[0,-0.105,-0.36], recoilKick:0.55, recoilSide:0.35, recover:8, sway:1.15, bob:1.15, switchTime:0.34 },
 }
 /** Recoil spring: impulse on shot, exponential recovery. Returns offset. */
 export function stepRecoil(offset:number,vel:number,dt:number,recover:number){

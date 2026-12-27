@@ -4,6 +4,8 @@ export const WEAPONS: WeaponDef[] = [
   { id:'ppsh', name:'PPSh-41', damage:18, fireInterval:0.085, mag:35, reserve:175, reloadTime:2.2, auto:true, spread:0.016, adsFov:55 },
   // Phase 18: captured MP 40 (owner-uploaded model, key 3)
   { id:'mp40', name:'MP 40 (captured)', damage:16, fireInterval:0.12, mag:32, reserve:128, reloadTime:2.4, auto:true, spread:0.013, adsFov:52 },
+  // Phase 22: TT-33 pistol from owner-uploaded WW2 weapons pack (CC-BY-4.0), key 4
+  { id:'tt33', name:'TT-33', damage:26, fireInterval:0.24, mag:8, reserve:64, reloadTime:1.7, auto:false, spread:0.009, adsFov:58 },
 ]
 export interface ObjectiveDef { text:string; x:number; z:number; enemies:number; y?:number }
 export interface MissionDef { id:number; title:string; briefing:string; theme:'river'|'streets'|'house'|'factory'|'encirclement'|'final'|'pavlov'; sky:number; fog:number; ground:number; objectives:ObjectiveDef[] }

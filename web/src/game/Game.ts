@@ -9,6 +9,7 @@ import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
+import { lookFor, detailCounts, shadowMapSize } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty }
@@ -26,7 +27,7 @@ export class Game {
   private clock=new THREE.Clock(); private raf=0; private disposed=false
   private keys=new Set<string>(); private yaw=0; private pitch=0
   private pos=new THREE.Vector3(0,1.7,8); private velY=0; private grounded=true; private crouch=false
-  private health=100; private weaponIdx=0; private ammo=[5,35,32]; private reserve=[40,175,128]
+  private health=100; private weaponIdx=0; private ammo=WEAPONS.map(w=>w.mag); private reserve=WEAPONS.map(w=>w.reserve)
   private fireCd=0; private reloadT=0; private mouseDown=false; private ads=false
   private enemies: Enemy[]=[]; private colliders: Collider[]=[]; private solids: THREE.Object3D[]=[]
   private objectiveIdx=0; private kills=0; private mission: MissionDef
@@ -40,7 +41,7 @@ export class Game {
   private aaGunState:AAGun={state:'idle',ammo:AA_MAG,heat:0}; private aaReloadT=0; private leadMarker?:THREE.Mesh; private aaSeat=new THREE.Vector3()
   private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Mesh; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
   private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
-  private snowPts?:THREE.Points;
+  private snowPts?:THREE.Points; private dustPts?:THREE.Points;
   // Phase 18 combat overhaul state
   private allies:{group:THREE.Group;name:string;hp:number;shootCd:number;side:number;walkPhase:number;rifle:THREE.Group}[]=[]
   private squadHold=false
@@ -53,7 +54,7 @@ export class Game {
   private interactables:InteractDef[]=[]; private interactUsedAt=new Map<number,number>(); private notice=''; private noticeT=0; private assetsLoaded=0; private assetsTotal=0;
   private pickups:{mesh:THREE.Object3D;kind:string;amount:number;taken:boolean;baseY:number}[]=[]; private smokeCols:THREE.Mesh[]=[]; private fireLights:THREE.PointLight[]=[]
   private onKeyDown=(e:KeyboardEvent)=>{ this.keys.add(e.code)
-    if(e.code==='Digit1') this.switchWeapon(0); if(e.code==='Digit2') this.switchWeapon(1); if(e.code==='Digit3') this.switchWeapon(2)
+    if(e.code==='Digit1') this.switchWeapon(0); if(e.code==='Digit2') this.switchWeapon(1); if(e.code==='Digit3') this.switchWeapon(2); if(e.code==='Digit4') this.switchWeapon(3)
     if(e.code==='KeyE'){ if(this.inAA||(this.aaGun&&this.pos.distanceTo(this.aaGun.position)<3.4)) this.toggleAA(); else this.useInteractable() }
     if(e.code==='KeyF') this.squadHold=!this.squadHold
     if(e.code==='KeyG') this.regroupSquad()
@@ -78,8 +79,8 @@ export class Game {
     this.renderer.setSize(innerWidth,innerHeight)
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, settings.quality==='high'?1.75:settings.quality==='medium'?1.25:1))
     this.renderer.shadowMap.enabled=settings.quality!=='low'
-    this.renderer.shadowMap.type=THREE.PCFShadowMap
-    this.renderer.toneMapping=THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure=1.08 // Phase13 env quality audit: filmic highlights, less washed sky/fog
+    this.renderer.shadowMap.type=THREE.PCFSoftShadowMap
+    this.renderer.toneMapping=THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure=lookFor(MISSIONS[missionId-1].theme).exposure // Phase22 per-mission exposure
     container.appendChild(this.renderer.domElement)
     this.camera=new THREE.PerspectiveCamera(settings.fov??75,innerWidth/innerHeight,0.08,400)
     this.audio.setVolume(settings.volume)
@@ -87,7 +88,10 @@ export class Game {
     if(this.mission.theme!=='house'){ // owner-uploaded asset footprints (models load async)
       for(const [x,z,w,d] of [[-9.5,-52,3.4,6.4],[9.5,-66,3.4,6.4],[-10,-30,3,3],[10,-24,2.2,4.4]] as const)
         this.colliders.push({min:new THREE.Vector3(x-w/2,0,z-d/2),max:new THREE.Vector3(x+w/2,2.4,z+d/2)}) }
-    this.audio.setAmbience(presentationFor(missionId).ambience); this.buildInteractables(); this.buildViewmodel(); this.buildSquad(); this.buildAA(); this.spawnObjectiveEnemies(); this.saveCheckpoint(); void this.loadAssets()
+    this.audio.setAmbience(presentationFor(missionId).ambience); this.buildInteractables(); this.buildViewmodel();
+    { const wp=+new URLSearchParams(location.search).get('weapon')! // ?weapon=2..4 start weapon (testing)
+      if(wp>=2&&wp<=WEAPONS.length){ this.weaponIdx=wp-1
+        this.viewmodel.children.forEach((c,i)=>c.visible=i===this.weaponIdx) } } this.buildSquad(); this.buildAA(); this.spawnObjectiveEnemies(); this.saveCheckpoint(); void this.loadAssets()
     const boxes:BoxDef[]=this.colliders.map(c=>c.rx!==undefined?{x:c.cx!,y:c.cy!,z:c.cz!,w:c.w!,h:c.h!,d:c.d!,rx:c.rx}:{x:(c.min.x+c.max.x)/2,y:(c.min.y+c.max.y)/2,z:(c.min.z+c.max.z)/2,w:c.max.x-c.min.x,h:c.max.y-c.min.y,d:c.max.z-c.min.z})
     import('./physics').then(async m=>{ const ph=new m.Physics(); await ph.init({x:0,y:0.95,z:8},boxes); if(this.disposed){ ph.dispose(); return } this.physics=ph; this.physicsReady=true; console.log('RAPIER_READY',this.physics.pos()); (window as unknown as {__game:Game}).__game=this }).catch(e=>console.error('Rapier init failed',e))
     addEventListener('keydown',this.onKeyDown); addEventListener('keyup',this.onKeyUp)
@@ -114,14 +118,14 @@ export class Game {
     this.physics?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove() }
 
   // ---------- world building (original procedural geometry) ----------
-  private mat(color:number,rough=0.95){ return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:0.02}) }
+  private mat(color:number,rough=0.95){ return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:rough<0.6?0.35:0.02,envMapIntensity:0.5}) }
   // Poly Haven CC0 textures (512px derivatives in public/assets/textures)
   private texMat(name:string,rx=2,ry=2,tint=0xffffff){
     const key=`${name}|${rx}|${ry}|${tint}`; const hit=this.texCache.get(key); if(hit) return hit
     const load=(suffix:string,srgb:boolean)=>{ const t=new THREE.TextureLoader().load(`assets/textures/${name}_${suffix}_512.jpg`)
       t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy())
       if(srgb) t.colorSpace=THREE.SRGBColorSpace; return t }
-    const m=new THREE.MeshStandardMaterial({map:load('diff',true),normalMap:load('nor_gl',false),color:tint,roughness:0.96,metalness:0.0})
+    const m=new THREE.MeshStandardMaterial({map:load('diff',true),normalMap:load('nor_gl',false),normalScale:new THREE.Vector2(0.85,0.85),color:tint,roughness:0.96,metalness:0.0,envMapIntensity:0.35})
     this.texCache.set(key,m); return m }
   private box(x:number,y:number,z:number,w:number,h:number,d:number,color:number,collide=true,ry=0,matOverride?:THREE.Material){
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matOverride??this.mat(color))
@@ -130,12 +134,29 @@ export class Game {
     return m }
   private buildWorld(){
     const m=this.mission, rnd=seeded(m.id)
-    this.scene.background=new THREE.Color(m.sky); this.scene.fog=new THREE.Fog(m.fog,35,190)
-    const sun=new THREE.DirectionalLight(0xfff0d8,2.6); sun.position.set(40,60,25)
+    // Phase 22: per-mission sky gradient dome, fog, sun + hemisphere
+    const look=lookFor(m.theme)
+    this.scene.background=new THREE.Color(look.skyHorizon)
+    this.scene.fog=new THREE.Fog(look.fog,look.fogNear,look.fogFar)
+    const skyDome=new THREE.Mesh(new THREE.SphereGeometry(320,24,14),new THREE.ShaderMaterial({
+      side:THREE.BackSide,depthWrite:false,fog:false,
+      uniforms:{ top:{value:new THREE.Color(look.skyTop)}, horizon:{value:new THREE.Color(look.skyHorizon)},
+        sunDir:{value:new THREE.Vector3(...look.sunPos).normalize()}, sunCol:{value:new THREE.Color(look.sun)} },
+      vertexShader:'varying vec3 vDir; void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader:`varying vec3 vDir; uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol;
+        void main(){ float h=clamp(vDir.y,0.0,1.0); vec3 col=mix(horizon,top,pow(h,0.55));
+        float s=max(dot(normalize(vDir),sunDir),0.0); col+=sunCol*(pow(s,220.0)*0.9+pow(s,8.0)*0.16);
+        gl_FragColor=vec4(col,1.0); }` }))
+    skyDome.position.set(0,0,-45); this.scene.add(skyDome)
+    const sun=new THREE.DirectionalLight(look.sun,look.sunIntensity); sun.position.set(...look.sunPos)
     sun.castShadow=this.settings.quality!=='low'
-    sun.shadow.mapSize.set(this.settings.quality==='high'?2048:1024,this.settings.quality==='high'?2048:1024)
-    sun.shadow.camera.left=-70; sun.shadow.camera.right=70; sun.shadow.camera.top=70; sun.shadow.camera.bottom=-70; sun.shadow.camera.far=180; sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.03
-    this.scene.add(sun); this.scene.add(new THREE.HemisphereLight(0xbdd3e2,0x554a3a,0.85))
+    const sm=shadowMapSize(this.settings.quality); sun.shadow.mapSize.set(sm,sm)
+    const se=look.shadowExtent
+    sun.shadow.camera.left=-se; sun.shadow.camera.right=se; sun.shadow.camera.top=se; sun.shadow.camera.bottom=-se
+    sun.shadow.camera.near=5; sun.shadow.camera.far=220; sun.shadow.bias=-0.00035; sun.shadow.normalBias=0.025; sun.shadow.radius=3
+    sun.target.position.set(0,0,-45); this.scene.add(sun.target)
+    this.scene.add(sun); this.scene.add(new THREE.HemisphereLight(look.hemiSky,look.hemiGround,look.hemiIntensity))
+    this.addSkyDetail(rnd,look.clouds); this.addDetailScatter(rnd)
     const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,260),this.texMat(m.theme==='river'?'burned_ground_01':'rubble',36,42,0xdccbb2))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
     // street / path
@@ -214,6 +235,78 @@ export class Game {
     this.scene.add(this.marker); this.updateMarker()
   }
   private updateMarker(){ const o=this.mission.objectives[this.objectiveIdx]; if(o) this.marker.position.set(o.x,(o.y??0)+3.5,o.z) }
+
+  // Phase 22: clouds, barrage balloons, drifting dust — all instanced /
+  // single-draw, quality-scaled, no colliders, outside the play corridor.
+  private addSkyDetail(rnd:()=>number,cloudCount:number){
+    const q=detailCounts(this.settings.quality)
+    const cloud=new THREE.InstancedMesh(new THREE.SphereGeometry(1,10,7),
+      new THREE.MeshStandardMaterial({color:0xdfe6e8,transparent:true,opacity:0.34,roughness:1,depthWrite:false}),cloudCount*3)
+    const m4=new THREE.Matrix4(), qt=new THREE.Quaternion(), sc=new THREE.Vector3(), pv=new THREE.Vector3()
+    let ci=0
+    for(let i=0;i<cloudCount;i++){ const cx=-130+rnd()*260, cy=52+rnd()*30, cz=-70-rnd()*110
+      for(let j=0;j<3;j++){ pv.set(cx+(j-1)*9+rnd()*4,cy+rnd()*2.5,cz+rnd()*5)
+        sc.set(11+rnd()*9,2.2+rnd()*1.4,5+rnd()*3); m4.compose(pv,qt,sc); cloud.setMatrixAt(ci++,m4) } }
+    cloud.instanceMatrix.needsUpdate=true; this.scene.add(cloud)
+    for(let i=0;i<q.balloons;i++){ // barrage balloons over the city
+      const g=new THREE.Group()
+      const body=new THREE.Mesh(new THREE.SphereGeometry(3.2,14,10),this.mat(0x6d7268,0.85))
+      body.scale.set(1,0.82,2.1); g.add(body)
+      const fin=new THREE.Mesh(new THREE.BoxGeometry(0.16,2.4,1.8),this.mat(0x5d6258,0.85))
+      fin.position.set(0,0.8,6); g.add(fin)
+      const cable=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,46,5),this.mat(0x333333,0.6))
+      cable.position.y=-24; cable.rotation.z=0.16; g.add(cable)
+      g.position.set(-46+i*44+rnd()*10,48+rnd()*8,-105-rnd()*25); g.rotation.y=rnd()*0.8-0.4
+      this.scene.add(g) }
+    // drifting dust / ash motes in the air (single Points draw)
+    const look=lookFor(this.mission.theme)
+    const n=Math.round(look.dust*q.dustScale)
+    if(n>0){ const arr=new Float32Array(n*3)
+      for(let i=0;i<n;i++) arr.set([(rnd()-0.5)*56,0.3+rnd()*7,12-rnd()*105],i*3)
+      const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(arr,3))
+      const dust=new THREE.Points(geo,new THREE.PointsMaterial({color:0xd8cdb4,size:0.055,transparent:true,opacity:0.55,depthWrite:false}))
+      dust.name='dustMotes'; this.scene.add(dust); this.dustPts=dust }
+  }
+  // Phase 22: instanced battlefield detail along the street edges —
+  // burnt beams, planks, shell casings, telegraph poles + sagging wires.
+  // Edge placement (|x|>6) keeps routes/objectives clear; no colliders.
+  private addDetailScatter(rnd:()=>number){
+    if(this.mission.theme==='house') return // interior has its own dressing
+    const q=detailCounts(this.settings.quality)
+    const m4=new THREE.Matrix4(), e=new THREE.Euler(), qt=new THREE.Quaternion(), one=new THREE.Vector3(1,1,1), pv=new THREE.Vector3()
+    const scatter=(geo:THREE.BufferGeometry,mat:THREE.Material,count:number,place:(i:number)=>void)=>{
+      if(count<=0) return
+      const im=new THREE.InstancedMesh(geo,mat,count)
+      for(let i=0;i<count;i++){ place(i); qt.setFromEuler(e); m4.compose(pv,qt,one); im.setMatrixAt(i,m4) }
+      im.instanceMatrix.needsUpdate=true; im.castShadow=true; im.receiveShadow=true; this.scene.add(im) }
+    const edge=()=> (rnd()<0.5?-1:1)*(6.5+rnd()*6)
+    scatter(new THREE.CylinderGeometry(0.09,0.12,3.4,7),this.mat(0x3a2f24,0.95),q.beams,()=>{
+      pv.set(edge(),0.35+rnd()*0.5,8-rnd()*100); e.set(Math.PI/2+(rnd()-0.5)*0.5,rnd()*Math.PI,(rnd()-0.5)*0.4) })
+    scatter(new THREE.BoxGeometry(1.7,0.06,0.28),this.mat(0x6e5638,0.92),q.planks,()=>{
+      pv.set(edge()*(0.7+rnd()*0.5),0.06+rnd()*0.12,8-rnd()*100); e.set((rnd()-0.5)*0.16,rnd()*Math.PI,(rnd()-0.5)*0.16) })
+    scatter(new THREE.CylinderGeometry(0.016,0.016,0.07,5),this.mat(0xb08d3e,0.35),q.casings,()=>{
+      pv.set((rnd()-0.5)*17,0.05,6-rnd()*92); e.set(Math.PI/2,0,rnd()*Math.PI) })
+    // telegraph poles both sides + sagging wires (one LineSegments)
+    const poleGeo=new THREE.CylinderGeometry(0.09,0.13,7.2,8)
+    const poles=new THREE.InstancedMesh(poleGeo,this.mat(0x4a3a28,0.95),q.poles*2)
+    const arms=new THREE.InstancedMesh(new THREE.BoxGeometry(1.7,0.1,0.1),this.mat(0x4a3a28,0.95),q.poles*2)
+    const wirePts:number[]=[]
+    let pi=0
+    for(const side of[-1,1]){ let prev:THREE.Vector3|null=null
+      for(let i=0;i<q.poles;i++){ const x=side*12.4, z=6-i*(96/Math.max(1,q.poles-1)), tilt=(rnd()-0.5)*0.07
+        pv.set(x,3.6,z); e.set(tilt,0,tilt); qt.setFromEuler(e); m4.compose(pv,qt,one); poles.setMatrixAt(pi,m4)
+        pv.set(x,6.7,z); m4.compose(pv,qt,one); arms.setMatrixAt(pi,m4); pi++
+        const top=new THREE.Vector3(x,6.7,z)
+        if(prev){ for(let sgm=0;sgm<6;sgm++){ const t0=sgm/6,t1=(sgm+1)/6
+          const sag=(t:number)=>Math.sin(t*Math.PI)*-0.85
+          wirePts.push(prev.x,prev.y+sag(t0),prev.z+(top.z-prev.z)*t0, top.x,top.y+sag(t1),prev.z+(top.z-prev.z)*t1) } }
+        prev=top } }
+    poles.instanceMatrix.needsUpdate=true; arms.instanceMatrix.needsUpdate=true
+    poles.castShadow=true; this.scene.add(poles,arms)
+    const wgeo=new THREE.BufferGeometry()
+    wgeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(wirePts),3))
+    this.scene.add(new THREE.LineSegments(wgeo,new THREE.LineBasicMaterial({color:0x222222,transparent:true,opacity:0.75})))
+  }
 
   // Phase 16 draw-call optimization: hundreds of static box() meshes
   // (windows, lintels, partitions, skyline...) merged by material
@@ -932,7 +1025,9 @@ export class Game {
       ['panzergrenadier','panzergrenadier'],['sentinel','red_star_sentinel'],
       // Phase 18 combat assets (owner uploads; teammate CC0, rest UNKNOWN)
       ['mp40','mp40'],['teammate','soviet_teammate'],['aagun','anti_aircraft_gun'],
-      ['bf109','bf109'],['mosinview','mosin_viewmodel']]
+      ['bf109','bf109'],['mosinview','mosin_viewmodel'],
+      // Phase 22: WW2 weapons pack extracts, CC-BY-4.0 J.AkioHonda
+      ['ppshview','ppsh41'],['tt33view','tt33'],['mauser','mauser_c96']]
     // Phase16 release-safe: UNKNOWN-licence models are not even loaded
     const filtered=filterAssetDefs(defs,RELEASE_SAFE); this.assetsTotal=filtered.length; this.assetsLoaded=0
     await Promise.all(filtered.map(async([key,file])=>{ try{
@@ -1057,6 +1152,18 @@ export class Game {
     const b=new THREE.Box3().setFromObject(obj); obj.position.y-=b.min.y
     this.scene.add(obj); this.solids.push(obj); this.mergeModelMeshes(obj) // Phase16 draw calls
   }
+  // Phase 22: real held gun from the CC-BY weapons pack, bbox-centred,
+  // pack +X barrel rotated to face the character's forward (+Z local).
+  private heldGun(key:string,len:number):THREE.Group|null{
+    const tpl=this.templates.get(key); if(!tpl) return null
+    const gun=tpl.clone(true)
+    const b=new THREE.Box3().setFromObject(gun); const sz=new THREE.Vector3(); b.getSize(sz)
+    gun.scale.setScalar(len/Math.max(sz.x,sz.y,sz.z,0.001)); gun.rotation.y=-Math.PI/2
+    gun.updateMatrixWorld(true)
+    const b2=new THREE.Box3().setFromObject(gun); const c=new THREE.Vector3(); b2.getCenter(c)
+    gun.position.set(-c.x,-c.y,-c.z)
+    const holder=new THREE.Group(); holder.add(gun); this.mergeModelMeshes(gun); return holder
+  }
   private applySoldier(e:Enemy){
     const variant=e.group.userData.variant===1&&this.templates.has('panzergrenadier')
     const tpl=variant?this.templates.get('panzergrenadier'):this.templates.get('soldier')
@@ -1084,6 +1191,11 @@ export class Game {
       const b=new THREE.Box3().setFromObject(gun); const sz=new THREE.Vector3(); b.getSize(sz)
       gun.scale.setScalar(0.62/Math.max(sz.x,sz.y,sz.z,0.001))
       gun.position.set(0.16,1.3,0.34); gun.rotation.y=Math.PI; e.group.add(gun); this.mergeModelMeshes(gun) }
+    // Phase22: officer carries a Mauser C96 (CC-BY pack) instead of rifle
+    if(e.role==='officer'&&!e.group.userData.mauser){
+      const gun=this.heldGun('mauser',0.42)
+      if(gun){ e.group.userData.mauser=true; e.rifle.visible=false
+        gun.position.set(0.2,1.28,0.36); e.group.add(gun) } }
   }
   private buildViewmodel(){
     const wood=this.mat(0x6e4a2e,0.8), steel=this.mat(0x2e3236,0.45), skin=this.mat(0xc9a17c,0.8), sleeve=this.mat(0x5c6248)
@@ -1110,9 +1222,15 @@ export class Game {
     mk(mp40,0,-0.08,0.2,0.045,0.13,0.22,wood); mk(mp40,0,0.08,-0.52,0.012,0.06,0.012,steel)
     mk(mp40,-0.02,-0.1,-0.32,0.07,0.07,0.14,skin); mk(mp40,0.03,-0.11,0.1,0.07,0.07,0.15,skin)
     mp40.visible=false
-    this.viewmodel.add(mosin,ppsh,mp40); this.viewmodel.scale.setScalar(0.72); this.viewmodel.position.set(0.2,-0.2,-0.5)
+    const tt33=new THREE.Group(); tt33.name='tt33'
+    mk(tt33,0,0,-0.12,0.04,0.06,0.34,steel); mk(tt33,0,-0.09,0.03,0.04,0.14,0.07,wood)
+    mk(tt33,0,0.05,-0.26,0.01,0.045,0.01,steel)
+    mk(tt33,0.02,-0.1,0.05,0.07,0.07,0.13,skin); mk(tt33,-0.03,-0.12,0.08,0.07,0.07,0.12,skin)
+    tt33.visible=false
+    this.viewmodel.add(mosin,ppsh,mp40,tt33); this.viewmodel.scale.setScalar(0.72); this.viewmodel.position.set(0.2,-0.2,-0.5)
     this.camera.add(this.viewmodel); this.scene.add(this.camera)
     this.muzzle.position.set(0.24,-0.16,-1.5); this.camera.add(this.muzzle)
+    const fill=new THREE.PointLight(0xffe8d0,0.55,2.4); fill.position.set(-0.3,0.25,-0.2); this.camera.add(fill) // Phase22 viewmodel fill
   }
   private switchWeapon(i:number){ if(this.inAA||!canSwitchWeapon(this.weaponIdx,i,this.reloadT>0)||this.switchTo>=0) return
     this.switchFrom=this.weaponIdx; this.switchTo=i; this.switchT=0; this.ads=false }
@@ -1335,7 +1453,7 @@ export class Game {
     const d=Math.hypot(this.pos.x-o.x,(this.pos.y-1.62)-(o.y??0),this.pos.z-o.z)
     if(objectiveReady(alive,d)){ this.objectiveIdx++; this.audio.objective()
       this.health=Math.min(100,this.health+DIFFICULTIES[this.difficulty].checkpointHeal)
-      this.reserve=capReserve([this.reserve[0]+10,this.reserve[1]+70,this.reserve[2]+64])
+      this.reserve=capReserve([this.reserve[0]+10,this.reserve[1]+70,this.reserve[2]+64,this.reserve[3]+32])
       for(const a of this.allies) if(a.hp<=0){ a.hp=55; a.group.rotation.x=0 } // checkpoint revives squad
       this.saveCheckpoint()
       this.notice=checkpointLabel(Math.min(this.objectiveIdx,this.mission.objectives.length-1),this.mission.objectives.length)+' saved — squad regrouped'; this.noticeT=4
@@ -1358,7 +1476,7 @@ export class Game {
     const c=this.checkpoint; if(!c) return false
     this.finished=false; this.paused=false; this.inAA=false; this.mouseDown=false
     this.objectiveIdx=c.objectiveIdx; this.health=Math.max(c.health,60)
-    this.ammo=[...c.ammo]; this.reserve=[...c.reserve]; this.kills=c.kills; this.yaw=c.yaw; this.pitch=0
+    this.ammo=WEAPONS.map((w,i)=>c.ammo[i]??w.mag); this.reserve=WEAPONS.map((w,i)=>c.reserve[i]??w.reserve); this.kills=c.kills; this.yaw=c.yaw; this.pitch=0
     for(const e of this.enemies) this.scene.remove(e.group); this.enemies=[]
     this.allies.forEach((a,i)=>{ a.hp=Math.max(c.allyHp[i]??100,55); a.group.rotation.x=0
       const s=formationSlot(c.x,c.z,c.yaw,a.side); a.group.position.set(s.x,c.y,s.z) })
@@ -1415,6 +1533,10 @@ export class Game {
       if(i===0) model.rotation.y=Math.PI // teammate faces +Z in file
       a.group.add(model); this.mergeModelMeshes(model)
       a.rifle.rotation.y=Math.PI; a.rifle.position.set(0.18,1.32,0.28)
+      // Phase22: Volkov carries the real PPSh-41 model (CC-BY pack)
+      if(i===0&&!a.group.userData.ppsh){ const gun=this.heldGun('ppshview',0.84)
+        if(gun){ a.group.userData.ppsh=true; a.rifle.visible=false
+          gun.position.set(0.18,1.3,0.34); a.group.add(gun) } }
     })
   }
   private updateAllies(dt:number){
@@ -1470,7 +1592,10 @@ export class Game {
       const old=this.viewmodel.children[idx]; if(!old||old.userData.realModel) return
       const model=tpl.clone(true)
       const b=new THREE.Box3().setFromObject(model); const sz=new THREE.Vector3(); b.getSize(sz)
-      model.scale.setScalar(len/Math.max(sz.x,sz.y,sz.z,0.001)); model.rotation.y=ry; model.position.set(0,-0.02,-0.12)
+      model.scale.setScalar(len/Math.max(sz.x,sz.y,sz.z,0.001)); model.rotation.y=ry
+      model.updateMatrixWorld(true)
+      const b2=new THREE.Box3().setFromObject(model); const c=new THREE.Vector3(); b2.getCenter(c)
+      model.position.set(-c.x,-c.y-0.02,-c.z-0.12) // Phase22: bbox-centred, pack offsets removed
       const holder=new THREE.Group(); holder.name=old.name; holder.userData.realModel=true
       holder.visible=old.visible; holder.add(model)
       // hands stay visible under the real gun
@@ -1478,10 +1603,12 @@ export class Game {
       for(const [x,y,z] of [[-0.02,-0.1,-0.4],[0.03,-0.11,0.08]] as const){
         const hand=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.07,0.15),skin); hand.position.set(x,y,z); holder.add(hand) }
       this.viewmodel.remove(old); this.viewmodel.add(holder)
-      this.viewmodel.children.sort((a,b2)=>['mosin','ppsh','mp40'].indexOf(a.name)-['mosin','ppsh','mp40'].indexOf(b2.name))
+      this.viewmodel.children.sort((a,b2)=>['mosin','ppsh','mp40','tt33'].indexOf(a.name)-['mosin','ppsh','mp40','tt33'].indexOf(b2.name))
     }
     swap(0,'mosinview',0.95,0)
+    swap(1,'ppshview',0.84,Math.PI/2) // pack gun lies along +X, muzzle forward
     swap(2,'mp40',0.66,0)
+    swap(3,'tt33view',0.34,Math.PI/2)
   }
 
   // ---------- Phase 20: environmental interactables ----------
@@ -1511,11 +1638,11 @@ export class Game {
     if(near.readyIn>0){ this.notice=`${near.def.label} — ready in ${Math.ceil(near.readyIn)}s`; this.noticeT=2.5; return }
     const alive=this.enemies.filter(e=>e.state!=='dead')
     const obj=this.mission.objectives[this.objectiveIdx]
-    const gate=canUseInteract(near.def.kind,{health:this.health,reserve:this.reserve as [number,number,number],
+    const gate=canUseInteract(near.def.kind,{health:this.health,reserve:this.reserve as [number,number,number,number],
       enemiesAlive:alive.length,objectiveDist:obj?Math.hypot(this.pos.x-obj.x,this.pos.z-obj.z):999,
       allyHurt:this.allies.some(a=>a.hp<70),squadHolding:this.squadHold})
     if(!gate.allowed){ this.notice=gate.reason; this.noticeT=3; return } // anti-bypass: not consumed
-    const res=resolveInteract(near.def.kind,this.health,this.reserve as [number,number,number],alive.length)
+    const res=resolveInteract(near.def.kind,this.health,this.reserve as [number,number,number,number],alive.length)
     this.health=res.health; this.reserve=capReserve(res.reserve)
     if(res.allyHeal) for(const a of this.allies) if(a.hp>0) a.hp=Math.min(100,a.hp+res.allyHeal)
     if(near.def.kind==='field-phone') this.squadHold=false
@@ -1714,10 +1841,11 @@ export class Game {
       for(const pk of this.pickups){ if(pk.taken) continue; pk.mesh.rotation.y+=dt*1.8
         pk.mesh.position.y=pk.baseY+0.08+Math.sin(performance.now()*0.004)*0.05
         if(Math.hypot(this.pos.x-pk.mesh.position.x,this.pos.z-pk.mesh.position.z)<1.4&&Math.abs((this.pos.y-1.62)-pk.baseY)<2){ pk.taken=true; pk.mesh.visible=false
-          if(pk.kind==='mosin') this.reserve[0]+=pk.amount; else this.reserve[1]+=pk.amount; this.reserve=capReserve(this.reserve as [number,number,number])
+          if(pk.kind==='mosin') this.reserve[0]+=pk.amount; else this.reserve[1]+=pk.amount; this.reserve=capReserve(this.reserve as [number,number,number,number])
           this.audio.objective(); this.burst(pk.mesh.position.clone().add(new THREE.Vector3(0,0.7,0)),0xffd34d,14,1.8,0.7) } }
       if(this.snowPts){ const arr=this.snowPts.geometry.getAttribute('position') as THREE.BufferAttribute
         for(let i=0;i<arr.count;i++){ let y=arr.getY(i)-dt*1.6; if(y<0.1)y=16; arr.setY(i,y); arr.setX(i,arr.getX(i)+Math.sin(performance.now()*0.001+i)*dt*0.5) } arr.needsUpdate=true }
+      if(this.dustPts){ this.dustPts.rotation.y+=dt*0.004; this.dustPts.position.y=Math.sin(performance.now()*0.0004)*0.25 }
       this.smokeCols.forEach((sm,i)=>{ sm.rotation.y+=dt*(0.05+i*0.02); const sc=1+Math.sin(performance.now()*0.003+i*1.7)*0.06; sm.scale.set(sc,1,sc) })
       this.fireLights.forEach((fl,i)=>{ fl.intensity=12+Math.sin(performance.now()*0.02+i*3)*4+Math.random()*2 })
       for(let i=this.particles.length-1;i>=0;i--){ const pt=this.particles[i]; pt.life-=dt
