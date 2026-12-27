@@ -224,3 +224,7 @@ Uploaded Mosin/MP40 viewmodels, recorded weapon audio, Red Army squad
 (Volkov male CC0 + Zorynka female sentinel) follow/fire, enemy MP40,
 Bf 109 encounter + playable AA gun (E), threefx CC0 fire/explosion
 sprites. Tests 111/111. Release-safe excludes UNKNOWN models/audio.
+
+## Phase 19 combat polish (local, not pushed)
+- Weapon feel/recoil spring/reload stages/switch anim; enemy collider LOS + cover + burst/reload + flinch; squad visible-target + wall steering + floor follow; AA state machine (heat/ammo/lead marker/engine audio, movement locked); spatial audio; per-theme fire VFX; HUD crosshair/bearing/slots/reload/AA/plane bars.
+- Tests 122/122, both builds pass, audits 0/1 and 0/0, headless M1+M4 screenshots. Manual/UHD pending owner PC. Doc docs/web-edition/phase19-combat-polish.md

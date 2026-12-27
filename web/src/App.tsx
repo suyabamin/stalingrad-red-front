@@ -41,18 +41,21 @@ export default function App(){
   return <div className="app">
     <div ref={hostRef} className="game-host"/>
     {(screen==='playing'||screen==='paused')&&hud&&<>
-      <div className="crosshair">+</div>
+      <div className="crosshair" style={{'--sp':`${hud.spread}px`} as React.CSSProperties}><i className="ch-t"/><i className="ch-b"/><i className="ch-l"/><i className="ch-r"/></div>
       {hud.hitmark>0&&<div className="hitmark">✕</div>}
       {hud.damageFlash>0&&<div className="damage" style={{opacity:hud.damageFlash}}/>}
-      <div className="hud-top"><div className="objective">◆ {hud.objective} · {hud.distance}m</div>
+      <div className="hud-top"><div className="objective"><span className="bearing" style={{transform:`rotate(${hud.bearing-Math.PI/2}rad)`}}>➤</span> {hud.objective} · {hud.distance}m</div>
         <div className="enemies">Enemies left: {hud.enemiesLeft} · Kills: {hud.kills}</div></div>
       <div className="hud-bottom">
         <div className="health"><div className="health-bar" style={{width:`${hud.health}%`}}/><span>HP {hud.health}</span></div>
-        <div className="ammo"><b>{hud.ammo}</b> / {hud.reserve}<span>{hud.weapon}{hud.reloading?' · RELOADING…':''}</span></div>
+        <div className="ammo"><b className={hud.ammo===0?'empty':hud.ammo<=3?'low':''}>{hud.ammo}</b> / {hud.reserve}<span>{hud.weapon}{hud.reloading?` · RELOADING ${hud.reloadPct}%`:''}</span>
+        <span className="slots">{['1 Mosin','2 PPSh','3 MP40'].map((w,i)=><em key={w} className={i===hud.weaponIdx?'on':''}>{w}</em>)}</span>
+        {hud.reloading&&<span className="reload-bar"><i style={{width:`${hud.reloadPct}%`}}/></span>}</div>
       </div>
       <div className="fps">{hud.fps} FPS</div>
       {hud.squad&&<div className="squad">★ {hud.squad}</div>}
-      {hud.aircraft&&<div className="aircraft">{hud.aircraft}</div>}
+      {hud.aircraft&&<div className="aircraft">{hud.aircraft}<span className="plane-bar"><i style={{width:`${hud.planeHp}%`}}/></span></div>}
+      {hud.prompt.startsWith('AA GUN')&&<div className="aa-hud">AA ammo {hud.aaAmmo}/60 · heat <span className="heat-bar"><i style={{width:`${hud.aaHeat}%`}}/></span></div>}
       {hud.prompt&&<div className="prompt">{hud.prompt}</div>}
       <div className="hint">WASD move · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · R reload · E AA gun · F squad hold/follow · Right mouse aim · Esc pause</div>
     </>}

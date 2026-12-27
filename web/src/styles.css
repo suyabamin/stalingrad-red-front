@@ -28,3 +28,18 @@
 .squad{position:absolute;left:18px;bottom:96px;color:#b9e6c0;font-size:13px;text-shadow:0 1px 3px #000}
 .aircraft{position:absolute;top:64px;right:18px;color:#ffd9a0;font-size:14px;text-shadow:0 1px 3px #000}
 .prompt{position:absolute;bottom:120px;left:50%;transform:translateX(-50%);background:rgba(20,18,12,.72);color:#ffe9b8;padding:8px 16px;border-radius:8px;font-size:15px}
+/* Phase19 HUD polish */
+.crosshair{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
+.crosshair i{position:absolute;background:rgba(255,244,214,.92);box-shadow:0 0 3px #000}
+.ch-t{left:-1px;top:calc(-1*var(--sp,11px) - 8px);width:2px;height:8px}
+.ch-b{left:-1px;top:var(--sp,11px);width:2px;height:8px}
+.ch-l{top:-1px;left:calc(-1*var(--sp,11px) - 8px);height:2px;width:8px}
+.ch-r{top:-1px;left:var(--sp,11px);height:2px;width:8px}
+.bearing{display:inline-block;color:#ffd34d;transition:transform .12s linear}
+.ammo b.low{color:#ffb45e}.ammo b.empty{color:#ff5a4d}
+.slots{display:flex;gap:6px;margin-top:4px}.slots em{font-style:normal;opacity:.45;border:1px solid rgba(255,255,255,.35);padding:1px 7px;border-radius:3px;font-size:12px}
+.slots em.on{opacity:1;color:#ffd34d;border-color:#ffd34d}
+.reload-bar,.plane-bar,.heat-bar{display:inline-block;width:130px;height:6px;background:rgba(255,255,255,.22);border-radius:3px;overflow:hidden;vertical-align:middle;margin-left:8px}
+.reload-bar i,.plane-bar i,.heat-bar i{display:block;height:100%;background:#ffd34d}
+.heat-bar i{background:#ff7a3c}
+.aa-hud{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);color:#f2ead8;text-shadow:0 1px 3px #000;font-size:14px}

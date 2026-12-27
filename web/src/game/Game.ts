@@ -4,15 +4,15 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RELEASE_SAFE, filterAssetDefs } from './release'
 import { MISSIONS, WEAPONS, SPEEDS, PAVLOV_SLICE, MISSION01, MISSION02, MISSION03, MISSION04, MISSION05, MISSION06, clamp, damageFalloff, type MissionDef } from './data'
 import { GameAudio } from './audio'
-import { SQUAD, allyFollowTarget, allyStep, aircraftDamage, aaHit, aircraftInMission, type AircraftState } from './combat'
+import { SQUAD, allyFollowTarget, allyStep, aircraftDamage, aaHit, aircraftInMission, losClear, nearestVisible, pickCover, steerWaypoint, WEAPON_FEEL, stepRecoil, reloadStage, reloadPose, switchPose, burstStep, aaStep, aaReloadDone, AA_MAG, relativeBearing, panForBearing, type AircraftState, type BurstState, type AAGun } from './combat'
 import type { BoxDef, Physics } from './physics'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 
-export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string }
+export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number }
 type Cb = { onHud:(h:HudState)=>void; onComplete:(kills:number)=>void; onDeath:()=>void; onPause:()=>void }
 
-interface Enemy { group:THREE.Group; hp:number; state:'patrol'|'combat'|'dead'; shootCd:number; strafeDir:number; strafeT:number; home:THREE.Vector3; walkPhase:number; rifle:THREE.Group }
+interface Enemy { group:THREE.Group; hp:number; state:'patrol'|'combat'|'dead'; shootCd:number; strafeDir:number; strafeT:number; home:THREE.Vector3; walkPhase:number; rifle:THREE.Group; burst:BurstState; coverT:number; coverPos?:THREE.Vector3; flinch:number; variant:number }
 interface Collider { min:THREE.Vector3; max:THREE.Vector3; rx?:number; cx?:number; cy?:number; cz?:number; w?:number; h?:number; d?:number }
 
 const rand=(a:number,b:number)=>a+Math.random()*(b-a)
@@ -33,6 +33,9 @@ export class Game {
   private tracers: {line:THREE.Line; life:number}[]=[]
   private audio=new GameAudio(); private physics!: Physics; physicsReady=false; private settings: Settings; private cb: Cb
   private hitmark=0; private damageFlash=0; private stepT=0; private fps=60; private fpsT=0; private frames=0
+  private recoilVel=0; private recoilSide=0; private swayX=0; private swayY=0; private bobPhase=0
+  private switchT=0; private switchFrom=0; private switchTo=-1; private reloadStageSeen=''
+  private aaGunState:AAGun={state:'idle',ammo:AA_MAG,heat:0}; private aaReloadT=0; private leadMarker?:THREE.Mesh; private aaSeat=new THREE.Vector3()
   private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Mesh; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
   private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
   private snowPts?:THREE.Points;
@@ -54,6 +57,7 @@ export class Game {
   private onKeyUp=(e:KeyboardEvent)=>this.keys.delete(e.code)
   private onMouseMove=(e:MouseEvent)=>{ if(document.pointerLockElement!==this.renderer.domElement||this.paused) return
     const s=0.0022*this.settings.sensitivity; this.yaw-=e.movementX*s; this.pitch=clamp(this.pitch-e.movementY*s,-1.45,1.45)
+    this.swayX=clamp(this.swayX+e.movementX*0.00035,-0.06,0.06); this.swayY=clamp(this.swayY+e.movementY*0.0003,-0.05,0.05)
     if(this.inAA){ this.aaYaw=this.yaw; this.aaPitch=clamp(this.pitch,-0.05,1.25) } }
   private onMouseDown=(e:MouseEvent)=>{ if(this.paused||this.finished) return
     if(document.pointerLockElement!==this.renderer.domElement){ this.renderer.domElement.requestPointerLock(); return }
@@ -1101,11 +1105,13 @@ export class Game {
     this.camera.add(this.viewmodel); this.scene.add(this.camera)
     this.muzzle.position.set(0.24,-0.16,-1.5); this.camera.add(this.muzzle)
   }
-  private switchWeapon(i:number){ if(!canSwitchWeapon(this.weaponIdx,i,this.reloadT>0)) return; this.weaponIdx=i
-    this.viewmodel.children.forEach((c,idx)=>c.visible=idx===i); this.fireCd=Math.max(this.fireCd,0.35) }
+  private switchWeapon(i:number){ if(this.inAA||!canSwitchWeapon(this.weaponIdx,i,this.reloadT>0)||this.switchTo>=0) return
+    this.switchFrom=this.weaponIdx; this.switchTo=i; this.switchT=0; this.ads=false }
+  private applySwitchSwap(){ this.weaponIdx=this.switchTo
+    this.viewmodel.children.forEach((c,idx)=>c.visible=idx===this.weaponIdx); this.fireCd=Math.max(this.fireCd,0.18) }
   private startReload(){ const w=WEAPONS[this.weaponIdx]
     if(!canStartReload(this.reloadT>0,this.ammo[this.weaponIdx],w.mag,this.reserve[this.weaponIdx])) return
-    this.reloadT=w.reloadTime; if(!this.audio.weaponReload(w.id)) this.audio.reload() }
+    this.reloadT=w.reloadTime; this.reloadStageSeen='start'; if(!this.audio.weaponReload(w.id)) this.audio.reload() }
 
   private makeSoldier():Enemy{
     const g=new THREE.Group(); const uni=this.mat(0x4e5548), dark=this.mat(0x39402f), skin=this.mat(0xc9a17c,0.8)
@@ -1124,7 +1130,7 @@ export class Game {
     const armL=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.13,0.55),uni); armL.position.set(-0.18,1.3,-0.3); g.add(armL)
     const armR=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.13,0.45),uni); armR.position.set(0.32,1.28,-0.18); g.add(armR)
     g.traverse(o=>{o.castShadow=true})
-    const e:Enemy={group:g,hp:100,state:'patrol',shootCd:rand(0.8,2),strafeDir:1,strafeT:0,home:new THREE.Vector3(),walkPhase:rand(0,6),rifle}
+    const e:Enemy={group:g,hp:100,state:'patrol',shootCd:rand(0.8,2),strafeDir:1,strafeT:0,home:new THREE.Vector3(),walkPhase:rand(0,6),rifle,burst:{burstLeft:3,cd:rand(0.8,2),reloading:0},coverT:rand(2,5),flinch:0,variant:0}
     g.userData.enemy=e; return e
   }
   private spawnObjectiveEnemies(){
@@ -1133,7 +1139,7 @@ export class Game {
       const anchor=this.mission.id===1?MISSION01.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===2?MISSION02.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===3?MISSION03.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===4?MISSION04.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===5?MISSION05.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===6?MISSION06.enemySpawns[this.objectiveIdx]?.[i]:undefined
       if(anchor) e.group.position.set(anchor.x,(anchor as {y?:number}).y??0,anchor.z)
       else e.group.position.set(clamp(o.x+rand(-8,8),-11,11),0,o.z+rand(-7,5))
-      { const [px,pz]=pushOutOfBoxes(e.group.position.x,e.group.position.z,this.colliderBoxes(),0.4,0.35,e.group.position.y); e.group.position.x=px; e.group.position.z=pz } e.home.copy(e.group.position); e.group.userData.variant=i%2; this.scene.add(e.group); this.enemies.push(e); this.applySoldier(e) }
+      { const [px,pz]=pushOutOfBoxes(e.group.position.x,e.group.position.z,this.colliderBoxes(),0.4,0.35,e.group.position.y); e.group.position.x=px; e.group.position.z=pz } e.home.copy(e.group.position); e.variant=i%2; e.group.userData.variant=i%2; e.burst.burstLeft=e.variant?4:1; this.scene.add(e.group); this.enemies.push(e); this.applySoldier(e) }
   }
   private burst(pos:THREE.Vector3,color:number,count:number,speed:number,life=0.6,size=0.06){
     const geo=new THREE.BufferGeometry(); const arr=new Float32Array(count*3); const v=new Float32Array(count*3)
@@ -1151,7 +1157,8 @@ export class Game {
     const w=WEAPONS[this.weaponIdx]
     if(this.ammo[this.weaponIdx]<=0){ this.audio.dry(); this.fireCd=0.3; this.startReload(); return }
     this.ammo[this.weaponIdx]--; this.fireCd=w.fireInterval; if(!this.audio.weaponShot(w.id)) this.audio.shot(this.weaponIdx===0); this.muzzleFlashSprite()
-    this.recoil=Math.min(1,this.recoil+(this.weaponIdx===0?0.9:0.35)); this.muzzle.intensity=26
+    const feel=WEAPON_FEEL[w.id]; this.recoilVel+=feel.recoilKick*(this.ads?0.55:1)*3.2; this.recoilSide+=rand(-1,1)*feel.recoilSide*0.12; this.muzzle.intensity=26
+    this.ejectCasing()
     const dir=new THREE.Vector3(); this.camera.getWorldDirection(dir)
     const spread=w.spread*(this.ads?0.35:1)*(this.crouch?0.7:1)
     dir.x+=rand(-spread,spread); dir.y+=rand(-spread,spread); dir.z+=rand(-spread,spread); dir.normalize()
@@ -1166,13 +1173,15 @@ export class Game {
       let obj:THREE.Object3D|null=h.object; let enemy:Enemy|undefined
       while(obj){ if(obj.userData.enemy){ enemy=obj.userData.enemy as Enemy; break } obj=obj.parent }
       if(enemy&&enemy.state!=='dead'&&!shotBlockedByEnv(envDist,h.distance)){ const head=h.point.y>enemy.group.position.y+1.5
-        enemy.hp-=damageFalloff(w.damage,h.distance)*(head?2:1); enemy.state='combat'
+        enemy.hp-=damageFalloff(w.damage,h.distance)*(head?2:1); enemy.state='combat'; enemy.flinch=0.28; enemy.burst.cd=Math.max(enemy.burst.cd,0.35)
         this.burst(h.point,0x8a1f1f,10,1.6,0.5); this.hitmark=0.18; this.audio.hit()
         if(enemy.hp<=0) this.killEnemy(enemy)
-      } else this.burst(h.point,0xcbb98a,12,2.0,0.7)
+      } else { this.burst(h.point,0xcbb98a,12,2.0,0.7); this.impactSpark(h.point) }
     } else this.tracer(muzzleWorld,origin.clone().add(dir.multiplyScalar(120)))
   }
-  private killEnemy(e:Enemy){ e.state='dead'; this.kills++; this.audio.explosion()
+  private ejectCasing(){ const pos=new THREE.Vector3(); this.muzzle.getWorldPosition(pos); this.burst(pos,0xd8b25e,1,0.7,0.45,0.035) }
+  private impactSpark(pos:THREE.Vector3){ this.sheetSprite('hit-spark',3,3,pos.clone(),0.5,30,9/30) }
+  private killEnemy(e:Enemy){ e.state='dead'; this.kills++; this.audio.thud()
     e.group.rotation.x=-Math.PI/2; e.group.position.y=e.home.y+0.25
     this.burst(e.group.position.clone().add(new THREE.Vector3(0,0.6,0)),0x9a8a70,16,2.2,0.8) }
 
@@ -1184,7 +1193,9 @@ export class Game {
         const m=Math.min(dxl,dxr,dzl,dzr)
         if(m===dxl)p.x=c.min.x-r; else if(m===dxr)p.x=c.max.x+r; else if(m===dzl)p.z=c.min.z-r; else p.z=c.max.z+r } } }
   private losBlocked(from:THREE.Vector3,to:THREE.Vector3){
+    if(!losClear(from,to,this.colliderBoxes())) return true
     const dir=to.clone().sub(from); const dist=dir.length()
+    if(dist<1.2) return false
     const ray=new THREE.Raycaster(from,dir.normalize(),0.3,dist-0.6)
     return ray.intersectObjects(this.solids,false).length>0 }
 
@@ -1198,6 +1209,7 @@ export class Game {
     const move=new THREE.Vector3()
     if(this.keys.has('KeyW'))move.add(fwd); if(this.keys.has('KeyS'))move.sub(fwd)
     if(this.keys.has('KeyD'))move.add(right); if(this.keys.has('KeyA'))move.sub(right)
+    if(this.inAA) move.set(0,0,0)
     const moving=move.lengthSq()>0
     if(moving) move.normalize().multiplyScalar(speed)
     let jumped=false; const jumpPressed=this.jumpEdge.update(this.keys.has('Space'))
@@ -1208,53 +1220,98 @@ export class Game {
     this.pos.set(pp.x,pp.y+(eyeH-(this.crouch?0.8:0.9)),pp.z)
     this.grounded=this.physics.grounded()
     if(moving&&this.grounded){ this.stepT-=dt*(sprint?1.6:1); if(this.stepT<=0){ this.audio.step(sprint); this.stepT=0.42 } }
-    this.recoil=Math.max(0,this.recoil-dt*6)
+    const rs=stepRecoil(this.recoil,this.recoilVel,dt,WEAPON_FEEL[WEAPONS[this.weaponIdx].id].recover); this.recoil=rs.offset; this.recoilVel=rs.vel; this.recoilSide*=Math.max(0,1-dt*7)
     this.camera.position.copy(this.pos)
     this.camera.rotation.order='YXZ'; this.camera.rotation.y=this.yaw
-    this.camera.rotation.x=this.pitch+this.recoil*0.035
+    this.camera.rotation.x=this.pitch+this.recoil*0.045; this.camera.rotation.z=this.recoilSide
     const targetFov=this.ads?WEAPONS[this.weaponIdx].adsFov:75
     if(Math.abs(this.camera.fov-targetFov)>0.1){ this.camera.fov+=(targetFov-this.camera.fov)*Math.min(1,dt*12); this.camera.updateProjectionMatrix() }
-    const bob=moving&&this.grounded?Math.sin(performance.now()*0.011)*(sprint?0.035:0.02):0
-    this.viewmodel.position.set(this.ads?0:0.2,(this.ads?-0.115:-0.2)+bob,-0.5+this.recoil*0.07)
-    this.viewmodel.rotation.x=this.reloadT>0?-0.7*Math.sin(Math.PI*(1-this.reloadT/WEAPONS[this.weaponIdx].reloadTime)):this.recoil*0.12
+    const feel=WEAPON_FEEL[WEAPONS[this.weaponIdx].id]
+    if(moving&&this.grounded) this.bobPhase+=dt*(sprint?11:8)
+    const bob=moving&&this.grounded?Math.sin(this.bobPhase)*(sprint?0.032:0.018)*feel.bob:0
+    const bobX=moving&&this.grounded?Math.cos(this.bobPhase*0.5)*0.012*feel.bob:0
+    this.swayX*=Math.max(0,1-dt*8); this.swayY*=Math.max(0,1-dt*8)
+    const base=this.ads?feel.ads:feel.hip
+    const sprintDip=sprint&&moving&&!this.ads?0.09:0
+    let poseY=0,posePitch=this.recoil*0.14,poseRoll=this.recoilSide*1.4,poseZ=this.recoil*0.075
+    if(this.reloadT>0){ const rp=reloadPose(1-this.reloadT/WEAPONS[this.weaponIdx].reloadTime)
+      poseY+=rp.y; posePitch+=rp.pitch; poseRoll+=rp.roll; poseZ+=rp.z }
+    if(this.switchTo>=0){ this.switchT+=dt/feel.switchTime; const sp=switchPose(this.switchT)
+      poseY-=sp.dip*0.34; posePitch-=sp.dip*0.7
+      if(sp.swap&&this.weaponIdx!==this.switchTo) this.applySwitchSwap()
+      if(this.switchT>=1) this.switchTo=-1 }
+    this.viewmodel.visible=!this.inAA
+    this.viewmodel.position.set(base[0]+bobX-this.swayX*feel.sway,base[1]+bob-sprintDip+poseY+this.swayY*feel.sway,base[2]+poseZ)
+    this.viewmodel.rotation.set(posePitch-(sprintDip?0.35:0),this.swayX*1.6*feel.sway,poseRoll)
     this.muzzle.intensity=Math.max(0,this.muzzle.intensity-dt*260)
     this.fireCd-=dt
     if(this.reloadT>0){ this.reloadT-=dt
+      const stage=reloadStage(1-Math.max(0,this.reloadT)/WEAPONS[this.weaponIdx].reloadTime)
+      if(stage!==this.reloadStageSeen){ this.reloadStageSeen=stage; this.audio.reloadStage(stage) }
       if(this.reloadT<=0){ const w=WEAPONS[this.weaponIdx]
         const take=reloadTake(this.ammo[this.weaponIdx],w.mag,this.reserve[this.weaponIdx])
         this.ammo[this.weaponIdx]+=take; this.reserve[this.weaponIdx]-=take } }
-    else if(this.mouseDown&&this.fireCd<=0&&(WEAPONS[this.weaponIdx].auto||true)){ this.shoot()
+    else if(!this.inAA&&this.switchTo<0&&this.mouseDown&&this.fireCd<=0){ this.shoot()
       if(!WEAPONS[this.weaponIdx].auto) this.mouseDown=false }
     this.health=Math.min(100,this.health+dt*2.2) // slow regen keeps campaign completable
   }
   private updateEnemies(dt:number){
-    const eye=this.pos.clone()
+    const eye=this.pos.clone(); const boxes=this.colliderBoxes()
     for(const e of this.enemies){ if(e.state==='dead') continue
-      const p=e.group.position; const toPlayer=eye.clone().sub(p.clone().add(new THREE.Vector3(0,1.4,0)))
-      const dist=toPlayer.length()
-      if(e.state==='patrol'&&dist<42&&!this.losBlocked(p.clone().add(new THREE.Vector3(0,1.5,0)),eye)) e.state='combat'
-      e.group.lookAt(eye.x,p.y,eye.z)
+      const p=e.group.position
+      e.flinch=Math.max(0,e.flinch-dt)
+      // target: player or ally, whichever is visible (never through walls)
+      const cands=[{pos:eye,kind:'player' as const,ally:-1},
+        ...this.allies.map((a,i)=>({pos:a.group.position.clone().add(new THREE.Vector3(0,1.35,0)),kind:'ally' as const,ally:i})).filter(c=>this.allies[c.ally].hp>0)]
+      const fromEye=p.clone().add(new THREE.Vector3(0,1.5,0))
+      const target=nearestVisible(fromEye,cands,boxes,58)
+      const distToPlayer=eye.distanceTo(fromEye)
+      if(e.state==='patrol'&&target&&distToPlayer<44) e.state='combat'
       if(e.state==='patrol'){ e.walkPhase+=dt*2
-        p.x=e.home.x+Math.sin(e.walkPhase*0.4)*2.4; { const [px,pz]=pushOutOfBoxes(p.x,p.z,this.colliderBoxes(),0.4,0.35,e.home.y); p.x=px; p.z=pz } p.y=e.home.y+Math.abs(Math.sin(e.walkPhase))*0.05; continue }
-      // combat: keep range, strafe between cover-ish positions
-      e.strafeT-=dt; if(e.strafeT<=0){ e.strafeT=rand(1.2,2.6); e.strafeDir=Math.random()<0.5?-1:1 }
-      const dir=toPlayer.clone().setY(0).normalize()
-      const side=new THREE.Vector3(-dir.z,0,dir.x).multiplyScalar(e.strafeDir)
-      const advance=dist>20?1:dist<9?-0.7:0
-      p.add(dir.multiplyScalar(advance*2.1*dt)).add(side.multiplyScalar(1.5*dt))
-      p.x=clamp(p.x,-12,12); p.z=clamp(p.z,-90,13); { const [px,pz]=pushOutOfBoxes(p.x,p.z,this.colliderBoxes(),0.4,0.35,e.home.y); p.x=px; p.z=pz } e.walkPhase+=dt*7
-      p.y=e.home.y+Math.abs(Math.sin(e.walkPhase))*0.06
-      e.shootCd-=dt
-      if(e.shootCd<=0&&dist<55){ e.shootCd=rand(1.1,2.4)
-        const from=p.clone().add(new THREE.Vector3(0.18,1.35,0))
-        if(!this.losBlocked(from,eye)){ this.audio.enemyShot(dist)
-          const hitChance=clamp(0.42-dist*0.006-(this.crouch?0.14:0),0.05,0.42)
-          const target=eye.clone(); if(Math.random()>hitChance){ target.x+=rand(-1.6,1.6); target.y+=rand(-0.4,1.1); target.z+=rand(-1.6,1.6) }
-          else if(this.allies.length&&Math.random()<0.22){ const a=this.allies[Math.floor(Math.random()*this.allies.length)]
-              if(a.hp>0){ a.hp-=rand(6,13); this.burst(a.group.position.clone().add(new THREE.Vector3(0,1.2,0)),0x8a1f1f,6,1.3,0.4) } }
-            else { this.health-=rand(5,11); this.damageFlash=0.35; this.audio.hurt()
-            if(this.health<=0&&!this.finished){ this.finished=true; document.exitPointerLock(); this.cb.onDeath() } }
-          this.tracer(from,target,0xff9a5e); this.burst(from,0xffc46b,4,1.2,0.15,0.05) } } }
+        const nx=e.home.x+Math.sin(e.walkPhase*0.4)*2.4
+        e.group.rotation.y=Math.atan2(nx-p.x,0.001)+(Math.cos(e.walkPhase*0.4)>0?Math.PI/2:-Math.PI/2)
+        p.x=nx; { const [px,pz]=pushOutOfBoxes(p.x,p.z,boxes,0.4,0.35,e.home.y); p.x=px; p.z=pz }
+        p.y=e.home.y+Math.abs(Math.sin(e.walkPhase))*0.05; continue }
+      const face=target?target.pos:eye
+      e.group.lookAt(face.x,p.y,face.z)
+      // cover discipline: periodically pick a cover point, move to it,
+      // peek-fire from there; advance only when no LOS at all.
+      e.coverT-=dt
+      if(e.coverT<=0){ e.coverT=rand(2.6,4.6)
+        const c=pickCover({x:p.x,y:1.5,z:p.z},{x:eye.x,y:eye.y,z:eye.z},boxes)
+        e.coverPos=new THREE.Vector3(clamp(c.x,-12,12),e.home.y,clamp(c.z,-90,13)) }
+      const goal=e.coverPos??p
+      const toGoal=goal.clone().sub(p); toGoal.y=0
+      const advance=!target&&distToPlayer>14
+      if(e.flinch<=0){
+        if(toGoal.length()>0.7) p.add(toGoal.normalize().multiplyScalar(2.0*dt))
+        else if(advance){ const dir=eye.clone().sub(p).setY(0).normalize(); p.add(dir.multiplyScalar(2.1*dt)) }
+        else { e.strafeT-=dt; if(e.strafeT<=0){ e.strafeT=rand(1.4,2.8); e.strafeDir*=-1 }
+          const dir=eye.clone().sub(p).setY(0).normalize()
+          p.add(new THREE.Vector3(-dir.z,0,dir.x).multiplyScalar(e.strafeDir*0.55*dt)) }
+      }
+      p.x=clamp(p.x,-12,12); p.z=clamp(p.z,-90,13)
+      { const [px,pz]=pushOutOfBoxes(p.x,p.z,boxes,0.4,0.35,e.home.y); p.x=px; p.z=pz }
+      e.walkPhase+=dt*7; p.y=e.home.y+Math.abs(Math.sin(e.walkPhase))*0.05-(e.flinch>0?0.06:0)
+      // burst fire with reload pauses; MP40 variant bursts, rifle single
+      const burstSize=e.variant?4:1, interval=e.variant?0.13:1.15, reload=e.variant?2.1:2.7
+      const canFire=!!target&&e.flinch<=0
+      const step=burstStep(e.burst,dt,burstSize,interval,reload,canFire); e.burst=step.state
+      if(step.fire&&target){
+        const muzzle=new THREE.Vector3(); e.rifle.getWorldPosition(muzzle); muzzle.y+=0.05
+        const dist=muzzle.distanceTo(target.pos)
+        const pan=panForBearing(relativeBearing(this.pos.x,this.pos.z,this.yaw,p.x,p.z))
+        this.audio.enemyShot(this.pos.distanceTo(p),pan)
+        const hitChance=clamp(0.4-dist*0.006-(this.crouch&&target.kind==='player'?0.14:0),0.05,0.4)
+        const aim=target.pos.clone()
+        if(Math.random()>hitChance){ aim.x+=rand(-1.7,1.7); aim.y+=rand(-0.5,1.1); aim.z+=rand(-1.7,1.7) }
+        else if(target.kind==='ally'){ const a=this.allies[target.ally]; a.hp-=rand(6,12)
+          this.burst(aim,0x8a1f1f,6,1.3,0.4); if(a.hp<=0) this.audio.thud() }
+        else { this.health-=rand(5,10); this.damageFlash=0.35; this.audio.hurt()
+          if(this.health<=0&&!this.finished){ this.finished=true; document.exitPointerLock(); this.cb.onDeath() } }
+        this.tracer(muzzle,aim,0xff9a5e); this.burst(muzzle,0xffc46b,4,1.2,0.15,0.05)
+      }
+    }
   }
   private updateObjective(){
     const o=this.mission.objectives[this.objectiveIdx]; if(!o) return
@@ -1310,29 +1367,46 @@ export class Game {
     })
   }
   private updateAllies(dt:number){
+    const boxes=this.colliderBoxes()
+    const playerFloor=Math.max(0,Math.round((this.pos.y-1.62)/3.2)*3.2)
     for(const a of this.allies){
       if(a.hp<=0){ a.group.rotation.x=-Math.PI/2; continue }
       const p=a.group.position
-      const target=this.squadHold?{x:p.x,z:p.z}:allyFollowTarget(this.pos.x,this.pos.z,this.yaw,a.side)
-      const step=allyStep(p.x,p.z,target.x,target.z,dt,this.keys.has('ShiftLeft')?5.6:4.6)
+      const follow=allyFollowTarget(this.pos.x,this.pos.z,this.yaw,a.side)
+      const targetPos=this.squadHold?{x:p.x,z:p.z,y:p.y}:{x:follow.x,z:follow.z,y:playerFloor}
+      const distToPlayer=Math.hypot(p.x-this.pos.x,p.z-this.pos.z)
+      // catch-up speed scales with distance; steer around walls, don't grind
+      const speed=distToPlayer>10?6.4:this.keys.has('ShiftLeft')?5.6:4.6
+      const wp=steerWaypoint({x:p.x,y:p.y,z:p.z},targetPos,boxes,a.side)
+      const step=allyStep(p.x,p.z,wp.x,wp.z,dt,speed)
       p.x=clamp(step.x,-12.5,12.5); p.z=clamp(step.z,-90,14)
-      const [px,pz]=pushOutOfBoxes(p.x,p.z,this.colliderBoxes(),0.4,0.35,0); p.x=px; p.z=pz
-      if(step.moving){ a.walkPhase+=dt*8; p.y=Math.abs(Math.sin(a.walkPhase))*0.06 } else p.y=0
-      // nearest visible enemy: aim + fire (LOS checked, no wall shots)
-      let best:Enemy|undefined, bd=48
-      for(const e of this.enemies){ if(e.state==='dead') continue
-        const d=p.distanceTo(e.group.position); if(d<bd){ bd=d; best=e } }
-      if(best){
+      // separation: never block the player or each other
+      for(const other of [this.pos,...this.allies.filter(o=>o!==a).map(o=>o.group.position)]){
+        const dx=p.x-other.x, dz=p.z-other.z, d=Math.hypot(dx,dz)
+        if(d>0.001&&d<1.15){ p.x=other.x+dx/d*1.15; p.z=other.z+dz/d*1.15 } }
+      const [px,pz]=pushOutOfBoxes(p.x,p.z,boxes,0.4,0.35,p.y); p.x=px; p.z=pz
+      // floor following (Mission 3 stairs): ease to player's floor nearby
+      const targetY=distToPlayer<7?playerFloor:p.y
+      p.y+=(targetY-p.y)*Math.min(1,dt*2.2)
+      if(step.moving&&!this.squadHold){ a.walkPhase+=dt*8; p.y+=Math.abs(Math.sin(a.walkPhase))*0.05 }
+      // nearest VISIBLE enemy only — no shooting through walls, and a
+      // walled-off nearest enemy no longer blocks engaging a visible one
+      const from=p.clone().add(new THREE.Vector3(0,1.45,0))
+      const cands=this.enemies.filter(e=>e.state!=='dead')
+        .map(e=>({pos:e.group.position.clone().add(new THREE.Vector3(0,1.25,0)),enemy:e}))
+      const seen=nearestVisible(from,cands,boxes,50)
+      if(seen){
+        const best=seen.enemy
         a.group.lookAt(best.group.position.x,p.y,best.group.position.z)
         a.shootCd-=dt
-        const from=p.clone().add(new THREE.Vector3(0.18,1.35,0))
-        const to=best.group.position.clone().add(new THREE.Vector3(0,1.25,0))
-        if(a.shootCd<=0&&!this.losBlocked(from,to)){
+        if(a.shootCd<=0){
           a.shootCd=rand(1.0,1.9)
-          if(!this.audio.sample('mosin_fire',Math.max(0.05,0.5-this.pos.distanceTo(p)/90))) this.audio.enemyShot(this.pos.distanceTo(p))
-          this.tracer(from,to,0xffe9a8); this.burst(from,0xffc46b,4,1.2,0.15,0.05)
-          if(Math.random()<0.55){ best.hp-=rand(18,34); best.state='combat'
-            this.burst(to,0x8a1f1f,7,1.4,0.45)
+          const muzzle=new THREE.Vector3(); a.rifle.getWorldPosition(muzzle)
+          const pan=panForBearing(relativeBearing(this.pos.x,this.pos.z,this.yaw,p.x,p.z))
+          this.audio.allyShot(this.pos.distanceTo(p),pan)
+          this.tracer(muzzle,seen.pos,0xffe9a8); this.burst(muzzle,0xffc46b,4,1.2,0.15,0.05)
+          if(Math.random()<0.55){ best.hp-=rand(18,34); best.state='combat'; best.flinch=Math.max(best.flinch,0.2)
+            this.burst(seen.pos,0x8a1f1f,7,1.4,0.45)
             if(best.hp<=0) this.killEnemy(best) }
         }
       } else a.group.rotation.y=this.yaw+Math.PI
@@ -1386,8 +1460,13 @@ export class Game {
   }
   private toggleAA(){
     if(!this.aaGun) return
-    if(this.inAA){ this.inAA=false; return }
-    if(this.pos.distanceTo(this.aaGun.position)<3.2){ this.inAA=true; this.aaYaw=this.yaw; this.aaPitch=Math.max(0.15,this.pitch) }
+    if(this.inAA){ this.inAA=false; this.aaGunState={...this.aaGunState,state:'idle'}
+      this.yaw=this.aaYaw; this.pitch=0; return }
+    if(this.pos.distanceTo(this.aaGun.position)<3.4){ this.inAA=true; this.ads=false
+      this.aaSeat.copy(this.aaGun.position).add(new THREE.Vector3(0,0,1.6))
+      this.aaYaw=this.yaw; this.aaPitch=clamp(Math.max(0.18,this.pitch),0.05,1.2)
+      this.aaGunState={...this.aaGunState,state:this.aaGunState.ammo>0?'manned':'reloading'}
+      if(this.aaGunState.state==='reloading') this.aaReloadT=2.2 }
   }
   private spawnPlane(){
     this.planeSpawned=true; this.planeT=0; this.planeState={hp:100,state:'attack'}
@@ -1408,26 +1487,43 @@ export class Game {
       const prop=new THREE.Mesh(new THREE.BoxGeometry(0.12,3,0.06),this.mat(0x222222,0.4)); prop.position.z=-4.75; prop.name='prop'; g.add(prop)
     }
     g.position.set(-70,34,-95); this.scene.add(g); this.plane=g
-    this.audio.explosion()
   }
   private updateAircraft(dt:number){
-    // AA firing (player manning the gun)
     this.aaCd-=dt
-    if(this.aaBarrel){ this.aaBarrel.rotation.y=this.inAA?this.aaYaw+Math.PI:0.6
-      this.aaBarrel.rotation.x=this.inAA?-this.aaPitch:-0.5 }
-    if(this.inAA&&this.mouseDown&&this.aaCd<=0&&this.aaGun){
-      this.aaCd=0.14
-      if(!this.audio.sample('german_rifle_fire',0.85)) this.audio.shot(false)
-      const from=this.aaGun.position.clone().add(new THREE.Vector3(0,1.15,0))
-      const dir=new THREE.Vector3(-Math.sin(this.aaYaw)*Math.cos(this.aaPitch),Math.sin(this.aaPitch),-Math.cos(this.aaYaw)*Math.cos(this.aaPitch))
-      const to=from.clone().add(dir.multiplyScalar(140))
-      this.tracer(from,to,0xffe27a); this.burst(from,0xffc46b,5,1.6,0.16,0.06); this.muzzle.intensity=20
-      if(this.plane&&this.planeState.state!=='gone'&&this.planeState.state!=='crashing'){
-        const hit=aaHit(this.aaYaw,this.aaPitch,this.plane.position.x,this.plane.position.y,this.plane.position.z,from.x,from.y,from.z)
-        if(hit.hit){ this.planeState=aircraftDamage(this.planeState,9)
-          this.burst(this.plane.position,0xffa03c,12,3,0.6,0.09); this.hitmark=0.18; this.audio.hit()
-          if(this.planeState.state==='crashing') this.explosionSprite(this.plane.position,7) } }
+    // AA sequence (Phase19): manned -> firing -> overheat/reload -> exit.
+    // Player movement + personal weapon are locked while manning (see
+    // updatePlayer); heat/ammo discipline via pure aaStep state machine.
+    if(this.inAA&&this.aaGun){
+      this.camera.position.set(this.aaGun.position.x,1.75,this.aaGun.position.z+1.7)
+      this.camera.rotation.order='YXZ'; this.camera.rotation.y=this.aaYaw; this.camera.rotation.x=this.aaPitch
+      if(this.aaGunState.state==='reloading'){ this.aaReloadT-=dt
+        if(this.aaReloadT<=0){ this.aaGunState=aaReloadDone(this.aaGunState); this.audio.reloadStage('mag-in') } }
+      const step=aaStep(this.aaGunState,dt,this.mouseDown&&this.aaCd<=0)
+      if(step.fire){ this.aaCd=0.14; this.aaGunState=step.gun
+        if(this.aaGunState.state==='reloading') this.aaReloadT=2.2
+        this.audio.aaShot()
+        const from=this.aaGun.position.clone().add(new THREE.Vector3(0,1.2,0))
+        const dir=new THREE.Vector3(-Math.sin(this.aaYaw)*Math.cos(this.aaPitch),Math.sin(this.aaPitch),-Math.cos(this.aaYaw)*Math.cos(this.aaPitch))
+        const to=from.clone().add(dir.clone().multiplyScalar(150))
+        this.tracer(from,to,0xffe27a); this.burst(from,0xffc46b,6,1.8,0.16,0.07); this.muzzle.intensity=20
+        this.recoilVel+=0.5
+        if(this.plane&&this.planeState.state!=='gone'&&this.planeState.state!=='crashing'){
+          const hit=aaHit(this.aaYaw,this.aaPitch,this.plane.position.x,this.plane.position.y,this.plane.position.z,from.x,from.y,from.z)
+          if(hit.hit){ this.planeState=aircraftDamage(this.planeState,9)
+            this.burst(this.plane.position,0xffa03c,12,3,0.6,0.09); this.hitmark=0.18; this.audio.hit()
+            if(this.planeState.state==='crashing') this.explosionSprite(this.plane.position,7) } }
+      } else this.aaGunState=step.gun
     }
+    // lead marker: where to aim (plane pos + velocity lead)
+    if(this.plane&&this.planeState.state!=='gone'&&this.planeState.state!=='crashing'){
+      if(!this.leadMarker){ this.leadMarker=new THREE.Mesh(new THREE.RingGeometry(1.5,1.9,24),
+        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.9,side:THREE.DoubleSide,depthWrite:false}))
+        this.scene.add(this.leadMarker) }
+      const lead=this.plane.position.clone().add(this.planeVel.clone().multiplyScalar(14))
+      this.leadMarker.position.copy(lead); this.leadMarker.lookAt(this.camera.position)
+      this.leadMarker.visible=this.inAA
+      this.audio.planeEngine(this.pos.distanceTo(this.plane.position))
+    } else { if(this.leadMarker) this.leadMarker.visible=false; this.audio.stopEngine() }
     if(!aircraftInMission(this.mission.id)||this.mission.theme==='house') return
     if(!this.planeSpawned){ this.planeT+=dt; if(this.planeT>14||this.objectiveIdx>=1) this.spawnPlane(); return }
     if(!this.plane||this.planeState.state==='gone') return
@@ -1437,7 +1533,7 @@ export class Game {
       if(Math.random()<0.7) this.smokeSprite(p.clone(),2.6)
       if(p.y<=1.2){ p.y=1.2; this.planeState={hp:0,state:'gone'}
         this.explosionSprite(p.clone().add(new THREE.Vector3(0,1.5,0)),11)
-        this.fireSprite(p.clone().add(new THREE.Vector3(0,1.6,0)),4.5)
+        this.fireSprite(p.clone().add(new THREE.Vector3(0,1.6,0)),4.5); this.smokeSprite(p.clone().add(new THREE.Vector3(0,3.4,0)),3.4)
         this.audio.explosion(); this.kills++ }
       return
     }
@@ -1466,8 +1562,15 @@ export class Game {
       try{ const t=await loader.loadAsync(`assets/vfx/${name}.png`); t.colorSpace=THREE.SRGBColorSpace; this.vfxTex.set(name,t) }catch{ /* optional */ } }
     if(this.disposed) return
     // animated fire on burning barrels / furnace (uploaded VFX fire)
-    const spots:[number,number,number][]=[[7.5,1.7,-38],[-8,1.9,-28],[8,1.9,-56],[-7,1.9,-38],[7,1.9,-60],[-8,2.2,-40],[8,2.2,-62],[0,2.2,-84]]
-    for(const [x,y,z] of spots) this.fireSprite(new THREE.Vector3(x,y,z),1.7)
+    const spots:Record<string,[number,number,number][]>={
+      factory:[[-8,1.9,-28],[8,1.9,-56],[0,2.4,-84]],
+      encirclement:[[-7,1.9,-38],[7,1.9,-60]],
+      final:[[-8,2.2,-40],[8,2.2,-62]],
+      pavlov:[[-8,1.9,-34],[7,1.9,-58]],
+      streets:[[-7,1.9,-30],[8,1.9,-66]],
+      river:[[-8,1.9,-40],[7,1.9,-70]],
+      house:[] }
+    for(const [x,y,z] of spots[this.mission.theme]??[]) this.fireSprite(new THREE.Vector3(x,y,z),1.7)
     console.log('VFX_READY',[...this.vfxTex.keys()].join(','))
   }
   private sheetSprite(name:string,cols:number,rows:number,pos:THREE.Vector3,scale:number,fps:number,life:number){
@@ -1532,8 +1635,14 @@ export class Game {
         hitmark:this.hitmark, damageFlash:this.damageFlash, reloading:this.reloadT>0,
         distance:o?Math.round(Math.hypot(this.pos.x-o.x,(this.pos.y-1.62)-(o.y??0),this.pos.z-o.z)):0,
         squad:this.allies.map(a=>`${a.name} ${Math.max(0,Math.ceil(a.hp))}`).join(' · ')+(this.squadHold?' · HOLD (F)':' · FOLLOW (F)'),
-        prompt:this.inAA?'AA GUN — mouse aim · hold fire · E exit':(this.aaGun&&this.pos.distanceTo(this.aaGun.position)<3?'E — man the AA gun':''),
-        aircraft:this.planeSpawned&&this.planeState.state!=='gone'?`✈ Bf 109 ${this.planeState.state} HP ${Math.ceil(this.planeState.hp)}`:'' })
+        prompt:this.inAA?(this.aaGunState.state==='overheated'?'AA GUN OVERHEATED — let it cool · E exit':this.aaGunState.state==='reloading'?'AA GUN RELOADING… · E exit':'AA GUN — mouse aim at ◇ lead marker · hold fire · E exit'):(this.aaGun&&this.pos.distanceTo(this.aaGun.position)<3.4?'E — man the AA gun':''),
+        aircraft:this.planeSpawned&&this.planeState.state!=='gone'?`✈ Bf 109 ${this.planeState.state} HP ${Math.ceil(this.planeState.hp)}`:'',
+        weaponIdx:this.weaponIdx,
+        reloadPct:this.reloadT>0?Math.round((1-this.reloadT/WEAPONS[this.weaponIdx].reloadTime)*100):0,
+        spread:Math.round((this.ads?4:11)+Math.abs(this.recoil)*16+(this.mouseDown?5:0)),
+        bearing:o?relativeBearing(this.pos.x,this.pos.z,this.yaw,o.x,o.z):0,
+        aaAmmo:this.aaGunState.ammo, aaHeat:Math.round(this.aaGunState.heat*100),
+        planeHp:Math.max(0,Math.ceil(this.planeState.hp)) })
     }
     this.renderer.render(this.scene,this.camera) }
 }

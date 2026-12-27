@@ -68,3 +68,136 @@ export function aaHit(aimYaw:number,aimPitch:number,tx:number,ty:number,tz:numbe
 }
 export const AIRCRAFT_MISSIONS=[1,5,6,7] as const
 export function aircraftInMission(id:number){ return (AIRCRAFT_MISSIONS as readonly number[]).includes(id) }
+
+// ---------- Phase 19: professional combat polish (pure logic) ----------
+export interface Vec3 { x:number; y:number; z:number }
+export interface Box3Like { minX:number; maxX:number; minY:number; maxY:number; minZ:number; maxZ:number }
+/** Segment vs AABB (slab test). Used for LOS so placed-asset colliders and
+ * walls block shots even when their mesh is a merged/grouped model, and so
+ * low cover (below both eye lines) correctly does NOT block. */
+export function segmentIntersectsBox(a:Vec3,b:Vec3,box:Box3Like):boolean{
+  let tmin=0.02, tmax=0.98
+  for(const ax of ['x','y','z'] as const){
+    const lo=ax==='x'?box.minX:ax==='y'?box.minY:box.minZ
+    const hi=ax==='x'?box.maxX:ax==='y'?box.maxY:box.maxZ
+    const d=b[ax]-a[ax]
+    if(Math.abs(d)<1e-9){ if(a[ax]<lo||a[ax]>hi) return false; continue }
+    let t1=(lo-a[ax])/d, t2=(hi-a[ax])/d
+    if(t1>t2){ const t=t1; t1=t2; t2=t }
+    tmin=Math.max(tmin,t1); tmax=Math.min(tmax,t2)
+    if(tmin>tmax) return false
+  }
+  return true
+}
+export function losClear(a:Vec3,b:Vec3,boxes:Box3Like[]):boolean{
+  return !boxes.some(box=>segmentIntersectsBox(a,b,box))
+}
+/** Nearest candidate with clear LOS (fixes picking a walled-off nearest). */
+export function nearestVisible<T extends {pos:Vec3}>(from:Vec3,cands:T[],boxes:Box3Like[],maxDist:number):T|undefined{
+  let best:T|undefined, bd=maxDist
+  for(const c of cands){ const d=Math.hypot(c.pos.x-from.x,c.pos.y-from.y,c.pos.z-from.z)
+    if(d<bd&&losClear(from,c.pos,boxes)){ bd=d; best=c } }
+  return best
+}
+/** Cover candidate scoring: prefer a nearby point whose eye line to the
+ * threat is blocked by a tall collider, without running far. */
+export function coverScore(cand:Vec3,threat:Vec3,from:Vec3,boxes:Box3Like[]):number{
+  const travel=Math.hypot(cand.x-from.x,cand.z-from.z)
+  const blocked=!losClear(cand,threat,boxes)
+  const distThreat=Math.hypot(cand.x-threat.x,cand.z-threat.z)
+  return (blocked?100:0)-travel*4+(distThreat>9&&distThreat<34?12:0)
+}
+export function pickCover(from:Vec3,threat:Vec3,boxes:Box3Like[]):Vec3{
+  let best=from, bs=-Infinity
+  const consider=(cand:Vec3)=>{
+    if(boxes.some(b=>cand.x>b.minX-0.4&&cand.x<b.maxX+0.4&&cand.z>b.minZ-0.4&&cand.z<b.maxZ+0.4&&b.maxY>cand.y-1.2)) return
+    const sc=coverScore(cand,threat,from,boxes); if(sc>bs){ bs=sc; best=cand } }
+  // points directly behind tall colliders, away from the threat
+  for(const b of boxes){ if(b.maxY<1.3) continue
+    const cx=(b.minX+b.maxX)/2, cz=(b.minZ+b.maxZ)/2
+    const dx=cx-threat.x, dz=cz-threat.z, d=Math.hypot(dx,dz)||1
+    if(d>40) continue
+    const back=Math.max(b.maxX-b.minX,b.maxZ-b.minZ)/2+0.85
+    for(const lat of [0,-1.4,1.4])
+      consider({x:cx+dx/d*back-dz/d*lat,y:from.y,z:cz+dz/d*back+dx/d*lat}) }
+  for(let i=0;i<12;i++){ const ang=i/12*Math.PI*2
+    for(const r of [2.2,3.8]){ const cand={x:from.x+Math.cos(ang)*r,y:from.y,z:from.z+Math.sin(ang)*r}
+      consider(cand) } }
+  return best
+}
+/** Steering waypoint: if direct path is blocked, go via a side offset. */
+export function steerWaypoint(from:Vec3,to:Vec3,boxes:Box3Like[],side=1):Vec3{
+  if(losClear({x:from.x,y:from.y+1,z:from.z},{x:to.x,y:to.y+1,z:to.z},boxes)) return to
+  const dx=to.x-from.x, dz=to.z-from.z, d=Math.hypot(dx,dz)||1
+  const px=-dz/d*side, pz=dx/d*side
+  for(const off of [3,5.5,-3,-5.5]){
+    const wp={x:from.x+dx*0.45+px*off,y:to.y,z:from.z+dz*0.45+pz*off}
+    if(losClear({x:from.x,y:from.y+1,z:from.z},{x:wp.x,y:wp.y+1,z:wp.z},boxes)) return wp
+  }
+  return to
+}
+
+// Weapon feel: per-weapon viewmodel placement + recoil + reload staging.
+export interface WeaponFeel { hip:[number,number,number]; ads:[number,number,number];
+  recoilKick:number; recoilSide:number; recover:number; sway:number; bob:number; switchTime:number }
+export const WEAPON_FEEL:Record<string,WeaponFeel>={
+  mosin:{ hip:[0.2,-0.2,-0.5], ads:[0,-0.115,-0.42], recoilKick:1.0, recoilSide:0.25, recover:5.2, sway:0.6, bob:0.7, switchTime:0.55 },
+  ppsh:{ hip:[0.19,-0.19,-0.48], ads:[0,-0.125,-0.4], recoilKick:0.34, recoilSide:0.5, recover:9, sway:1, bob:1, switchTime:0.42 },
+  mp40:{ hip:[0.18,-0.18,-0.46], ads:[0,-0.12,-0.4], recoilKick:0.3, recoilSide:0.42, recover:10, sway:1.05, bob:1.05, switchTime:0.4 },
+}
+/** Recoil spring: impulse on shot, exponential recovery. Returns offset. */
+export function stepRecoil(offset:number,vel:number,dt:number,recover:number){
+  const acc=-offset*recover*recover-vel*recover*1.6
+  const v=vel+acc*dt, o=offset+v*dt
+  return { offset:Math.abs(o)<0.0005&&Math.abs(v)<0.005?0:o, vel:v }
+}
+export type ReloadStage='start'|'mag-out'|'mag-in'|'bolt'|'done'
+export function reloadStage(progress:number):ReloadStage{
+  return progress<0.08?'start':progress<0.42?'mag-out':progress<0.72?'mag-in':progress<0.96?'bolt':'done'
+}
+/** Viewmodel pose during reload: dip + cant, deepest at mag-out. */
+export function reloadPose(progress:number){
+  const dip=Math.sin(Math.PI*Math.min(1,Math.max(0,progress)))
+  return { y:-0.09*dip, pitch:-0.62*dip, roll:0.38*dip, z:0.05*dip }
+}
+/** Weapon switch: lower (0..0.5), swap at midpoint, raise (0.5..1). */
+export function switchPose(progress:number){
+  const p=Math.min(1,Math.max(0,progress))
+  return { dip:Math.sin(Math.PI*p), swap:p>=0.5 }
+}
+// Enemy burst/reload discipline.
+export interface BurstState { burstLeft:number; cd:number; reloading:number }
+export function burstStep(s:BurstState,dt:number,burstSize:number,interval:number,reloadTime:number,canFire:boolean){
+  const next={...s}; let fire=false
+  if(next.reloading>0){ next.reloading-=dt; if(next.reloading<=0) next.burstLeft=burstSize; return {state:next,fire} }
+  next.cd-=dt
+  if(canFire&&next.cd<=0&&next.burstLeft>0){ fire=true; next.burstLeft--; next.cd=interval
+    if(next.burstLeft<=0) next.reloading=reloadTime }
+  return {state:next,fire}
+}
+// AA gun sequence: idle -> manned -> firing -> (overheat|reload) -> exit.
+export type AAState='idle'|'manned'|'firing'|'overheated'|'reloading'
+export interface AAGun { state:AAState; ammo:number; heat:number }
+export const AA_MAG=60
+export function aaStep(g:AAGun,dt:number,trigger:boolean):{gun:AAGun;fire:boolean}{
+  const next={...g}; let fire=false
+  next.heat=Math.max(0,next.heat-dt*(next.state==='overheated'?0.22:0.1))
+  if(next.state==='overheated'&&next.heat<=0.25) next.state='manned'
+  if(next.state==='reloading'){ next.heat=0; return {gun:next,fire} }
+  if(trigger&&(next.state==='manned'||next.state==='firing')&&next.ammo>0&&next.heat<1){
+    fire=true; next.ammo--; next.heat=Math.min(1,next.heat+0.045); next.state='firing'
+    if(next.heat>=1) next.state='overheated'
+    else if(next.ammo<=0) next.state='reloading'
+  } else if(next.state==='firing') next.state='manned'
+  return {gun:next,fire}
+}
+export function aaReloadDone(g:AAGun):AAGun{ return {state:'manned',ammo:AA_MAG,heat:0} }
+/** Objective bearing relative to camera yaw, for HUD direction arrow. */
+export function relativeBearing(px:number,pz:number,yaw:number,tx:number,tz:number){
+  const world=Math.atan2(-(tx-px),-(tz-pz)) // yaw convention: forward=(-sin,-cos)
+  let rel=-(world-yaw) // screen convention: + = target to the right
+  while(rel>Math.PI)rel-=Math.PI*2; while(rel<-Math.PI)rel+=Math.PI*2
+  return rel
+}
+/** Stereo pan from relative bearing (-1 left .. 1 right). */
+export function panForBearing(rel:number){ return Math.max(-0.85,Math.min(0.85,Math.sin(rel))) }
