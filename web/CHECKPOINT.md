@@ -15,3 +15,17 @@ headless Chromium screenshots menu + Mission 1 + Mission 4, HUD FPS readout 60 (
 Not verified: owner PC playthrough, real UHD 620 frame rate, pointer-lock/audio feel, full campaign completion.
 Remaining: licensed GLB assets after provenance check, skeletal animation, Rapier if physics props needed,
 per-mission authored layouts (current: themed procedural streets), owner review, then commit/push/deploy decision.
+
+## Phase 2A-B Rapier Physics (2026-12-27, local only — no commit/push/deploy)
+- Audit: this clone had no docs/web-edition/ (remote newer), no Rapier, custom AABB collision, speeds walk4.8/sprint7.4/crouch2.2, gravity14, jump5.2.
+- Rapier: @dimforge/rapier3d-compat 0.21.0, lazy dynamic import chunk (gzip 1.65MB; main chunk gzip 216kB), RAPIER.init() awaited, gameplay updates gated on physicsReady.
+- World: gravity 9.81, fixed 1/60 timestep, accumulator, 0.25s spike clamp, max 5 substeps.
+- Player: dynamic rigid body, rotations locked, CCD, capsule radius0.3, stand1.8m (halfHeight0.6), crouch1.6m (halfHeight0.5), collider recreated on crouch toggle with headroom raycast refusing stand under obstruction.
+- Speeds: walk3.2 sprint5.2 crouch1.8 jump4.5. Ground: downward Rapier raycast excluding player + |vy| check.
+- Static colliders built from existing mission AABB colliders + ground; enemy/missions/weapons preserved (reserve kept as existing 40/175, not prompt's 20/210 — existing stats preserved).
+- Weapon obstruction: Rapier castRay environment distance compared with Three.js enemy hit; wall closer = no damage.
+- Test arena: TEST_ARENA in src/game/physics.ts (boundary/internal walls, doorway, low obstacle, platform, overhead obstruction).
+- Tests: vitest 12/12 (9 physics: init/ground, wall, doorway, jump, crouch+ceiling, 30vs60fps, obstruction, cleanup, capsule math). tsc+vite build pass.
+- Browser: headless Chromium SwiftShader, ?mission=1, console RAPIER_READY, screenshot render OK. Pointer-lock needs user gesture (expected headless error).
+- Performance: NOT MEASURED — TARGET HARDWARE UNAVAILABLE (UHD 620). Physics chunk gzip 1.65MB is a load cost to optimize later (non-compat WASM needs vite-plugin-wasm; tried, breaks vitest node loading).
+- Acceptance: 1 VERIFIED, 2 VERIFIED, 3 VERIFIED, 4 VERIFIED, 5 VERIFIED, 6 VERIFIED, 7 VERIFIED, 8 IMPLEMENTED — NOT RUNTIME VERIFIED (speed constant + movement tests), 9 VERIFIED, 10 VERIFIED (automated arena), 11 VERIFIED (automated), 12 VERIFIED, 13 VERIFIED, 14 VERIFIED, 15 TESTED — PARTIAL (headless, no pointer lock/manual), 16 VERIFIED.

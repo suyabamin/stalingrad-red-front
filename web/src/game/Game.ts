@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { MISSIONS, WEAPONS, clamp, damageFalloff, type MissionDef } from './data'
+import { MISSIONS, WEAPONS, SPEEDS, clamp, damageFalloff, type MissionDef } from './data'
 import { GameAudio } from './audio'
+import type { BoxDef, Physics } from './physics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number }
@@ -25,7 +26,7 @@ export class Game {
   private viewmodel=new THREE.Group(); private muzzle=new THREE.PointLight(0xffb45e,0,9)
   private particles: {p:THREE.Points; v:Float32Array; life:number}[]=[]
   private tracers: {line:THREE.Line; life:number}[]=[]
-  private audio=new GameAudio(); private settings: Settings; private cb: Cb
+  private audio=new GameAudio(); private physics!: Physics; physicsReady=false; private settings: Settings; private cb: Cb
   private hitmark=0; private damageFlash=0; private stepT=0; private fps=60; private fpsT=0; private frames=0
   private marker!: THREE.Mesh; private paused=false; private finished=false; private recoil=0
   private onKeyDown=(e:KeyboardEvent)=>{ this.keys.add(e.code)
@@ -54,6 +55,8 @@ export class Game {
     this.camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.08,400)
     this.audio.setVolume(settings.volume)
     this.buildWorld(); this.buildViewmodel(); this.spawnObjectiveEnemies()
+    const boxes:BoxDef[]=this.colliders.map(c=>({x:(c.min.x+c.max.x)/2,y:(c.min.y+c.max.y)/2,z:(c.min.z+c.max.z)/2,w:c.max.x-c.min.x,h:c.max.y-c.min.y,d:c.max.z-c.min.z}))
+    import('./physics').then(async m=>{ this.physics=new m.Physics(); await this.physics.init({x:0,y:0.95,z:8},boxes); this.physicsReady=true; console.log('RAPIER_READY',this.physics.pos()); (window as unknown as {__game:Game}).__game=this }).catch(e=>console.error('Rapier init failed',e))
     addEventListener('keydown',this.onKeyDown); addEventListener('keyup',this.onKeyUp)
     addEventListener('mousemove',this.onMouseMove); addEventListener('resize',this.onResize)
     this.renderer.domElement.addEventListener('mousedown',this.onMouseDown)
@@ -70,7 +73,7 @@ export class Game {
     this.scene.traverse(o=>{ const m=o as THREE.Mesh; m.geometry?.dispose?.()
       const mat=m.material as THREE.Material|THREE.Material[]|undefined
       if(Array.isArray(mat)) mat.forEach(x=>x.dispose()); else mat?.dispose?.() })
-    this.renderer.dispose(); this.renderer.domElement.remove() }
+    this.physics?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove() }
 
   // ---------- world building (original procedural geometry) ----------
   private mat(color:number,rough=0.95){ return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:0.02}) }
@@ -227,11 +230,12 @@ export class Game {
     const targets:THREE.Object3D[]=[...this.solids]
     for(const e of this.enemies) if(e.state!=='dead') targets.push(e.group)
     const hits=ray.intersectObjects(targets,true)
+    const envDist=this.physicsReady?this.physics.raycastEnv(origin,dir):null
     const muzzleWorld=new THREE.Vector3(); this.muzzle.getWorldPosition(muzzleWorld)
     if(hits.length){ const h=hits[0]; this.tracer(muzzleWorld,h.point)
       let obj:THREE.Object3D|null=h.object; let enemy:Enemy|undefined
       while(obj){ if(obj.userData.enemy){ enemy=obj.userData.enemy as Enemy; break } obj=obj.parent }
-      if(enemy&&enemy.state!=='dead'){ const head=h.point.y>1.5
+      if(enemy&&enemy.state!=='dead'&&(envDist===null||envDist>=h.distance-0.01)){ const head=h.point.y>1.5
         enemy.hp-=damageFalloff(w.damage,h.distance)*(head?2:1); enemy.state='combat'
         this.burst(h.point,0x8a1f1f,10,1.6,0.5); this.hitmark=0.18; this.audio.hit()
         if(enemy.hp<=0) this.killEnemy(enemy)
@@ -254,28 +258,32 @@ export class Game {
     return ray.intersectObjects(this.solids,false).length>0 }
 
   private updatePlayer(dt:number){
+    const wantCrouch=this.keys.has('ControlLeft')||this.keys.has('ControlRight')
+    this.crouch=this.physics.setCrouch(wantCrouch)
     const sprint=this.keys.has('ShiftLeft')&&!this.crouch&&!this.ads
-    this.crouch=this.keys.has('ControlLeft')||this.keys.has('KeyC')&&false
-    const speed=this.crouch?2.2:sprint?7.4:this.ads?2.6:4.8
+    const speed=this.crouch?SPEEDS.crouch:sprint?SPEEDS.sprint:this.ads?1.6:SPEEDS.walk
     const fwd=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw))
     const right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw))
     const move=new THREE.Vector3()
     if(this.keys.has('KeyW'))move.add(fwd); if(this.keys.has('KeyS'))move.sub(fwd)
     if(this.keys.has('KeyD'))move.add(right); if(this.keys.has('KeyA'))move.sub(right)
-    if(move.lengthSq()>0){ move.normalize().multiplyScalar(speed*dt); this.pos.add(move)
-      this.stepT-=dt*(sprint?1.6:1); if(this.stepT<=0&&this.grounded){ this.audio.step(sprint); this.stepT=0.42 } }
-    if(this.keys.has('Space')&&this.grounded){ this.velY=5.2; this.grounded=false }
-    this.velY-=14*dt; this.pos.y+=this.velY*dt
-    const eye=this.crouch?1.15:1.7
-    if(this.pos.y<=eye){ this.pos.y=eye; this.velY=0; this.grounded=true }
-    this.collide(this.pos)
+    const moving=move.lengthSq()>0
+    if(moving) move.normalize().multiplyScalar(speed)
+    let jumped=false
+    this.physics.advance(dt,()=>{
+      this.physics.setMoveVelocity(move.x,move.z)
+      if(this.keys.has('Space')&&!jumped){ jumped=this.physics.jump() } })
+    const pp=this.physics.pos(); const eyeH=this.crouch?1.45:1.62
+    this.pos.set(pp.x,pp.y+(eyeH-(this.crouch?0.8:0.9)),pp.z)
+    this.grounded=this.physics.grounded()
+    if(moving&&this.grounded){ this.stepT-=dt*(sprint?1.6:1); if(this.stepT<=0){ this.audio.step(sprint); this.stepT=0.42 } }
     this.recoil=Math.max(0,this.recoil-dt*6)
     this.camera.position.copy(this.pos)
     this.camera.rotation.order='YXZ'; this.camera.rotation.y=this.yaw
     this.camera.rotation.x=this.pitch+this.recoil*0.035
     const targetFov=this.ads?WEAPONS[this.weaponIdx].adsFov:75
     if(Math.abs(this.camera.fov-targetFov)>0.1){ this.camera.fov+=(targetFov-this.camera.fov)*Math.min(1,dt*12); this.camera.updateProjectionMatrix() }
-    const bob=move.lengthSq()>0&&this.grounded?Math.sin(performance.now()*0.011)*(sprint?0.035:0.02):0
+    const bob=moving&&this.grounded?Math.sin(performance.now()*0.011)*(sprint?0.035:0.02):0
     this.viewmodel.position.set(this.ads?0:0.2,(this.ads?-0.115:-0.2)+bob,-0.5+this.recoil*0.07)
     this.viewmodel.rotation.x=this.reloadT>0?-0.7*Math.sin(Math.PI*(1-this.reloadT/WEAPONS[this.weaponIdx].reloadTime)):this.recoil*0.12
     this.muzzle.intensity=Math.max(0,this.muzzle.intensity-dt*260)
@@ -327,7 +335,7 @@ export class Game {
   private loop=()=>{ if(this.disposed) return; this.raf=requestAnimationFrame(this.loop)
     const dt=Math.min(0.05,this.clock.getDelta())
     this.frames++; this.fpsT+=dt; if(this.fpsT>=0.5){ this.fps=Math.round(this.frames/this.fpsT); this.frames=0; this.fpsT=0 }
-    if(!this.paused&&!this.finished){
+    if(!this.paused&&!this.finished&&this.physicsReady){
       this.updatePlayer(dt); this.updateEnemies(dt); this.updateObjective()
       this.marker.rotation.y+=dt*1.4
       for(let i=this.particles.length-1;i>=0;i--){ const pt=this.particles[i]; pt.life-=dt

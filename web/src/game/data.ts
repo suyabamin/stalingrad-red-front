@@ -16,3 +16,5 @@ export const MISSIONS: MissionDef[] = [
 ]
 export const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
 export function damageFalloff(damage:number,distance:number){ return distance<=30?damage:Math.max(damage*0.4,damage-(distance-30)*0.8) }
+
+export const SPEEDS={walk:3.2,sprint:5.2,crouch:1.8,jump:4.5,gravity:9.81}
