@@ -12,7 +12,7 @@ import { join } from 'node:path'
 const UNKNOWN_GLB = [
   't34.glb', 'panzer_iv.glb', 'pillbox.glb', 'rubble_pile.glb',
   'wall_brick.glb', 'car_wreck.glb', 'lamppost.glb', 'barrel_fire.glb',
-  'red_star_sentinel.glb',
+  'red_star_sentinel.glb', 'mp40.glb', 'bf109.glb', 'mosin_viewmodel.glb', 'anti_aircraft_gun.glb',
 ]
 function stripUnknownAssets(): Plugin {
   let outDir = 'dist'
@@ -25,6 +25,8 @@ function stripUnknownAssets(): Plugin {
         const p = join(outDir, 'assets', 'models', f)
         if (existsSync(p)) { rmSync(p); console.log(`[release-safe] excluded UNKNOWN-licence asset: ${f}`) }
       }
+      const audioDir = join(outDir, 'assets', 'audio')
+      if (existsSync(audioDir)) { rmSync(audioDir, { recursive: true }); console.log('[release-safe] excluded UNKNOWN-licence recorded audio') }
     },
   }
 }

@@ -218,3 +218,9 @@ per-mission authored layouts (current: themed procedural streets), owner review,
   M1/Pavlov release-safe, 0 console errors.
   Doc: docs/web-edition/phase16-release-blocker-closure.md.
   No commit/push/deploy.
+
+## Phase 18 combat overhaul (local, not pushed)
+Uploaded Mosin/MP40 viewmodels, recorded weapon audio, Red Army squad
+(Volkov male CC0 + Zorynka female sentinel) follow/fire, enemy MP40,
+Bf 109 encounter + playable AA gun (E), threefx CC0 fire/explosion
+sprites. Tests 111/111. Release-safe excludes UNKNOWN models/audio.

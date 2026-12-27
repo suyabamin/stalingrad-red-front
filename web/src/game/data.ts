@@ -2,6 +2,8 @@ export interface WeaponDef { id:string; name:string; damage:number; fireInterval
 export const WEAPONS: WeaponDef[] = [
   { id:'mosin', name:'Mosin-Nagant', damage:80, fireInterval:1.15, mag:5, reserve:40, reloadTime:2.6, auto:false, spread:0.0015, adsFov:38 },
   { id:'ppsh', name:'PPSh-41', damage:18, fireInterval:0.085, mag:35, reserve:175, reloadTime:2.2, auto:true, spread:0.016, adsFov:55 },
+  // Phase 18: captured MP 40 (owner-uploaded model, key 3)
+  { id:'mp40', name:'MP 40 (captured)', damage:16, fireInterval:0.12, mag:32, reserve:128, reloadTime:2.4, auto:true, spread:0.013, adsFov:52 },
 ]
 export interface ObjectiveDef { text:string; x:number; z:number; enemies:number; y?:number }
 export interface MissionDef { id:number; title:string; briefing:string; theme:'river'|'streets'|'house'|'factory'|'encirclement'|'final'|'pavlov'; sky:number; fog:number; ground:number; objectives:ObjectiveDef[] }
@@ -155,6 +157,12 @@ export const MISSION04={
     {key:'barrelfire',file:'barrel_fire.glb',label:'Burning barrel (owner upload)',licence:'UNKNOWN — owner instruction, verify before commercial release'},
     {key:'panzergrenadier',file:'panzergrenadier.glb',label:'Panzergrenadier enemy variant (owner upload)',licence:'CC0 per Godot integration report'},
     {key:'sentinel',file:'red_star_sentinel.glb',label:'Red Star Sentinel friendly guard (owner upload)',licence:'UNKNOWN — owner instruction, verify before commercial release'},
+    // Phase 18 combat assets
+    {key:'mp40',file:'mp40.glb',label:'MP 40 (owner upload)',licence:'UNKNOWN — owner instruction, verify before commercial release'},
+    {key:'bf109',file:'bf109.glb',label:'Bf 109 fighter (owner upload)',licence:'UNKNOWN — owner instruction, verify before commercial release'},
+    {key:'mosinview',file:'mosin_viewmodel.glb',label:'Mosin viewmodel (owner upload)',licence:'UNKNOWN — owner instruction, verify before commercial release'},
+    {key:'aagun',file:'anti_aircraft_gun.glb',label:'AA gun emplacement (owner upload)',licence:'UNKNOWN — owner instruction, verify before commercial release'},
+    {key:'teammate',file:'soviet_teammate.glb',label:'Red Army male teammate Volkov (owner upload)',licence:'CC0 per Godot integration report'},
   ] as const,
   enemySpawns:[
     [{x:-7,z:-18},{x:2,z:-22},{x:8,z:-17}],

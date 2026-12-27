@@ -14,6 +14,8 @@
 export const UNKNOWN_ASSET_KEYS = [
   't34', 'panzeriv', 'pillbox', 'rubblepile', 'wallbrick',
   'carwreck', 'lamppost', 'barrelfire', 'sentinel',
+  // Phase 18 owner uploads, licence UNKNOWN
+  'mp40', 'bf109', 'mosinview', 'aagun',
 ] as const
 
 /** Shipped .glb filenames for the UNKNOWN-licence models. */
@@ -21,6 +23,7 @@ export const UNKNOWN_ASSET_FILES = [
   't34.glb', 'panzer_iv.glb', 'pillbox.glb', 'rubble_pile.glb',
   'wall_brick.glb', 'car_wreck.glb', 'lamppost.glb', 'barrel_fire.glb',
   'red_star_sentinel.glb',
+  'mp40.glb', 'bf109.glb', 'mosin_viewmodel.glb', 'anti_aircraft_gun.glb',
 ] as const
 
 export const RELEASE_SAFE: boolean =

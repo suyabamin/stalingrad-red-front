@@ -13,7 +13,7 @@ describe('release-safe asset config', () => {
       .toEqual(unknownInRegister.map(a => a.key).sort())
     expect([...UNKNOWN_ASSET_FILES].sort())
       .toEqual(unknownInRegister.map(a => a.file).sort())
-    expect(UNKNOWN_ASSET_KEYS).toHaveLength(9)
+    expect(UNKNOWN_ASSET_KEYS).toHaveLength(13) // 9 phase12 + 4 phase18
   })
 
   it('panzergrenadier (CC0) is NOT excluded', () => {

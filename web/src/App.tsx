@@ -51,7 +51,10 @@ export default function App(){
         <div className="ammo"><b>{hud.ammo}</b> / {hud.reserve}<span>{hud.weapon}{hud.reloading?' · RELOADING…':''}</span></div>
       </div>
       <div className="fps">{hud.fps} FPS</div>
-      <div className="hint">WASD move · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · R reload · Right mouse aim · Esc pause</div>
+      {hud.squad&&<div className="squad">★ {hud.squad}</div>}
+      {hud.aircraft&&<div className="aircraft">{hud.aircraft}</div>}
+      {hud.prompt&&<div className="prompt">{hud.prompt}</div>}
+      <div className="hint">WASD move · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · R reload · E AA gun · F squad hold/follow · Right mouse aim · Esc pause</div>
     </>}
     {screen==='menu'&&<div className="panel menu">
       <div className="kicker">BROWSER FPS · THREE.JS</div><h1>STALINGRAD<br/><span>RED FRONT</span></h1>
@@ -69,7 +72,7 @@ export default function App(){
     {screen==='briefing'&&<div className="panel"><div className="kicker">MISSION {mission.id}</div><h2>{mission.title}</h2>
       <p>{mission.briefing}</p><h3>Objectives</h3>
       <ol>{mission.objectives.map(o=><li key={o.text}>{o.text} — clear all enemies, then reach the ◆ marker</li>)}</ol>
-      <p className="note">Controls: WASD · mouse look · left mouse fire · right mouse aim · 1/2 weapons · R reload · Shift sprint · Ctrl crouch · Space jump</p>
+      <p className="note">Controls: WASD · mouse look · left mouse fire · right mouse aim · 1/2/3 weapons · E AA gun · F squad · R reload · Shift sprint · Ctrl crouch · Space jump</p>
       <button className="primary" onClick={()=>startMission(mission.id)}>▶ Start Mission</button>
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}
     {screen==='settings'&&<div className="panel"><h2>Settings</h2>
@@ -103,7 +106,8 @@ export default function App(){
       <p>Stalingrad: Red Front — Web Edition. Godot Desktop Edition remains the canonical project in this repository.</p>
       <p>3D assets (CC BY 4.0): "WW2 German Wehrmacht Soldier" by Tactical_Gamer; "City Ruins Environment" by falk lochmann; "low-poly Pz.Kpfw. I Ausf. A" by D_U; "Low Poly Hs-129" by PolyDucky — via Sketchfab, https://creativecommons.org/licenses/by/4.0/</p>
       <p>Environment textures and props: Poly Haven (polyhaven.com), CC0 1.0 — broken brick / cracked concrete / rubble / damaged road / plaster / factory brick / burned ground textures; concrete road barrier, cannon, ammo box, wooden military crate, jerrycan and barrel models.</p>
-      <p>Remaining geometry and all audio: original procedural / synthesized for the Web Edition.</p>
+      <p>Phase 18 combat: owner-uploaded gun/character/aircraft models and recorded weapon audio integrated at owner instruction (licence UNKNOWN, excluded from release-safe build); Soviet teammate model CC0 (mint.gg). Fire/explosion/smoke sprite VFX: threefx sprite sheets, CC0 (see assets/vfx/LICENSE). No Vefects/Pyrolux assets used.</p>
+      <p>Remaining geometry and fallback audio: original procedural / synthesized for the Web Edition.</p>
       <p>Map reference: MapLibre GL JS; map data © OpenStreetMap contributors (ODbL 1.0, attribution + share-alike for the derived AOI dataset in assets/osm); tiles/style © OpenFreeMap. Modern Volgograd is a geographic reference only, not the 1942 battlefield.</p>
       {RELEASE_SAFE
         ? <p>Release-safe build: owner-uploaded models with licence UNKNOWN are excluded and replaced with original procedural geometry. Panzergrenadier model: CC0 per project integration report. See assets/ASSET_MANIFEST.md.</p>

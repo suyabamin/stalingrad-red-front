@@ -4,10 +4,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RELEASE_SAFE, filterAssetDefs } from './release'
 import { MISSIONS, WEAPONS, SPEEDS, PAVLOV_SLICE, MISSION01, MISSION02, MISSION03, MISSION04, MISSION05, MISSION06, clamp, damageFalloff, type MissionDef } from './data'
 import { GameAudio } from './audio'
+import { SQUAD, allyFollowTarget, allyStep, aircraftDamage, aaHit, aircraftInMission, type AircraftState } from './combat'
 import type { BoxDef, Physics } from './physics'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 
-export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number }
+export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number }
 type Cb = { onHud:(h:HudState)=>void; onComplete:(kills:number)=>void; onDeath:()=>void; onPause:()=>void }
 
@@ -23,7 +24,7 @@ export class Game {
   private clock=new THREE.Clock(); private raf=0; private disposed=false
   private keys=new Set<string>(); private yaw=0; private pitch=0
   private pos=new THREE.Vector3(0,1.7,8); private velY=0; private grounded=true; private crouch=false
-  private health=100; private weaponIdx=0; private ammo=[5,35]; private reserve=[40,175]
+  private health=100; private weaponIdx=0; private ammo=[5,35,32]; private reserve=[40,175,128]
   private fireCd=0; private reloadT=0; private mouseDown=false; private ads=false
   private enemies: Enemy[]=[]; private colliders: Collider[]=[]; private solids: THREE.Object3D[]=[]
   private objectiveIdx=0; private kills=0; private mission: MissionDef
@@ -34,14 +35,26 @@ export class Game {
   private hitmark=0; private damageFlash=0; private stepT=0; private fps=60; private fpsT=0; private frames=0
   private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Mesh; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
   private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
-  private snowPts?:THREE.Points; private pickups:{mesh:THREE.Object3D;kind:string;amount:number;taken:boolean;baseY:number}[]=[]; private smokeCols:THREE.Mesh[]=[]; private fireLights:THREE.PointLight[]=[]
+  private snowPts?:THREE.Points;
+  // Phase 18 combat overhaul state
+  private allies:{group:THREE.Group;name:string;hp:number;shootCd:number;side:number;walkPhase:number;rifle:THREE.Group}[]=[]
+  private squadHold=false
+  private plane?:THREE.Group; private planeState:AircraftState={hp:100,state:'incoming'}
+  private planeT=0; private planeSpawned=false; private planeVel=new THREE.Vector3()
+  private aaGun?:THREE.Group; private aaBarrel?:THREE.Group; private inAA=false
+  private aaYaw=0; private aaPitch=0.5; private aaCd=0
+  private vfxSprites:{sp:THREE.Sprite;tex:THREE.Texture;cols:number;rows:number;frame:number;fps:number;life:number;maxLife:number}[]=[]
+  private pickups:{mesh:THREE.Object3D;kind:string;amount:number;taken:boolean;baseY:number}[]=[]; private smokeCols:THREE.Mesh[]=[]; private fireLights:THREE.PointLight[]=[]
   private onKeyDown=(e:KeyboardEvent)=>{ this.keys.add(e.code)
-    if(e.code==='Digit1') this.switchWeapon(0); if(e.code==='Digit2') this.switchWeapon(1)
+    if(e.code==='Digit1') this.switchWeapon(0); if(e.code==='Digit2') this.switchWeapon(1); if(e.code==='Digit3') this.switchWeapon(2)
+    if(e.code==='KeyE') this.toggleAA()
+    if(e.code==='KeyF') this.squadHold=!this.squadHold
     if(e.code==='KeyR') this.startReload()
     if(e.code==='Space') e.preventDefault() }
   private onKeyUp=(e:KeyboardEvent)=>this.keys.delete(e.code)
   private onMouseMove=(e:MouseEvent)=>{ if(document.pointerLockElement!==this.renderer.domElement||this.paused) return
-    const s=0.0022*this.settings.sensitivity; this.yaw-=e.movementX*s; this.pitch=clamp(this.pitch-e.movementY*s,-1.45,1.45) }
+    const s=0.0022*this.settings.sensitivity; this.yaw-=e.movementX*s; this.pitch=clamp(this.pitch-e.movementY*s,-1.45,1.45)
+    if(this.inAA){ this.aaYaw=this.yaw; this.aaPitch=clamp(this.pitch,-0.05,1.25) } }
   private onMouseDown=(e:MouseEvent)=>{ if(this.paused||this.finished) return
     if(document.pointerLockElement!==this.renderer.domElement){ this.renderer.domElement.requestPointerLock(); return }
     if(e.button===0) this.mouseDown=true; if(e.button===2) this.ads=true }
@@ -65,7 +78,7 @@ export class Game {
     if(this.mission.theme!=='house'){ // owner-uploaded asset footprints (models load async)
       for(const [x,z,w,d] of [[-9.5,-52,3.4,6.4],[9.5,-66,3.4,6.4],[-10,-30,3,3],[10,-24,2.2,4.4]] as const)
         this.colliders.push({min:new THREE.Vector3(x-w/2,0,z-d/2),max:new THREE.Vector3(x+w/2,2.4,z+d/2)}) }
-    this.buildViewmodel(); this.spawnObjectiveEnemies(); void this.loadAssets()
+    this.buildViewmodel(); this.buildSquad(); this.buildAA(); this.spawnObjectiveEnemies(); void this.loadAssets()
     const boxes:BoxDef[]=this.colliders.map(c=>c.rx!==undefined?{x:c.cx!,y:c.cy!,z:c.cz!,w:c.w!,h:c.h!,d:c.d!,rx:c.rx}:{x:(c.min.x+c.max.x)/2,y:(c.min.y+c.max.y)/2,z:(c.min.z+c.max.z)/2,w:c.max.x-c.min.x,h:c.max.y-c.min.y,d:c.max.z-c.min.z})
     import('./physics').then(async m=>{ const ph=new m.Physics(); await ph.init({x:0,y:0.95,z:8},boxes); if(this.disposed){ ph.dispose(); return } this.physics=ph; this.physicsReady=true; console.log('RAPIER_READY',this.physics.pos()); (window as unknown as {__game:Game}).__game=this }).catch(e=>console.error('Rapier init failed',e))
     addEventListener('keydown',this.onKeyDown); addEventListener('keyup',this.onKeyUp)
@@ -904,7 +917,10 @@ export class Game {
       // owner-uploaded assets (Phase 12, owner instruction; licence warning in ASSET_MANIFEST)
       ['t34','t34'],['panzeriv','panzer_iv'],['pillbox','pillbox'],['rubblepile','rubble_pile'],
       ['wallbrick','wall_brick'],['carwreck','car_wreck'],['lamppost','lamppost'],['barrelfire','barrel_fire'],
-      ['panzergrenadier','panzergrenadier'],['sentinel','red_star_sentinel']]
+      ['panzergrenadier','panzergrenadier'],['sentinel','red_star_sentinel'],
+      // Phase 18 combat assets (owner uploads; teammate CC0, rest UNKNOWN)
+      ['mp40','mp40'],['teammate','soviet_teammate'],['aagun','anti_aircraft_gun'],
+      ['bf109','bf109'],['mosinview','mosin_viewmodel']]
     // Phase16 release-safe: UNKNOWN-licence models are not even loaded
     await Promise.all(filterAssetDefs(defs,RELEASE_SAFE).map(async([key,file])=>{ try{
       const gltf=await loader.loadAsync(`assets/models/${file}.glb`)
@@ -914,6 +930,7 @@ export class Game {
     if(this.disposed) return
     console.log('ASSETS_READY',[...this.templates.keys()].join(','))
     for(const e of this.enemies) this.applySoldier(e)
+    this.applySquadModels(); this.applyWeaponModels(); this.applyAAModel(); void this.loadVfx()
     // city ruins facades (CC-BY falk lochmann), raw span ~300m -> scale 0.035
     for(const [x,z,ry] of (this.mission.theme==='house'?[]:[[-13.2,-24,Math.PI/2],[13.2,-40,-Math.PI/2],[-13.2,-62,Math.PI/2],[13.2,-78,-Math.PI/2]] as const))
       this.placeModel('ruins',x,z,ry,0.035)
@@ -947,7 +964,7 @@ export class Game {
         this.placeModel('lamppost',-8.5,-14,0,undefined,5.2)
         this.placeModel('lamppost',8.5,-58,0,undefined,5.2)
         this.placeModel('barrelfire',7.5,-38,0,undefined,1.15)
-        this.placeModel('sentinel',3.6,6.5,Math.PI,undefined,1.9) // friendly guard at spawn
+        // Phase18: sentinel is now Zorynka, a moving allied squad member (buildSquad)
       }
     }
   }
@@ -1047,6 +1064,13 @@ export class Game {
       mm.material=mt } })
     e.group.add(model); this.mergeModelMeshes(model) // Phase16 draw calls
     e.rifle.rotation.y=Math.PI; e.rifle.position.set(0.18,1.32,0.28)
+    // Phase18: panzergrenadier carries the uploaded MP40 model
+    if(variant&&this.templates.has('mp40')&&!e.group.userData.mp40){
+      e.group.userData.mp40=true; e.rifle.visible=false
+      const gun=this.templates.get('mp40')!.clone(true)
+      const b=new THREE.Box3().setFromObject(gun); const sz=new THREE.Vector3(); b.getSize(sz)
+      gun.scale.setScalar(0.62/Math.max(sz.x,sz.y,sz.z,0.001))
+      gun.position.set(0.16,1.3,0.34); gun.rotation.y=Math.PI; e.group.add(gun); this.mergeModelMeshes(gun) }
   }
   private buildViewmodel(){
     const wood=this.mat(0x6e4a2e,0.8), steel=this.mat(0x2e3236,0.45), skin=this.mat(0xc9a17c,0.8), sleeve=this.mat(0x5c6248)
@@ -1068,7 +1092,12 @@ export class Game {
     mk(ppsh,-0.02,-0.1,-0.45,0.07,0.07,0.15,skin); mk(ppsh,0.03,-0.11,0.1,0.07,0.07,0.15,skin)
     mk(ppsh,-0.05,-0.2,-0.3,0.09,0.09,0.38,sleeve)
     ppsh.visible=false
-    this.viewmodel.add(mosin,ppsh); this.viewmodel.scale.setScalar(0.72); this.viewmodel.position.set(0.2,-0.2,-0.5)
+    const mp40=new THREE.Group(); mp40.name='mp40'
+    mk(mp40,0,0,-0.18,0.05,0.09,0.72,steel); mk(mp40,0,-0.16,-0.3,0.04,0.24,0.07,steel)
+    mk(mp40,0,-0.08,0.2,0.045,0.13,0.22,wood); mk(mp40,0,0.08,-0.52,0.012,0.06,0.012,steel)
+    mk(mp40,-0.02,-0.1,-0.32,0.07,0.07,0.14,skin); mk(mp40,0.03,-0.11,0.1,0.07,0.07,0.15,skin)
+    mp40.visible=false
+    this.viewmodel.add(mosin,ppsh,mp40); this.viewmodel.scale.setScalar(0.72); this.viewmodel.position.set(0.2,-0.2,-0.5)
     this.camera.add(this.viewmodel); this.scene.add(this.camera)
     this.muzzle.position.set(0.24,-0.16,-1.5); this.camera.add(this.muzzle)
   }
@@ -1076,7 +1105,7 @@ export class Game {
     this.viewmodel.children.forEach((c,idx)=>c.visible=idx===i); this.fireCd=Math.max(this.fireCd,0.35) }
   private startReload(){ const w=WEAPONS[this.weaponIdx]
     if(!canStartReload(this.reloadT>0,this.ammo[this.weaponIdx],w.mag,this.reserve[this.weaponIdx])) return
-    this.reloadT=w.reloadTime; this.audio.reload() }
+    this.reloadT=w.reloadTime; if(!this.audio.weaponReload(w.id)) this.audio.reload() }
 
   private makeSoldier():Enemy{
     const g=new THREE.Group(); const uni=this.mat(0x4e5548), dark=this.mat(0x39402f), skin=this.mat(0xc9a17c,0.8)
@@ -1121,7 +1150,7 @@ export class Game {
   private shoot(){
     const w=WEAPONS[this.weaponIdx]
     if(this.ammo[this.weaponIdx]<=0){ this.audio.dry(); this.fireCd=0.3; this.startReload(); return }
-    this.ammo[this.weaponIdx]--; this.fireCd=w.fireInterval; this.audio.shot(this.weaponIdx===0)
+    this.ammo[this.weaponIdx]--; this.fireCd=w.fireInterval; if(!this.audio.weaponShot(w.id)) this.audio.shot(this.weaponIdx===0); this.muzzleFlashSprite()
     this.recoil=Math.min(1,this.recoil+(this.weaponIdx===0?0.9:0.35)); this.muzzle.intensity=26
     const dir=new THREE.Vector3(); this.camera.getWorldDirection(dir)
     const spread=w.spread*(this.ads?0.35:1)*(this.crouch?0.7:1)
@@ -1221,7 +1250,9 @@ export class Game {
         if(!this.losBlocked(from,eye)){ this.audio.enemyShot(dist)
           const hitChance=clamp(0.42-dist*0.006-(this.crouch?0.14:0),0.05,0.42)
           const target=eye.clone(); if(Math.random()>hitChance){ target.x+=rand(-1.6,1.6); target.y+=rand(-0.4,1.1); target.z+=rand(-1.6,1.6) }
-          else { this.health-=rand(5,11); this.damageFlash=0.35; this.audio.hurt()
+          else if(this.allies.length&&Math.random()<0.22){ const a=this.allies[Math.floor(Math.random()*this.allies.length)]
+              if(a.hp>0){ a.hp-=rand(6,13); this.burst(a.group.position.clone().add(new THREE.Vector3(0,1.2,0)),0x8a1f1f,6,1.3,0.4) } }
+            else { this.health-=rand(5,11); this.damageFlash=0.35; this.audio.hurt()
             if(this.health<=0&&!this.finished){ this.finished=true; document.exitPointerLock(); this.cb.onDeath() } }
           this.tracer(from,target,0xff9a5e); this.burst(from,0xffc46b,4,1.2,0.15,0.05) } } }
   }
@@ -1230,10 +1261,239 @@ export class Game {
     const alive=this.enemies.filter(e=>e.state!=='dead').length
     const d=Math.hypot(this.pos.x-o.x,(this.pos.y-1.62)-(o.y??0),this.pos.z-o.z)
     if(objectiveReady(alive,d)){ this.objectiveIdx++; this.audio.objective(); this.health=Math.min(100,this.health+30)
-      this.reserve[0]+=10; this.reserve[1]+=70
+      this.reserve[0]+=10; this.reserve[1]+=70; this.reserve[2]+=64
       if(this.objectiveIdx>=this.mission.objectives.length){ if(!this.finished){ this.finished=true; document.exitPointerLock(); this.cb.onComplete(this.kills) } }
       else { this.updateMarker(); this.spawnObjectiveEnemies() } }
   }
+
+  // ---------- Phase 18: Red Army allied squad (male + female) ----------
+  private proceduralSoldier(uniform:number,helmetC:number){
+    const g=new THREE.Group(); const uni=this.mat(uniform), dark=this.mat(0x474d38), skin=this.mat(0xc9a17c,0.8)
+    const bx=(x:number,y:number,z:number,w:number,h:number,d:number,m:THREE.Material)=>{
+      const q=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); q.position.set(x,y,z); g.add(q); return q }
+    bx(0,0.4,0,0.42,0.8,0.26,dark); bx(0,1.14,0,0.52,0.68,0.3,uni); bx(0,0.86,0,0.54,0.12,0.32,this.mat(0x2e2a22))
+    const head=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,10),skin); head.position.y=1.68; g.add(head)
+    const helmet=new THREE.Mesh(new THREE.SphereGeometry(0.21,14,8,0,Math.PI*2,0,Math.PI/1.9),this.mat(helmetC,0.6))
+    helmet.position.y=1.72; g.add(helmet)
+    bx(0,1.3,-0.17,0.2,0.2,0.04,this.mat(0x9a3324)) // red star chest plate (original)
+    const rifle=new THREE.Group()
+    const rb=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.08,1.05),this.mat(0x5e4028,0.8)); rifle.add(rb)
+    const rbar=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.5,6),this.mat(0x2e3236,0.4))
+    rbar.rotation.x=Math.PI/2; rbar.position.set(0,0.04,-0.7); rifle.add(rbar)
+    rifle.position.set(0.18,1.32,-0.25); g.add(rifle)
+    bx(-0.18,1.3,-0.3,0.13,0.13,0.55,uni); bx(0.32,1.28,-0.18,0.13,0.13,0.45,uni)
+    g.traverse(o=>{o.castShadow=true}); return {group:g,rifle}
+  }
+  private buildSquad(){
+    SQUAD.forEach((def,i)=>{
+      const {group,rifle}=this.proceduralSoldier(i?0x5c6248:0x565e46,0x4a5540)
+      const side=i?1:-1
+      group.position.set(side*2.4,0,11.5); this.scene.add(group)
+      // green ally marker cone (clear friendly identification)
+      const mark=new THREE.Mesh(new THREE.ConeGeometry(0.16,0.34,4),new THREE.MeshBasicMaterial({color:0x51d66b}))
+      mark.rotation.x=Math.PI; mark.position.y=2.15; mark.name='allyMarker'; group.add(mark)
+      this.allies.push({group,name:def.name,hp:100,shootCd:rand(0.6,1.4),side,walkPhase:rand(0,6),rifle})
+    })
+  }
+  private applySquadModels(){
+    const keys=['teammate','sentinel']
+    this.allies.forEach((a,i)=>{
+      const tpl=this.templates.get(keys[i]); if(!tpl||a.group.userData.realModel) return
+      a.group.userData.realModel=true
+      for(const c of [...a.group.children]) if(c!==a.rifle&&c.name!=='allyMarker') a.group.remove(c)
+      const model=tpl.clone(true)
+      const b=new THREE.Box3().setFromObject(model); const h=Math.max(b.max.y-b.min.y,0.001)
+      const sc=1.8/h; model.scale.setScalar(sc); model.position.y=-b.min.y*sc
+      if(i===0) model.rotation.y=Math.PI // teammate faces +Z in file
+      a.group.add(model); this.mergeModelMeshes(model)
+      a.rifle.rotation.y=Math.PI; a.rifle.position.set(0.18,1.32,0.28)
+    })
+  }
+  private updateAllies(dt:number){
+    for(const a of this.allies){
+      if(a.hp<=0){ a.group.rotation.x=-Math.PI/2; continue }
+      const p=a.group.position
+      const target=this.squadHold?{x:p.x,z:p.z}:allyFollowTarget(this.pos.x,this.pos.z,this.yaw,a.side)
+      const step=allyStep(p.x,p.z,target.x,target.z,dt,this.keys.has('ShiftLeft')?5.6:4.6)
+      p.x=clamp(step.x,-12.5,12.5); p.z=clamp(step.z,-90,14)
+      const [px,pz]=pushOutOfBoxes(p.x,p.z,this.colliderBoxes(),0.4,0.35,0); p.x=px; p.z=pz
+      if(step.moving){ a.walkPhase+=dt*8; p.y=Math.abs(Math.sin(a.walkPhase))*0.06 } else p.y=0
+      // nearest visible enemy: aim + fire (LOS checked, no wall shots)
+      let best:Enemy|undefined, bd=48
+      for(const e of this.enemies){ if(e.state==='dead') continue
+        const d=p.distanceTo(e.group.position); if(d<bd){ bd=d; best=e } }
+      if(best){
+        a.group.lookAt(best.group.position.x,p.y,best.group.position.z)
+        a.shootCd-=dt
+        const from=p.clone().add(new THREE.Vector3(0.18,1.35,0))
+        const to=best.group.position.clone().add(new THREE.Vector3(0,1.25,0))
+        if(a.shootCd<=0&&!this.losBlocked(from,to)){
+          a.shootCd=rand(1.0,1.9)
+          if(!this.audio.sample('mosin_fire',Math.max(0.05,0.5-this.pos.distanceTo(p)/90))) this.audio.enemyShot(this.pos.distanceTo(p))
+          this.tracer(from,to,0xffe9a8); this.burst(from,0xffc46b,4,1.2,0.15,0.05)
+          if(Math.random()<0.55){ best.hp-=rand(18,34); best.state='combat'
+            this.burst(to,0x8a1f1f,7,1.4,0.45)
+            if(best.hp<=0) this.killEnemy(best) }
+        }
+      } else a.group.rotation.y=this.yaw+Math.PI
+    }
+  }
+  // ---------- Phase 18: uploaded weapon viewmodels ----------
+  private applyWeaponModels(){
+    const swap=(idx:number,key:string,len:number,ry:number)=>{
+      const tpl=this.templates.get(key); if(!tpl) return
+      const old=this.viewmodel.children[idx]; if(!old||old.userData.realModel) return
+      const model=tpl.clone(true)
+      const b=new THREE.Box3().setFromObject(model); const sz=new THREE.Vector3(); b.getSize(sz)
+      model.scale.setScalar(len/Math.max(sz.x,sz.y,sz.z,0.001)); model.rotation.y=ry; model.position.set(0,-0.02,-0.12)
+      const holder=new THREE.Group(); holder.name=old.name; holder.userData.realModel=true
+      holder.visible=old.visible; holder.add(model)
+      // hands stay visible under the real gun
+      const skin=this.mat(0xc9a17c,0.8)
+      for(const [x,y,z] of [[-0.02,-0.1,-0.4],[0.03,-0.11,0.08]] as const){
+        const hand=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.07,0.15),skin); hand.position.set(x,y,z); holder.add(hand) }
+      this.viewmodel.remove(old); this.viewmodel.add(holder)
+      this.viewmodel.children.sort((a,b2)=>['mosin','ppsh','mp40'].indexOf(a.name)-['mosin','ppsh','mp40'].indexOf(b2.name))
+    }
+    swap(0,'mosinview',0.95,0)
+    swap(2,'mp40',0.66,0)
+  }
+  // ---------- Phase 18: AA gun + Bf 109 aircraft encounter ----------
+  private buildAA(){
+    if(this.mission.theme==='house') return
+    const g=new THREE.Group(); g.position.set(6.5,0,-4)
+    const sand=new THREE.Mesh(new THREE.TorusGeometry(1.7,0.42,8,18),this.mat(0x8a7a58))
+    sand.rotation.x=Math.PI/2; sand.position.y=0.32; sand.castShadow=true; g.add(sand)
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.7,0.7,10),this.mat(0x4e5548,0.6))
+    base.position.y=0.35; g.add(base)
+    const barrelG=new THREE.Group(); barrelG.position.y=0.95
+    for(const bx of[-0.16,0.16]){ const barrel=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.055,2.3,8),this.mat(0x2e3236,0.4))
+      barrel.rotation.x=Math.PI/2; barrel.position.set(bx,0,-1.05); barrelG.add(barrel) }
+    const shield=new THREE.Mesh(new THREE.BoxGeometry(1.15,0.85,0.08),this.mat(0x55604e,0.6))
+    shield.position.set(0,0.1,-0.25); barrelG.add(shield)
+    g.add(barrelG); this.aaBarrel=barrelG
+    g.traverse(o=>{o.castShadow=true}); this.scene.add(g); this.aaGun=g
+    this.colliders.push({min:new THREE.Vector3(5.6,0,-4.9),max:new THREE.Vector3(7.4,1.3,-3.1)})
+  }
+  private applyAAModel(){
+    const tpl=this.templates.get('aagun'); if(!tpl||!this.aaGun||this.aaGun.userData.realModel) return
+    this.aaGun.userData.realModel=true
+    const model=tpl.clone(true)
+    const b=new THREE.Box3().setFromObject(model); const sz=new THREE.Vector3(); b.getSize(sz)
+    model.scale.setScalar(2.6/Math.max(sz.x,sz.y,sz.z,0.001))
+    model.position.y=-b.min.y*model.scale.x+0.1
+    this.aaGun.add(model); this.mergeModelMeshes(model)
+  }
+  private toggleAA(){
+    if(!this.aaGun) return
+    if(this.inAA){ this.inAA=false; return }
+    if(this.pos.distanceTo(this.aaGun.position)<3.2){ this.inAA=true; this.aaYaw=this.yaw; this.aaPitch=Math.max(0.15,this.pitch) }
+  }
+  private spawnPlane(){
+    this.planeSpawned=true; this.planeT=0; this.planeState={hp:100,state:'attack'}
+    const g=new THREE.Group()
+    const tpl=this.templates.get('bf109')
+    if(tpl){ const model=tpl.clone(true)
+      const b=new THREE.Box3().setFromObject(model); const sz=new THREE.Vector3(); b.getSize(sz)
+      model.scale.setScalar(9.9/Math.max(sz.x,sz.y,sz.z,0.001)); model.rotation.y=Math.PI
+      g.add(model); this.mergeModelMeshes(model)
+    } else { // release-safe original procedural Bf 109-like fighter
+      const body=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.24,8.8,10),this.mat(0x5a6252,0.55))
+      body.rotation.x=Math.PI/2; g.add(body)
+      const wing=new THREE.Mesh(new THREE.BoxGeometry(9.9,0.14,1.7),this.mat(0x525c4a,0.55)); wing.position.z=-0.6; g.add(wing)
+      const tail=new THREE.Mesh(new THREE.BoxGeometry(3,0.12,1),this.mat(0x525c4a,0.55)); tail.position.z=4; g.add(tail)
+      const fin=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.3,1.1),this.mat(0xc9a44a,0.55)); fin.position.set(0,0.6,4); g.add(fin)
+      const nose=new THREE.Mesh(new THREE.CylinderGeometry(0.44,0.44,0.7,10),this.mat(0xc9a44a,0.5))
+      nose.rotation.x=Math.PI/2; nose.position.z=-4.3; g.add(nose)
+      const prop=new THREE.Mesh(new THREE.BoxGeometry(0.12,3,0.06),this.mat(0x222222,0.4)); prop.position.z=-4.75; prop.name='prop'; g.add(prop)
+    }
+    g.position.set(-70,34,-95); this.scene.add(g); this.plane=g
+    this.audio.explosion()
+  }
+  private updateAircraft(dt:number){
+    // AA firing (player manning the gun)
+    this.aaCd-=dt
+    if(this.aaBarrel){ this.aaBarrel.rotation.y=this.inAA?this.aaYaw+Math.PI:0.6
+      this.aaBarrel.rotation.x=this.inAA?-this.aaPitch:-0.5 }
+    if(this.inAA&&this.mouseDown&&this.aaCd<=0&&this.aaGun){
+      this.aaCd=0.14
+      if(!this.audio.sample('german_rifle_fire',0.85)) this.audio.shot(false)
+      const from=this.aaGun.position.clone().add(new THREE.Vector3(0,1.15,0))
+      const dir=new THREE.Vector3(-Math.sin(this.aaYaw)*Math.cos(this.aaPitch),Math.sin(this.aaPitch),-Math.cos(this.aaYaw)*Math.cos(this.aaPitch))
+      const to=from.clone().add(dir.multiplyScalar(140))
+      this.tracer(from,to,0xffe27a); this.burst(from,0xffc46b,5,1.6,0.16,0.06); this.muzzle.intensity=20
+      if(this.plane&&this.planeState.state!=='gone'&&this.planeState.state!=='crashing'){
+        const hit=aaHit(this.aaYaw,this.aaPitch,this.plane.position.x,this.plane.position.y,this.plane.position.z,from.x,from.y,from.z)
+        if(hit.hit){ this.planeState=aircraftDamage(this.planeState,9)
+          this.burst(this.plane.position,0xffa03c,12,3,0.6,0.09); this.hitmark=0.18; this.audio.hit()
+          if(this.planeState.state==='crashing') this.explosionSprite(this.plane.position,7) } }
+    }
+    if(!aircraftInMission(this.mission.id)||this.mission.theme==='house') return
+    if(!this.planeSpawned){ this.planeT+=dt; if(this.planeT>14||this.objectiveIdx>=1) this.spawnPlane(); return }
+    if(!this.plane||this.planeState.state==='gone') return
+    const p=this.plane.position
+    if(this.planeState.state==='crashing'){
+      p.y-=dt*13; p.x+=dt*16; p.z+=dt*9; this.plane.rotation.z+=dt*2.4; this.plane.rotation.x+=dt*0.7
+      if(Math.random()<0.7) this.smokeSprite(p.clone(),2.6)
+      if(p.y<=1.2){ p.y=1.2; this.planeState={hp:0,state:'gone'}
+        this.explosionSprite(p.clone().add(new THREE.Vector3(0,1.5,0)),11)
+        this.fireSprite(p.clone().add(new THREE.Vector3(0,1.6,0)),4.5)
+        this.audio.explosion(); this.kills++ }
+      return
+    }
+    // banking circuit over the battlefield, strafing passes
+    this.planeT+=dt
+    const t=this.planeT*0.16, cx=Math.sin(t)*52, cz=-48+Math.cos(t)*46
+    const prev=p.clone(); p.set(cx,30+Math.sin(this.planeT*0.7)*4,cz)
+    this.planeVel.copy(p).sub(prev)
+    if(this.planeVel.lengthSq()>0){ const look=p.clone().add(this.planeVel)
+      this.plane.lookAt(look); this.plane.rotateZ(0.55) }
+    const prop=this.plane.getObjectByName('prop'); if(prop) prop.rotation.z+=dt*55
+    if(this.planeState.state==='smoking'&&Math.random()<0.55) this.smokeSprite(p.clone(),2.2)
+    // strafing: brief tracer bursts toward player area, light damage
+    if(Math.sin(this.planeT*0.9)>0.93&&Math.random()<dt*7){
+      const target=this.pos.clone(); target.x+=rand(-2.4,2.4); target.z+=rand(-2.4,2.4)
+      this.tracer(p.clone(),target,0xff9a5e); this.burst(target,0xcbb98a,8,2,0.5)
+      if(Math.random()<0.3){ this.health-=rand(2,5); this.damageFlash=0.3; this.audio.hurt()
+        if(this.health<=0&&!this.finished){ this.finished=true; document.exitPointerLock(); this.cb.onDeath() } }
+    }
+  }
+  // ---------- Phase 18: threefx CC0 sprite VFX (fire/explosion/smoke) ----------
+  private vfxTex=new Map<string,THREE.Texture>()
+  private async loadVfx(){
+    const loader=new THREE.TextureLoader()
+    for(const name of ['fire-campfire','explosion','smoke-puff','hit-spark']){
+      try{ const t=await loader.loadAsync(`assets/vfx/${name}.png`); t.colorSpace=THREE.SRGBColorSpace; this.vfxTex.set(name,t) }catch{ /* optional */ } }
+    if(this.disposed) return
+    // animated fire on burning barrels / furnace (uploaded VFX fire)
+    const spots:[number,number,number][]=[[7.5,1.7,-38],[-8,1.9,-28],[8,1.9,-56],[-7,1.9,-38],[7,1.9,-60],[-8,2.2,-40],[8,2.2,-62],[0,2.2,-84]]
+    for(const [x,y,z] of spots) this.fireSprite(new THREE.Vector3(x,y,z),1.7)
+    console.log('VFX_READY',[...this.vfxTex.keys()].join(','))
+  }
+  private sheetSprite(name:string,cols:number,rows:number,pos:THREE.Vector3,scale:number,fps:number,life:number){
+    const base=this.vfxTex.get(name); if(!base) return
+    const tex=base.clone(); tex.needsUpdate=true; tex.repeat.set(1/cols,1/rows)
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}))
+    sp.position.copy(pos); sp.scale.set(scale,scale,1); this.scene.add(sp)
+    this.vfxSprites.push({sp,tex,cols,rows,frame:Math.floor(Math.random()*cols),fps,life,maxLife:life})
+  }
+  private fireSprite(pos:THREE.Vector3,scale:number){ this.sheetSprite('fire-campfire',6,6,pos,scale,14,1e9) }
+  private explosionSprite(pos:THREE.Vector3,scale:number){ this.sheetSprite('explosion',9,8,pos,scale,22,72/22) }
+  private smokeSprite(pos:THREE.Vector3,scale:number){ this.sheetSprite('smoke-puff',8,8,pos,scale,12,64/12) }
+  private muzzleFlashSprite(){
+    const base=this.vfxTex.get('hit-spark'); if(!base) return
+    const pos=new THREE.Vector3(); this.muzzle.getWorldPosition(pos)
+    this.sheetSprite('hit-spark',3,3,pos,0.55,30,9/30)
+  }
+  private updateVfx(dt:number){
+    for(let i=this.vfxSprites.length-1;i>=0;i--){ const v=this.vfxSprites[i]
+      v.life-=dt; v.frame+=dt*v.fps
+      const total=v.cols*v.rows, f=Math.floor(v.frame)%total
+      v.tex.offset.set((f%v.cols)/v.cols,1-(Math.floor(f/v.cols)+1)/v.rows)
+      if(v.maxLife<1e8) (v.sp.material as THREE.SpriteMaterial).opacity=Math.max(0,Math.min(1,v.life*2))
+      if(v.life<=0){ this.scene.remove(v.sp); v.tex.dispose(); (v.sp.material as THREE.Material).dispose(); this.vfxSprites.splice(i,1) } }
+  }
+
   private loop=()=>{ if(this.disposed) return; this.raf=requestAnimationFrame(this.loop)
     const rawDt=this.clock.getDelta(); const dt=Math.min(0.05,rawDt)
     if(this.bench&&!this.benchDone&&this.physicsReady&&!this.paused){ this.benchT+=rawDt; if(this.benchT>2) this.benchStats.push(rawDt*1000) // Phase15: 2s warmup (asset load), then real frame ms; old gate gave frames=0 on slow hardware
@@ -1244,7 +1504,7 @@ export class Game {
     this.frames++; this.fpsT+=rawDt // Phase15/16: HUD FPS from real frame time, not capped dt
     if(this.fpsT>=0.5){ this.fps=Math.round(this.frames/this.fpsT); this.frames=0; this.fpsT=0 }
     if(!this.paused&&!this.finished&&this.physicsReady){
-      this.updatePlayer(dt); this.updateEnemies(dt); this.updateObjective()
+      this.updatePlayer(dt); this.updateEnemies(dt); this.updateAllies(dt); this.updateAircraft(dt); this.updateVfx(dt); this.updateObjective()
       this.marker.rotation.y+=dt*1.4
       for(const pk of this.pickups){ if(pk.taken) continue; pk.mesh.rotation.y+=dt*1.8
         pk.mesh.position.y=pk.baseY+0.08+Math.sin(performance.now()*0.004)*0.05
@@ -1270,7 +1530,10 @@ export class Game {
         weapon:WEAPONS[this.weaponIdx].name, objective:o?o.text:'Mission complete',
         enemiesLeft:this.enemies.filter(e=>e.state!=='dead').length, kills:this.kills, fps:this.fps,
         hitmark:this.hitmark, damageFlash:this.damageFlash, reloading:this.reloadT>0,
-        distance:o?Math.round(Math.hypot(this.pos.x-o.x,(this.pos.y-1.62)-(o.y??0),this.pos.z-o.z)):0 })
+        distance:o?Math.round(Math.hypot(this.pos.x-o.x,(this.pos.y-1.62)-(o.y??0),this.pos.z-o.z)):0,
+        squad:this.allies.map(a=>`${a.name} ${Math.max(0,Math.ceil(a.hp))}`).join(' · ')+(this.squadHold?' · HOLD (F)':' · FOLLOW (F)'),
+        prompt:this.inAA?'AA GUN — mouse aim · hold fire · E exit':(this.aaGun&&this.pos.distanceTo(this.aaGun.position)<3?'E — man the AA gun':''),
+        aircraft:this.planeSpawned&&this.planeState.state!=='gone'?`✈ Bf 109 ${this.planeState.state} HP ${Math.ceil(this.planeState.hp)}`:'' })
     }
     this.renderer.render(this.scene,this.camera) }
 }

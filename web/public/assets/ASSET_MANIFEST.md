@@ -70,3 +70,14 @@ barrel_fire, red_star_sentinel) from runtime loading AND from dist/;
 original procedural replacements stand at the same positions.
 `npm run audit:release-safe` verifies exclusion (0 FAIL, 0 WARN).
 Default build is unchanged (owner instruction, warning above stands).
+
+
+## Phase 18 combat assets (owner uploads)
+- `mp40.glb` — MP 40 model (owner upload, derived/integrated) — licence UNKNOWN, excluded from release-safe build.
+- `bf109.glb` — Bf 109 fighter (owner upload, derived/aircraft) — licence UNKNOWN, excluded from release-safe build (procedural fighter instead).
+- `mosin_viewmodel.glb` — Mosin-Nagant viewmodel (owner upload) — licence UNKNOWN, excluded from release-safe build.
+- `anti_aircraft_gun.glb` — AA gun emplacement (owner upload) — licence UNKNOWN, excluded from release-safe build.
+- `soviet_teammate.glb` — Red Army male teammate "Pvt. Volkov" — CC0 1.0 mint.gg WWII Soldier per Godot integration report; shipped in both builds.
+- `red_star_sentinel.glb` — Red Army female sentinel "Zorynka" — licence UNKNOWN (already listed above), procedural replacement in release-safe build.
+- `assets/audio/*.ogg` — owner-uploaded recorded weapon/ambience sounds, licence UNKNOWN, stripped from release-safe build (synthesized fallback).
+- `assets/vfx/*.png` — threefx fire/explosion/smoke/hit-spark sprite sheets, CC0 1.0 (LICENSE file alongside). Vefects/Pyrolux packs NOT used (licence forbids redistribution).
