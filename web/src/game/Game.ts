@@ -9,6 +9,7 @@ import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
+import { inputResetOnBlur } from './rc'
 import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
@@ -72,6 +73,11 @@ export class Game {
   private onCtx=(e:Event)=>e.preventDefault()
   private onResize=()=>{ this.camera.aspect=innerWidth/innerHeight; this.camera.updateProjectionMatrix(); this.renderer.setSize(innerWidth,innerHeight) }
   private onLockChange=()=>{ if(this.bench) return; if(document.pointerLockElement!==this.renderer.domElement && !this.finished && !this.disposed){ this.paused=true; this.mouseDown=false; this.cb.onPause() } }
+  // Phase38: alt-tab must not leave keys/fire stuck; GPU context
+  // loss pauses with a notice instead of running blind.
+  private onBlur=()=>{ const r=inputResetOnBlur(); if(r.clearKeys) this.keys.clear(); this.mouseDown=r.mouseDown; this.ads=r.ads }
+  private onContextLost=(e:Event)=>{ e.preventDefault(); if(this.disposed||this.finished) return; this.paused=true; this.mouseDown=false; this.notice='Graphics context lost - restoring...'; this.noticeT=6; this.cb.onPause() }
+  private onContextRestored=()=>{ this.clock.getDelta(); this.notice='Graphics restored - click to continue'; this.noticeT=4 }
 
   constructor(container:HTMLElement, missionId:number, settings:Settings, cb:Cb){
     this.mission=MISSIONS[missionId-1]; this.settings=settings; this.cb=cb; this.night=settings.night===true||new URLSearchParams(location.search).get('night')==='1'; this.difficulty=difficultyFor(settings.difficulty)
@@ -95,12 +101,15 @@ export class Game {
       if(wp>=2&&wp<=WEAPONS.length){ this.weaponIdx=wp-1
         this.viewmodel.children.forEach((c,i)=>c.visible=i===this.weaponIdx) } } this.buildSquad(); this.buildAA(); this.spawnObjectiveEnemies(); this.saveCheckpoint(); void this.loadAssets()
     const boxes:BoxDef[]=this.colliders.map(c=>c.rx!==undefined?{x:c.cx!,y:c.cy!,z:c.cz!,w:c.w!,h:c.h!,d:c.d!,rx:c.rx}:{x:(c.min.x+c.max.x)/2,y:(c.min.y+c.max.y)/2,z:(c.min.z+c.max.z)/2,w:c.max.x-c.min.x,h:c.max.y-c.min.y,d:c.max.z-c.min.z})
-    import('./physics').then(async m=>{ const ph=new m.Physics(); await ph.init({x:0,y:0.95,z:8},boxes); if(this.disposed){ ph.dispose(); return } this.physics=ph; this.physicsReady=true; this.benchLoadMs=performance.now()-this.benchStart; console.log('RAPIER_READY',this.physics.pos()); (window as unknown as {__game:Game}).__game=this }).catch(e=>console.error('Rapier init failed',e))
+    import('./physics').then(async m=>{ const ph=new m.Physics(); await ph.init({x:0,y:0.95,z:8},boxes); if(this.disposed){ ph.dispose(); return } this.physics=ph; this.physicsReady=true; this.benchLoadMs=performance.now()-this.benchStart; console.log('RAPIER_READY',this.physics.pos()); (window as unknown as {__game:Game}).__game=this }).catch(e=>{ console.error('Rapier init failed',e); this.notice='Physics failed to load - movement limited, please reload'; this.noticeT=8 })
     addEventListener('keydown',this.onKeyDown); addEventListener('keyup',this.onKeyUp)
     addEventListener('mousemove',this.onMouseMove); addEventListener('resize',this.onResize)
     this.renderer.domElement.addEventListener('mousedown',this.onMouseDown)
     addEventListener('mouseup',this.onMouseUp); this.renderer.domElement.addEventListener('contextmenu',this.onCtx)
     document.addEventListener('pointerlockchange',this.onLockChange)
+    addEventListener('blur',this.onBlur)
+    this.renderer.domElement.addEventListener('webglcontextlost',this.onContextLost)
+    this.renderer.domElement.addEventListener('webglcontextrestored',this.onContextRestored)
     this.loop()
   }
   start(){ this.audio.init(); if(!this.bench) this.renderer.domElement.requestPointerLock() }
@@ -115,6 +124,9 @@ export class Game {
     removeEventListener('keydown',this.onKeyDown); removeEventListener('keyup',this.onKeyUp)
     removeEventListener('mousemove',this.onMouseMove); removeEventListener('resize',this.onResize)
     removeEventListener('mouseup',this.onMouseUp); document.removeEventListener('pointerlockchange',this.onLockChange)
+    removeEventListener('blur',this.onBlur); this.renderer.domElement.removeEventListener('mousedown',this.onMouseDown)
+    this.renderer.domElement.removeEventListener('webglcontextlost',this.onContextLost)
+    this.renderer.domElement.removeEventListener('webglcontextrestored',this.onContextRestored)
     this.scene.traverse(o=>{ const m=o as THREE.Mesh; m.geometry?.dispose?.()
       const mat=m.material as THREE.Material|THREE.Material[]|undefined
       if(Array.isArray(mat)) mat.forEach(x=>x.dispose()); else mat?.dispose?.() })

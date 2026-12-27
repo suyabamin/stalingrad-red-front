@@ -42,4 +42,30 @@ export function ownerChecklist(missions: { id: number; name: string; objectives:
   lines.push('Night toggle readable, weapons 1-5 fire/reload, E interact, F squad, G regroup')
   return lines
 }
-export const RC_VERSION = 'phase37-rc1'
+export const RC_VERSION = 'phase38-rc2'
+
+// Phase38 final release hardening: blocker inventory + RC verdict.
+// Automated success is not owner acceptance: owner-dependent items
+// keep the verdict at CONDITIONALLY READY until measured/played.
+export type BlockerSeverity = 'critical' | 'high' | 'medium' | 'low' | 'owner'
+export interface Blocker { id: string; severity: BlockerSeverity; title: string; status: 'open' | 'fixed' | 'pending-owner' }
+export const RELEASE_BLOCKERS: Blocker[] = [
+  { id: 'B1', severity: 'owner', title: 'Intel UHD 620 FPS/frame-time not measured (SwiftShader is not evidence)', status: 'pending-owner' },
+  { id: 'B2', severity: 'owner', title: 'Full manual M1-M6 campaign playthrough not done', status: 'pending-owner' },
+  { id: 'B3', severity: 'medium', title: 'UNKNOWN-license uploaded models excluded from release-safe build, not cleared for distribution', status: 'open' },
+  { id: 'B4', severity: 'low', title: 'Stuck keys / held fire after window blur (input state not reset)', status: 'fixed' },
+  { id: 'B5', severity: 'low', title: 'WebGL context loss left game running blind (no pause/notice)', status: 'fixed' },
+  { id: 'B6', severity: 'low', title: 'Rapier init failure silent in HUD (physics absent, no notice)', status: 'fixed' },
+]
+export function rcVerdict(blockers: Blocker[] = RELEASE_BLOCKERS): string {
+  if (blockers.some(b => b.status === 'open' && (b.severity === 'critical' || b.severity === 'high')))
+    return 'NOT READY'
+  if (blockers.some(b => b.status === 'pending-owner'))
+    return 'CONDITIONALLY READY FOR OWNER ACCEPTANCE'
+  return 'READY FOR RELEASE REVIEW'
+}
+/** Input state that must clear when the window loses focus, so a
+ * released key/mouse button outside the window cannot stick. */
+export function inputResetOnBlur() {
+  return { clearKeys: true, mouseDown: false, ads: false }
+}
