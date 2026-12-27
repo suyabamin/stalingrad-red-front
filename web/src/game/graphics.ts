@@ -154,3 +154,41 @@ export const ARCHITECTURE:Record<string,Architecture>={
     wall:0x8d7a64,roof:0x47413c,heights:[14,14,15,14,15,14],setback:24,width:12},
 }
 export function architectureFor(theme:string){ return ARCHITECTURE[theme]??ARCHITECTURE.streets }
+
+/** Phase28 graphics optimization + night polish (pure, tested).
+ * Quality tiers actually change rendering cost; night look is a
+ * readable moonlit derivation of each mission look, not black. */
+export function qualityProfile(quality:'low'|'medium'|'high'){
+  return quality==='high'
+    ? { pixelRatioCap:1.5, shadowMap:2048, particleScale:1, anisotropy:8, mergeBand:48, searchlights:2 }
+    : quality==='medium'
+      ? { pixelRatioCap:1.25, shadowMap:1536, particleScale:0.65, anisotropy:8, mergeBand:48, searchlights:2 }
+      : { pixelRatioCap:1, shadowMap:0, particleScale:0.35, anisotropy:4, mergeBand:64, searchlights:0 }
+}
+/** Small/distant decor should not pay shadow-map cost. Large
+ * structures, vehicles and characters keep casting. */
+export function shouldCastShadow(radius:number,distFromCorridor:number,quality:'low'|'medium'|'high'){
+  if(quality==='low') return false
+  if(radius<0.38) return false
+  if(distFromCorridor>34&&radius<4) return false
+  return true
+}
+const mixHex=(a:number,b:number,t:number)=>{
+  const ar=(a>>16)&255,ag=(a>>8)&255,ab=a&255,br=(b>>16)&255,bg=(b>>8)&255,bb=b&255
+  const r=Math.round(ar+(br-ar)*t),g=Math.round(ag+(bg-ag)*t),bl=Math.round(ab+(bb-ab)*t)
+  return (r<<16)|(g<<8)|bl
+}
+/** Night operations look: deep blue sky, moonlight sun, warm horizon
+ * remnant, readable hemisphere fill, slightly nearer fog. */
+export function nightLook(look:MissionLook):MissionLook{
+  return { ...look,
+    skyTop:mixHex(look.skyTop,0x16263e,0.78), skyHorizon:mixHex(look.skyHorizon,0x3a4c60,0.62),
+    fog:mixHex(look.fog,0x33455a,0.62), fogNear:Math.max(26,look.fogNear-8), fogFar:Math.round(look.fogFar*0.82),
+    sun:0xbdd2ee, sunIntensity:1.2, hemiSky:0x7d97b8, hemiGround:0x3a362e, hemiIntensity:0.92,
+    exposure:1.16, dust:Math.round(look.dust*0.6), clouds:Math.max(3,Math.round(look.clouds*0.6)) }
+}
+export function lookForMode(theme:string,night:boolean){
+  const look=lookFor(theme); return night?nightLook(look):look
+}
+/** Night local-light boost so fires/lamps read against moonlight. */
+export function nightLightBoost(night:boolean){ return night?1.7:1 }

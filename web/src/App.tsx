@@ -123,6 +123,8 @@ export default function App(){
           onChange={e=>{const s={...settings,hudScale:+e.target.value};setSettings(s);persist({...saveRef.current,settings:s})}}/></label>
       <label className="check"><input type="checkbox" checked={!!settings.invertY}
         onChange={e=>{const s={...settings,invertY:e.target.checked};setSettings(s);persist({...saveRef.current,settings:s})}}/> Invert mouse Y</label>
+      <label className="check"><input type="checkbox" checked={!!settings.night}
+        onChange={e=>{const s={...settings,night:e.target.checked};setSettings(s);persist({...saveRef.current,settings:s})}}/> 🌙 Night operations (moonlight + searchlights)</label>
       <label className="check"><input type="checkbox" checked={settings.showFps!==false}
         onChange={e=>{const s={...settings,showFps:e.target.checked};setSettings(s);persist({...saveRef.current,settings:s})}}/> Show FPS counter</label>
       <button onClick={()=>setScreen(screenRef.current==='settings'?'menu':'menu')}>← Back</button></div>}

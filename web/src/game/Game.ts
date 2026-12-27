@@ -9,10 +9,10 @@ import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
-import { lookFor, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
-export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty }
+export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean }
 type Cb = { onHud:(h:HudState)=>void; onComplete:(kills:number)=>void; onDeath:()=>void; onPause:()=>void }
 
 interface Enemy { group:THREE.Group; hp:number; state:'patrol'|'combat'|'dead'; shootCd:number; strafeDir:number; strafeT:number; home:THREE.Vector3; walkPhase:number; rifle:THREE.Group; burst:BurstState; coverT:number; coverPos?:THREE.Vector3; flinch:number; variant:number; role:EnemyRole }
@@ -50,7 +50,7 @@ export class Game {
   private aaGun?:THREE.Group; private aaBarrel?:THREE.Group; private inAA=false
   private aaYaw=0; private aaPitch=0.5; private aaCd=0
   private vfxSprites:{sp:THREE.Sprite;tex:THREE.Texture;cols:number;rows:number;frame:number;fps:number;life:number;maxLife:number}[]=[]
-  private checkpoint:Checkpoint|null=null; private timers=new Set<number>(); private difficulty:Difficulty='soldier';
+  private night=false; private searchlights:THREE.Group[]=[]; private checkpoint:Checkpoint|null=null; private timers=new Set<number>(); private difficulty:Difficulty='soldier';
   private interactables:InteractDef[]=[]; private interactUsedAt=new Map<number,number>(); private notice=''; private noticeT=0; private assetsLoaded=0; private assetsTotal=0;
   private pickups:{mesh:THREE.Object3D;kind:string;amount:number;taken:boolean;baseY:number}[]=[]; private smokeCols:THREE.Mesh[]=[]; private fireLights:THREE.PointLight[]=[]
   private onKeyDown=(e:KeyboardEvent)=>{ this.keys.add(e.code)
@@ -74,17 +74,17 @@ export class Game {
   private onLockChange=()=>{ if(this.bench) return; if(document.pointerLockElement!==this.renderer.domElement && !this.finished && !this.disposed){ this.paused=true; this.mouseDown=false; this.cb.onPause() } }
 
   constructor(container:HTMLElement, missionId:number, settings:Settings, cb:Cb){
-    this.mission=MISSIONS[missionId-1]; this.settings=settings; this.cb=cb; this.difficulty=difficultyFor(settings.difficulty)
+    this.mission=MISSIONS[missionId-1]; this.settings=settings; this.cb=cb; this.night=settings.night===true||new URLSearchParams(location.search).get('night')==='1'; this.difficulty=difficultyFor(settings.difficulty)
     this.renderer=new THREE.WebGLRenderer({antialias:settings.quality!=='low',powerPreference:'high-performance'})
     this.renderer.setSize(innerWidth,innerHeight)
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, settings.quality==='high'?1.75:settings.quality==='medium'?1.25:1))
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, qualityProfile(settings.quality).pixelRatioCap)) // Phase28 tier cost
     this.renderer.shadowMap.enabled=settings.quality!=='low'
     this.renderer.shadowMap.type=THREE.PCFSoftShadowMap
-    this.renderer.toneMapping=THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure=lookFor(MISSIONS[missionId-1].theme).exposure // Phase22 per-mission exposure
+    this.renderer.toneMapping=THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure=lookForMode(MISSIONS[missionId-1].theme,this.night).exposure // Phase22 per-mission exposure
     container.appendChild(this.renderer.domElement)
     this.camera=new THREE.PerspectiveCamera(settings.fov??75,innerWidth/innerHeight,0.08,400)
     this.audio.setVolume(settings.volume)
-    this.buildWorld(); this.mergeStaticBoxes() // Phase16: merge static boxes by material+z-band (draw calls)
+    this.buildWorld(); this.mergeStaticBoxes(); this.optimizeStaticScene() // Phase16/28 merge + shadow-caster policy
     if(this.mission.theme!=='house'){ // owner-uploaded asset footprints (models load async)
       for(const [x,z,w,d] of [[-9.5,-52,3.4,6.4],[9.5,-66,3.4,6.4],[-10,-30,3,3],[10,-24,2.2,4.4]] as const)
         this.colliders.push({min:new THREE.Vector3(x-w/2,0,z-d/2),max:new THREE.Vector3(x+w/2,2.4,z+d/2)}) }
@@ -153,7 +153,7 @@ export class Game {
   private buildWorld(){
     const m=this.mission, rnd=seeded(m.id)
     // Phase 22: per-mission sky gradient dome, fog, sun + hemisphere
-    const look=lookFor(m.theme)
+    const look=lookForMode(m.theme,this.night) // Phase28 night operations
     this.scene.background=new THREE.Color(look.skyHorizon)
     this.scene.fog=new THREE.Fog(look.fog,look.fogNear,look.fogFar)
     const skyDome=new THREE.Mesh(new THREE.SphereGeometry(320,24,14),new THREE.ShaderMaterial({
@@ -188,7 +188,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,18,22,gp.baseTint,gp.normalScale,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',1,20,roadTint()))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -516,6 +516,116 @@ export class Game {
   // signature and 32m z-band (bands keep frustum culling useful).
   // Colliders and raycast solids are preserved (merged mesh replaces
   // the individual boxes in solids). Visual result is identical.
+  // Phase28: strip shadow casting from small/distant static decor
+  // (contact-shadow discs keep grounding), cap transparent overdraw
+  // depth, and add readable night searchlights (no shadow cost).
+  private optimizeStaticScene(){
+    this.scene.traverse(o=>{ const m=o as THREE.Mesh; if(!m.isMesh) return
+      if(m.castShadow){ m.geometry.computeBoundingSphere()
+        const r=m.geometry.boundingSphere?.radius??1
+        const wp=new THREE.Vector3(); m.getWorldPosition(wp)
+        if(!shouldCastShadow(r,Math.abs(wp.x),this.settings.quality)) m.castShadow=false }
+      const mat=m.material as THREE.Material
+      if(mat&&mat.transparent) mat.depthWrite=false })
+    if(!this.night) return
+    const n=qualityProfile(this.settings.quality).searchlights
+    for(let i=0;i<n;i++){ const g=new THREE.Group(); const side=i%2?1:-1
+      const base=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.7,1.2,10),this.mat(0x3a3f42,0.7))
+      base.position.y=0.6; g.add(base)
+      const cone=new THREE.Mesh(new THREE.ConeGeometry(4.5,42,14,1,true),
+        new THREE.MeshBasicMaterial({color:0xcfe0f4,transparent:true,opacity:0.10,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}))
+      cone.position.set(-side*7,17,-8); cone.rotation.z=side*0.42; cone.rotation.x=0.28; g.add(cone)
+      const spot=new THREE.SpotLight(0xd8e6f8,180,90,0.32,0.65,1.4)
+      spot.position.set(0,1.4,0); spot.target.position.set(-side*16,26,-24); g.add(spot,spot.target)
+      g.position.set(side*11,0,-34-i*34); this.scene.add(g); this.searchlights.push(g) }
+    // moon disc for night sky readability
+    const moon=new THREE.Mesh(new THREE.CircleGeometry(9,24),
+      new THREE.MeshBasicMaterial({color:0xe8eef6,fog:false,transparent:true,opacity:0.92,depthWrite:false}))
+    moon.position.set(-70,86,-230); moon.lookAt(0,2,0); this.scene.add(moon) }
+  // Phase28 reference dressing: owner-supplied factory-district
+  // reference images (night searchlights, brick factory exterior
+  // with broken chimney + rail yard, hall interior with trusses/
+  // pipes/wagons, industrial street with trucks, bunker pipes/
+  // lamps, trench dugout) matched in composition/detail with
+  // ORIGINAL procedural geometry only — no image textures copied.
+  // Boxes merge into static batches; route centre stays clear.
+  private addReferenceDressing(rnd:()=>number){
+    const theme=this.mission.theme
+    const pipe=(x:number,y:number,z:number,len:number,axis:'x'|'z',r=0.16,c=0x5a4636)=>{
+      const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,8),this.mat(c,0.55))
+      if(axis==='z') m.rotation.x=Math.PI/2; else m.rotation.z=Math.PI/2
+      m.position.set(x,y,z); this.scene.add(m); this.solids.push(m); return m }
+    const truck=(x:number,z:number,ry:number,cab:number)=>{
+      const g=new THREE.Group()
+      const bed=new THREE.Mesh(new THREE.BoxGeometry(2,0.9,3.4),this.mat(0x5c5340)); bed.position.set(0,1.05,-0.7); g.add(bed)
+      const canvas=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.95,2.6),this.mat(0x6d6a52)); canvas.position.set(0,1.95,-0.9); g.add(canvas)
+      const cabM=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.25,1.5),this.mat(cab)); cabM.position.set(0,1.15,1.75); g.add(cabM)
+      const hood=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.7,1.1),this.mat(cab)); hood.position.set(0,0.95,2.9); g.add(hood)
+      for(const [wx,wz] of [[-0.95,2.2],[0.95,2.2],[-0.95,-1.6],[0.95,-1.6]] as const){
+        const w=new THREE.Mesh(new THREE.CylinderGeometry(0.46,0.46,0.24,12),this.mat(0x24262a,0.6))
+        w.rotation.z=Math.PI/2; w.position.set(wx,0.46,wz); g.add(w) }
+      g.position.set(x,0,z); g.rotation.y=ry; g.traverse(o=>{o.castShadow=true})
+      this.scene.add(g); this.solids.push(g)
+      this.colliders.push({min:new THREE.Vector3(x-1.4,0,z-2.6),max:new THREE.Vector3(x+1.4,2.2,z+2.6)}) }
+    const hedgehog=(x:number,z:number)=>{ for(let i=0;i<3;i++){
+      const b=this.box(x,0.55,z,2.2,0.16,0.16,0x3c3833,false); b.rotation.set(i*1.05,i*0.7,i*0.5) } }
+    if(theme==='factory'||theme==='streets'){
+      // overhead pipe bridge across the street (reference composition)
+      pipe(0,7.4,-30,26,'x',0.3,0x4e4238); pipe(0,6.8,-30.7,26,'x',0.18,0x5a4636)
+      for(const side of[-1,1]){ this.box(side*12.6,3.7,-30,0.5,7.4,0.5,0x3a3f42,false)
+        const diag=this.box(side*6,7.05,-30,12,0.14,0.14,0x3a3f42,false); diag.rotation.z=side*0.06 }
+      truck(-8.6,-22,0.35,0x5a5142); truck(8.8,-44,-0.2,0x6b4a34)
+      hedgehog(-5.5,-18); hedgehog(5.8,-52); hedgehog(-6.2,-72)
+    }
+    if(theme==='factory'){
+      // brick facade rhythm: pilasters + broken window grid on side blocks
+      for(const side of[-1,1]) for(let i=0;i<7;i++){
+        this.box(side*13.35,4.4,-16-i*10,0.35,8.8,0.7,0x6f4c3c,false)
+        for(let f=0;f<3;f++) this.box(side*13.32,2.2+f*2.7,-18.5-i*10,0.12,1.7,2.2,
+          (i+f)%3?WINDOW_GLASS:WINDOW_BROKEN,false) }
+      // rusted sliding doors + shell-hole dark opening on gate wall
+      for(const dx of[-6.5,6.5]){ this.box(dx,2.1,-11.55,3.4,4.2,0.16,0x7a5238,false)
+        const cross=this.box(dx,2.1,-11.45,4.4,0.18,0.1,0x5e402c,false); cross.rotation.z=0.9
+        const cross2=this.box(dx,2.1,-11.45,4.4,0.18,0.1,0x5e402c,false); cross2.rotation.z=-0.9 }
+      this.box(-10.5,1.9,-11.5,2.6,3.4,0.14,0x1e1c1a,false)
+      // broken chimney pair behind furnace (one snapped, jagged rim)
+      const broken=new THREE.Mesh(new THREE.CylinderGeometry(1.25,1.7,15,12),this.mat(0x7a4a3c))
+      broken.position.set(-4.5,7.5,-90); broken.castShadow=true; this.scene.add(broken)
+      for(let i=0;i<5;i++) this.box(-4.5+Math.cos(i*1.26)*1.1,15.3+(i%2)*0.7,-90+Math.sin(i*1.26)*1.1,0.7,1.3,0.7,0x6f4436,false)
+      // hall interior: wall pipes + hanging cage lamps (emissive)
+      for(const side of[-1,1]){ pipe(side*11.7,5.9,-46,23,'z',0.2); pipe(side*11.7,5.35,-46,23,'z',0.13,0x6a5138) }
+      for(let i=0;i<4;i++){ const z=-39-i*5
+        this.box(0,6.9,z,0.08,1.1,0.08,0x2e2c2a,false)
+        const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.21,10,8),
+          new THREE.MeshStandardMaterial({color:0xffd9a0,emissive:0xffb45e,emissiveIntensity:this.night?2.4:0.9}))
+        lamp.position.set(0,6.25,z); this.scene.add(lamp) }
+      // mine carts on the siding + boxcar silhouette
+      for(const [x,z] of [[8.6,-60],[8.8,-74]] as const){
+        this.box(x,0.75,z,1.5,0.85,2.1,0x4e4238); this.box(x,1.28,z,1.3,0.25,1.9,0x2e2a28,false) }
+      this.box(-7.5,2.1,-76,3.1,3.4,8.5,0x5e4a38); this.box(-7.5,4.05,-76,3.3,0.35,8.8,0x453a30,false)
+      this.box(-5.9,2.2,-76,0.14,2.2,2.4,0x241f1c,false) // boxcar doorway
+    }
+    if(theme==='house'||theme==='final'){
+      // bunker corridor dressing: ceiling pipes + cage lamps + crates
+      for(const side of[-1,1]){ pipe(side*5.6,3.15,-30,34,'z',0.17); pipe(side*5.6,2.75,-30,34,'z',0.11,0x6a5138) }
+      for(let i=0;i<4;i++){ const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.17,10,8),
+          new THREE.MeshStandardMaterial({color:0xffd9a0,emissive:0xffb45e,emissiveIntensity:this.night?2.2:0.8}))
+        lamp.position.set(i%2?5.2:-5.2,2.55,-18-i*11); this.scene.add(lamp) }
+      this.box(7.6,0.65,-26,1.5,1.3,1.1,0x55604e); this.box(7.6,1.75,-26,1.3,0.9,1,0x4c5844,false)
+      this.box(-7.8,1.5,-58,0.18,3,2.2,0x7a2a24,false) // red banner/flag cloth
+    }
+    if(theme==='encirclement'||theme==='final'||theme==='river'){
+      // trench dugout + Maxim-style gun silhouette on log parapet
+      for(const [x,z] of [[-8,-40],[8,-64]] as const){
+        for(let i=0;i<5;i++) this.box(x,0.35+i*0.34,z,4.6,0.3,0.42,0x5c4a34,false)
+        this.box(x,2.15,z-1.2,4.8,0.3,3,0x4e3d2c,false) // dugout roof logs
+        const shield=this.box(x,1.25,z+0.9,1.15,0.95,0.12,0x3f4a42,false); shield.rotation.x=-0.12
+        pipe(x,1.45,z+1.7,1.5,'z',0.07,0x2c2e30) // barrel
+        for(const wx of[-0.55,0.55]){ const w=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.34,0.12,12),this.mat(0x3a342c))
+          w.rotation.z=Math.PI/2; w.position.set(x+wx,0.36,z+1.05); this.scene.add(w) } }
+    }
+    void rnd
+  }
   private mergeStaticBoxes(){
     if(!this.staticBoxes.length) return
     this.scene.updateMatrixWorld(true)
@@ -523,7 +633,7 @@ export class Game {
     for(const m of this.staticBoxes){
       const mat=m.material as THREE.MeshStandardMaterial
       const sig=mat.map&&mat.map!==this.grungeTex?`tex|${mat.uuid}`:`plain|${mat.color.getHex()}|${mat.roughness}|${mat.metalness}`
-      const key=`${sig}|${Math.floor(m.position.z/32)}`
+      const key=`${sig}|${Math.floor(m.position.z/qualityProfile(this.settings.quality).mergeBand)}` // Phase28 wider band = fewer draws
       let g=groups.get(key); if(!g){ g={mat,geos:[],meshes:[]}; groups.set(key,g) }
       g.geos.push(m.geometry.clone().applyMatrix4(m.matrixWorld)); g.meshes.push(m) }
     const removed=new Set<THREE.Object3D>()
@@ -573,7 +683,7 @@ export class Game {
   // owner-uploaded assets placed in loadAssets) ----------
   private buildFactory(rnd:()=>number){
     const q=MISSION04.detail[this.settings.quality]
-    this.scene.fog=new THREE.Fog(lookFor(this.mission.theme).fog,lookFor(this.mission.theme).fogNear,lookFor(this.mission.theme).fogFar)
+    this.scene.fog=new THREE.Fog(lookForMode(this.mission.theme,this.night).fog,lookForMode(this.mission.theme,this.night).fogNear,lookForMode(this.mission.theme,this.night).fogFar)
     const bounce=new THREE.DirectionalLight(0xffd9b0,0.5); bounce.position.set(-26,22,-70); this.scene.add(bounce)
     const brickTex=this.texMat('factory_brick',4,3,0xb8a294), concTex=this.texMat('cracked_concrete_wall',3,2,0xbfb4a2)
     // factory gate wall z=-12 with central breach, gate posts + sign
@@ -660,8 +770,8 @@ export class Game {
       const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
         new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
       flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
-      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,15,14,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
-    const furnaceLight=new THREE.PointLight(0xff8a3c,20,18,1.8); furnaceLight.position.set(0,2,-83); this.scene.add(furnaceLight); this.fireLights.push(furnaceLight)
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,15*nightLightBoost(this.night),14,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+    const furnaceLight=new THREE.PointLight(0xff8a3c,20*nightLightBoost(this.night),18,1.8); furnaceLight.position.set(0,2,-83); this.scene.add(furnaceLight); this.fireLights.push(furnaceLight)
     this.addPickups(MISSION04.pickups)
     this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,8,16)})
     this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,8,16)})
@@ -673,7 +783,7 @@ export class Game {
   // ---------- Phase 13: Mission 05 Encirclement (Uranus steppe, INSPIRED) ----------
   private buildEncirclement(rnd:()=>number){
     const q=MISSION05.detail[this.settings.quality]
-    this.scene.fog=new THREE.Fog(lookFor(this.mission.theme).fog,lookFor(this.mission.theme).fogNear,lookFor(this.mission.theme).fogFar)
+    this.scene.fog=new THREE.Fog(lookForMode(this.mission.theme,this.night).fog,lookForMode(this.mission.theme,this.night).fogNear,lookForMode(this.mission.theme,this.night).fogFar)
     const bounce=new THREE.DirectionalLight(0xdfe9f2,0.55); bounce.position.set(-30,26,20); this.scene.add(bounce)
     // snow steppe overlay + churned track
     const snow=new THREE.Mesh(new THREE.PlaneGeometry(150,220),new THREE.MeshStandardMaterial({color:0xdfe6e8,roughness:0.92}))
@@ -753,7 +863,7 @@ export class Game {
       const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
         new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
       flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
-      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14,13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14*nightLightBoost(this.night),13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
     this.addPickups(MISSION05.pickups)
     this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,8,16)})
     this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,8,16)})
@@ -765,7 +875,7 @@ export class Game {
   // ---------- Phase 14: Mission 06 Final Stand (Mamayev-inspired summit) ----------
   private buildFinal(rnd:()=>number){
     const q=MISSION06.detail[this.settings.quality]
-    this.scene.fog=new THREE.Fog(lookFor(this.mission.theme).fog,lookFor(this.mission.theme).fogNear,lookFor(this.mission.theme).fogFar)
+    this.scene.fog=new THREE.Fog(lookForMode(this.mission.theme,this.night).fog,lookForMode(this.mission.theme,this.night).fogNear,lookForMode(this.mission.theme,this.night).fogFar)
     const dawn=new THREE.DirectionalLight(0xffc890,1.1); dawn.position.set(30,18,-90); this.scene.add(dawn)
     const earth=this.texMat('rubble',3,1,0xa08b72), brickTex=this.texMat('broken_brick_wall',3,2,0xb8a294), concTex=this.texMat('cracked_concrete_wall',3,2,0xbfb4a2)
     // cratered slope terraces rising to summit (visual steps, flat colliders)
@@ -821,7 +931,7 @@ export class Game {
       this.colliders.push({min:new THREE.Vector3(x-0.45,0,z-0.45),max:new THREE.Vector3(x+0.45,1.4,z+0.45)})
       const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
       flame.position.set(x,1.9,z); this.scene.add(flame); this.smokeCols.push(flame)
-      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,15,14,1.8); fl.position.set(x,2.2,z); this.scene.add(fl); this.fireLights.push(fl) } })
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,15*nightLightBoost(this.night),14,1.8); fl.position.set(x,2.2,z); this.scene.add(fl); this.fireLights.push(fl) } })
     this.addPickups(MISSION06.pickups)
     this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,9,16)})
     this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,9,16)})
@@ -846,7 +956,7 @@ export class Game {
   }
   private buildHouse(rnd:()=>number){
     const q=MISSION03.detail[this.settings.quality]
-    this.scene.fog=new THREE.Fog(lookFor(this.mission.theme).fog,lookFor(this.mission.theme).fogNear,lookFor(this.mission.theme).fogFar)
+    this.scene.fog=new THREE.Fog(lookForMode(this.mission.theme,this.night).fog,lookForMode(this.mission.theme,this.night).fogNear,lookForMode(this.mission.theme,this.night).fogFar)
     const bounce=new THREE.DirectionalLight(0xffe2c4,0.45); bounce.position.set(24,26,30); this.scene.add(bounce)
     const wallTex=this.texMat('broken_brick_wall',4,3,0xc0aa96), plaster=this.texMat('damaged_plaster',3,2,0xcbb9a2)
     const floorTex=this.texMat('cracked_concrete_wall',6,6,0xa99c8a)
@@ -914,7 +1024,7 @@ export class Game {
       const bulb=new THREE.Mesh(new THREE.SphereGeometry(0.14,10,8),new THREE.MeshBasicMaterial({color:0xffd9a0}))
       bulb.position.set(x,y,z); this.scene.add(bulb)
       this.box(x,y+0.35,z,0.04,0.6,0.04,0x222222,false)
-      if(idx<q.lamps){ const pl=new THREE.PointLight(0xffc98a,16,17,1.7); pl.position.set(x,y-0.2,z); this.scene.add(pl); this.fireLights.push(pl) } })
+      if(idx<q.lamps){ const pl=new THREE.PointLight(0xffc98a,16*nightLightBoost(this.night),17,1.7); pl.position.set(x,y-0.2,z); this.scene.add(pl); this.fireLights.push(pl) } })
     // instanced rubble/bricks: street + each floor (visual only)
     const M=new THREE.Matrix4(),E=new THREE.Euler(),Q=new THREE.Quaternion(),V=new THREE.Vector3(),Sc=new THREE.Vector3()
     const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
@@ -940,7 +1050,7 @@ export class Game {
       const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
         new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
       flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
-      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14,13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14*nightLightBoost(this.night),13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
     this.addPickups(MISSION03.pickups)
     this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,12,16)})
     this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,12,16)})
@@ -951,7 +1061,7 @@ export class Game {
   // ---------- Phase 10: Mission 02 Ruined Streets (INSPIRED layout) ----------
   private buildStreets(rnd:()=>number){
     const q=MISSION02.detail[this.settings.quality]
-    this.scene.fog=new THREE.Fog(lookFor(this.mission.theme).fog,lookFor(this.mission.theme).fogNear,lookFor(this.mission.theme).fogFar)
+    this.scene.fog=new THREE.Fog(lookForMode(this.mission.theme,this.night).fog,lookForMode(this.mission.theme,this.night).fogNear,lookForMode(this.mission.theme,this.night).fogFar)
     const bounce=new THREE.DirectionalLight(0xffe2c4,0.5); bounce.position.set(-28,20,-50); this.scene.add(bounce)
     // ruined apartment blocks both sides; east side leaves alley gap x 8.5..12 (z -24..-56)
     const tex=['broken_brick_wall','damaged_plaster','cracked_concrete_wall']
@@ -1019,7 +1129,7 @@ export class Game {
       const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
         new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
       flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
-      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14,13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14*nightLightBoost(this.night),13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
     this.addPickups(MISSION02.pickups)
     this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,6,16)})
     this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,6,16)})
@@ -1030,7 +1140,7 @@ export class Game {
   // ---------- Phase 9: Mission 01 Across the Volga (INSPIRED layout) ----------
   private buildRiver(rnd:()=>number){
     const q=MISSION01.detail[this.settings.quality]
-    this.scene.fog=new THREE.Fog(lookFor(this.mission.theme).fog,lookFor(this.mission.theme).fogNear,lookFor(this.mission.theme).fogFar)
+    this.scene.fog=new THREE.Fog(lookForMode(this.mission.theme,this.night).fog,lookForMode(this.mission.theme,this.night).fogNear,lookForMode(this.mission.theme,this.night).fogFar)
     const bounce=new THREE.DirectionalLight(0xcfe4f2,0.5); bounce.position.set(30,16,60); this.scene.add(bounce)
     // Volga water behind/east of the landing (spawn bank), foam edge, far bank
     const water=new THREE.Mesh(new THREE.PlaneGeometry(260,64),new THREE.MeshStandardMaterial({color:0x2c5a7c,roughness:0.18,metalness:0.45}))
@@ -1104,7 +1214,7 @@ export class Game {
       const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
         new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
       flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
-      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14,13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14*nightLightBoost(this.night),13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
     this.addPickups(MISSION01.pickups)
     this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,6,16)})
     this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,6,16)})
@@ -1115,7 +1225,7 @@ export class Game {
   // ---------- Phase 7: Pavlov vicinity vertical slice (INSPIRED layout) ----------
   private buildPavlov(rnd:()=>number){
     const q=PAVLOV_SLICE.detail[this.settings.quality]
-    this.scene.fog=new THREE.Fog(lookFor(this.mission.theme).fog,lookFor(this.mission.theme).fogNear,lookFor(this.mission.theme).fogFar)
+    this.scene.fog=new THREE.Fog(lookForMode(this.mission.theme,this.night).fog,lookForMode(this.mission.theme,this.night).fogNear,lookForMode(this.mission.theme,this.night).fogFar)
     const bounce=new THREE.DirectionalLight(0xffd9b0,0.55); bounce.position.set(-30,18,-60); this.scene.add(bounce)
     // main four-storey apartment block (west), broken top, balconies, windows
     const bx=-19,bz=-46,bw=13,bd=34
@@ -1200,7 +1310,7 @@ export class Game {
       const flame=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.1,8),
         new THREE.MeshBasicMaterial({color:0xff8a3c,transparent:true,opacity:0.85}))
       flame.position.set(x,1.6,z); this.scene.add(flame); this.smokeCols.push(flame)
-      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14,13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
+      if(idx<q.fireLights){ const fl=new THREE.PointLight(0xff9a4d,14*nightLightBoost(this.night),13,1.8); fl.position.set(x,1.9,z); this.scene.add(fl); this.fireLights.push(fl) } })
     // ammo pickups (FICTIONAL gameplay spawns, walk over to collect)
     for(const pk of PAVLOV_SLICE.pickups){
       const g=new THREE.Group()
@@ -2060,7 +2170,8 @@ export class Game {
         for(let i=0;i<arr.count;i++){ let y=arr.getY(i)-dt*1.6; if(y<0.1)y=16; arr.setY(i,y); arr.setX(i,arr.getX(i)+Math.sin(performance.now()*0.001+i)*dt*0.5) } arr.needsUpdate=true }
       if(this.dustPts){ this.dustPts.rotation.y+=dt*0.004; this.dustPts.position.y=Math.sin(performance.now()*0.0004)*0.25 }
       this.smokeCols.forEach((sm,i)=>{ sm.rotation.y+=dt*(0.05+i*0.02); const sc=1+Math.sin(performance.now()*0.003+i*1.7)*0.06; sm.scale.set(sc,1,sc) })
-      this.fireLights.forEach((fl,i)=>{ fl.intensity=12+Math.sin(performance.now()*0.02+i*3)*4+Math.random()*2 })
+      this.searchlights.forEach((g,i)=>{ g.rotation.y=Math.sin(performance.now()*0.00022+i*2.1)*0.55 }) // Phase28 sweep
+      this.fireLights.forEach((fl,i)=>{ fl.intensity=(12+Math.sin(performance.now()*0.02+i*3)*4+Math.random()*2)*nightLightBoost(this.night) })
       for(let i=this.particles.length-1;i>=0;i--){ const pt=this.particles[i]; pt.life-=dt
         const arr=(pt.p.geometry.getAttribute('position') as THREE.BufferAttribute)
         for(let j=0;j<arr.count;j++){ pt.v[j*3+1]-=5*dt
