@@ -282,3 +282,42 @@ export function shadowProfile(quality:'low'|'medium'|'high'){
     ? { radius:3, normalBias:0.035, bias:-0.00025 }
     : { radius:2, normalBias:0.025, bias:-0.00035 }
 }
+
+/** Phase31 maximum detail + cinematic lighting (pure, tested).
+ * Three detail distances: foreground shards/rebar/slabs at the
+ * corridor edge (close-up storytelling), midground dressing
+ * (Phase29), background smoke columns + skyline silhouettes.
+ * All instanced: +4 draw calls total, quality-scaled counts. */
+export function foregroundCounts(quality:'low'|'medium'|'high'){
+  return quality==='high'
+    ? { shards:180, rebar:70, slabs:60, smoke:14 }
+    : quality==='medium'
+      ? { shards:115, rebar:45, slabs:38, smoke:10 }
+      : { shards:55, rebar:20, slabs:18, smoke:6 }
+}
+/** Foreground shard palette per theme: brick red in the city,
+ * pale ice/snow on the steppe, ash-dark at the summit. */
+export function shardColor(theme:string){
+  const c:Record<string,number>={river:0x7a6a54,streets:0x8a5a44,house:0x7c5a46,
+    factory:0x6e4c3a,encirclement:0xc4ccd0,final:0x5e5044,pavlov:0x84604c}
+  return c[theme]??0x7a6a54
+}
+/** Cinematic rim/back light: one extra shadowless directional
+ * opposite the sun so silhouettes separate from fog/skyline.
+ * Warm at dusk themes, cool moon-rim at night, off on low. */
+export function rimLight(theme:string,night:boolean,quality:'low'|'medium'|'high'){
+  if(quality==='low') return { intensity:0, color:0xffffff }
+  if(night) return { intensity:0.55, color:0x9db8dd }
+  const warm:Record<string,{intensity:number;color:number}>={
+    final:{intensity:0.85,color:0xffb37a},factory:{intensity:0.7,color:0xffc490},
+    river:{intensity:0.6,color:0xcfe0e8},encirclement:{intensity:0.65,color:0xe8f2fa},
+    streets:{intensity:0.6,color:0xffe0b8},house:{intensity:0.5,color:0xd8e2c8},
+    pavlov:{intensity:0.6,color:0xffe0b8}}
+  return warm[theme]??{intensity:0.6,color:0xffe0b8}
+}
+/** Background smoke column opacity: visible by day, silhouetted
+ * darker against night sky; snow theme stays faint. */
+export function smokeOpacity(theme:string,night:boolean){
+  const base=theme==='encirclement'?0.14:theme==='factory'?0.34:0.26
+  return night?Math.round(base*0.75*100)/100:base
+}

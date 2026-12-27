@@ -9,7 +9,7 @@ import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean }
@@ -179,6 +179,12 @@ export class Game {
     // Phase29 bounce fill: shadow sides read as brick/concrete, not black
     const bounceFill=new THREE.DirectionalLight(look.hemiSky,rig.bounce) // Phase30 per-theme bounce
     bounceFill.position.set(-look.sunPos[0],30,-look.sunPos[2]+40); this.scene.add(bounceFill)
+    // Phase31 cinematic rim/back light (shadowless): silhouettes
+    // separate from fog and skyline, warm dusk / cool moon-rim.
+    const rim=rimLight(m.theme,this.night,this.settings.quality)
+    if(rim.intensity>0){ const rl=new THREE.DirectionalLight(rim.color,rim.intensity)
+      rl.position.set(-look.sunPos[0]*0.8,26,-120); rl.target.position.set(0,2,-40)
+      this.scene.add(rl); this.scene.add(rl.target) }
     this.addSkyDetail(rnd,look.clouds); this.addDetailScatter(rnd)
     // Phase25: ground surface recipe per theme + gentle relief
     // undulation outside the play corridor (flat where gameplay is,
@@ -193,7 +199,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,18,22,gp.baseTint,gp.normalScale,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',1,20,roadTint()))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -704,6 +710,40 @@ export class Game {
       inst.instanceMatrix.needsUpdate=true
       inst.castShadow=item.kind==='sandbag'||item.kind==='haystack'||item.kind==='bollard'
       inst.receiveShadow=true; this.scene.add(inst) }
+  }
+
+  // Phase31 maximum detail at three distances, all instanced
+  // (+4 draw calls): foreground brick/ice shards, twisted rebar
+  // and broken slabs at the corridor edge (|x| 5.5..11.5, route
+  // stays clear), background smoke columns over the skyline.
+  private addForegroundDetail(rnd:()=>number){
+    const theme=this.mission.theme, fc=foregroundCounts(this.settings.quality)
+    const m4=new THREE.Matrix4(), e=new THREE.Euler(), q=new THREE.Quaternion(),
+      pv=new THREE.Vector3(), sc=new THREE.Vector3()
+    const inst=(geo:THREE.BufferGeometry,mat:THREE.Material,count:number,
+      place:(i:number)=>void)=>{
+      const im=new THREE.InstancedMesh(geo,mat,count)
+      for(let i=0;i<count;i++){ place(i); q.setFromEuler(e); m4.compose(pv,q,sc); im.setMatrixAt(i,m4) }
+      im.instanceMatrix.needsUpdate=true; im.receiveShadow=true; this.scene.add(im) }
+    const edgeX=()=>(rnd()<0.5?-1:1)*(5.5+rnd()*6)
+    // brick / ice / ash shards (tetrahedra, theme palette)
+    inst(new THREE.TetrahedronGeometry(0.22),this.mat(shardColor(theme),0.96),fc.shards,()=>{
+      const k=0.5+rnd()*1.6; pv.set(edgeX(),0.08*k,8-rnd()*98)
+      e.set(rnd()*3,rnd()*3,rnd()*3); sc.set(k,k*0.7,k) })
+    // twisted rebar rods leaning out of rubble (dark steel)
+    inst(new THREE.CylinderGeometry(0.02,0.02,1.5,5),this.mat(0x3a3230,0.5),fc.rebar,()=>{
+      pv.set(edgeX(),0.55,8-rnd()*98)
+      e.set((rnd()-0.5)*1.1,rnd()*3,(rnd()-0.5)*1.1); const k=0.6+rnd()*0.9; sc.set(1,k,1) })
+    // broken concrete slabs, tilted and half-sunk (never floating)
+    inst(new THREE.BoxGeometry(1.5,0.16,1.05),this.mat(theme==='encirclement'?0xb9c2c2:0x8d8478,0.95),fc.slabs,()=>{
+      const k=0.7+rnd()*1.1; pv.set(edgeX(),0.05,8-rnd()*98)
+      e.set((rnd()-0.5)*0.34,rnd()*3,(rnd()-0.5)*0.34); sc.set(k,1,k) })
+    // background smoke columns (transparent, depth-write off)
+    const smokeMat=new THREE.MeshBasicMaterial({color:this.night?0x1c242e:0x4a4642,
+      transparent:true,opacity:smokeOpacity(theme,this.night),depthWrite:false})
+    inst(new THREE.CylinderGeometry(2.2,4.6,38,9,1,true),smokeMat,fc.smoke,(i)=>{
+      pv.set(-95+i*(190/Math.max(1,fc.smoke-1))+(rnd()-0.5)*8,19,-112-rnd()*22)
+      e.set(0,0,(rnd()-0.5)*0.06); const k=0.8+rnd()*0.7; sc.set(k,0.85+rnd()*0.5,k) })
   }
   private mergeStaticBoxes(){
     if(!this.staticBoxes.length) return
