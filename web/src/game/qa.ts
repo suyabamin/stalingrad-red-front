@@ -82,6 +82,9 @@ export class FrameStats {
   geometries = 0 // Phase32: renderer.info memory/programs for bench completeness
   textures = 0
   programs = 0
+  mergeOk = true // Phase33 static-merge validation in bench JSON
+  meshesBefore = 0
+  meshesAfter = 0
   push(dtMs: number) { if (dtMs > 0 && dtMs < 5000) this.samples.push(dtMs) }
   get frames() { return this.samples.length }
   summary() {
@@ -100,6 +103,7 @@ export class FrameStats {
       onePercentLowFps: p99 ? +(1000 / p99).toFixed(1) : 0,
       drawCalls: this.drawCalls, triangles: this.triangles,
       geometries: this.geometries, textures: this.textures, programs: this.programs,
+      mergeOk: this.mergeOk, meshesBefore: this.meshesBefore, meshesAfter: this.meshesAfter,
     }
   }
 }

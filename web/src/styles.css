@@ -16,6 +16,8 @@
 .crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-54%);font-size:26px;color:#7dff8a;text-shadow:0 0 6px #000;z-index:3;pointer-events:none}
 .hitmark{position:absolute;left:50%;top:50%;transform:translate(-50%,-54%);font-size:30px;color:#ff5347;z-index:3;pointer-events:none}
 .damage{position:absolute;inset:0;background:radial-gradient(ellipse,transparent 45%,rgba(180,20,10,.75));z-index:2;pointer-events:none}
+.lowhp{position:absolute;inset:0;background:radial-gradient(ellipse,transparent 38%,rgba(120,8,4,.85));z-index:2;pointer-events:none;animation:lowhp-pulse 1.6s ease-in-out infinite}
+@keyframes lowhp-pulse{0%,100%{filter:brightness(.82)}50%{filter:brightness(1.12)}}
 .hud-top{position:absolute;top:18px;left:0;right:0;text-align:center;z-index:3;pointer-events:none;text-shadow:0 2px 8px #000}
 .objective{font-size:23px;color:#ffd34d;letter-spacing:1px}.enemies{color:#e8e2d4;margin-top:4px}
 .hud-bottom{position:absolute;bottom:26px;left:28px;right:28px;display:flex;justify-content:space-between;align-items:flex-end;z-index:3;pointer-events:none}

@@ -7,6 +7,7 @@ import { loadSaveFrom, persistSaveTo, completeMission, isMissionPlayable, type S
 import { RELEASE_SAFE } from './game/release'
 import { presentationFor, introLineAt, introDone, INTRO_LINE_MS } from './game/presentation'
 import { DIFFICULTIES, encounterFor, type Difficulty } from './game/gameplay'
+import { lowHealthVignette } from './game/graphics'
 
 type Screen='menu'|'missions'|'settings'|'briefing'|'intro'|'playing'|'paused'|'complete'|'dead'|'credits'
 
@@ -51,6 +52,7 @@ export default function App(){
       <div className="crosshair" style={{'--sp':`${hud.spread}px`} as React.CSSProperties}><i className="ch-t"/><i className="ch-b"/><i className="ch-l"/><i className="ch-r"/></div>
       {hud.hitmark>0&&<div className="hitmark">✕</div>}
       {hud.damageFlash>0&&<div className="damage" style={{opacity:hud.damageFlash}}/>}
+      {lowHealthVignette(hud.health)>0&&<div className="lowhp" style={{opacity:lowHealthVignette(hud.health)}}/>}
       <div className="hud-top"><div className="objective"><span className="bearing" style={{transform:`rotate(${hud.bearing-Math.PI/2}rad)`}}>➤</span> {hud.objective} · {hud.distance}m</div>
         <div className="enemies">Enemies left: {hud.enemiesLeft} · Kills: {hud.kills}</div></div>
       <div className="hud-bottom">

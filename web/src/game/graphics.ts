@@ -360,3 +360,42 @@ export function staticMergeKey(sig:string,y:number,z:number,band:number,indexed:
 export function batchCastShadow(members:{castShadow:boolean;radius:number}[],quality:'low'|'medium'|'high'){
   return quality!=='low'&&members.some(m=>m.castShadow&&m.radius>=0.38)
 }
+
+/** Phase33 final detail + static validation + gameplay polish.
+ * Shell-crater rims: one instanced torus kind per mission, rim
+ * colour follows the ground recipe (ash city, pale snow steppe).
+ * Counts quality-scaled; placement keeps the corridor centre clear. */
+export function craterProfile(theme:string,quality:'low'|'medium'|'high'){
+  const base:Record<string,{count:number;rim:number;scorch:number}>={
+    river:{count:16,rim:0x6e5f4c,scorch:0x3c362e},
+    streets:{count:22,rim:0x7d6a58,scorch:0x35302a},
+    house:{count:12,rim:0x74604e,scorch:0x332e28},
+    factory:{count:24,rim:0x6a5544,scorch:0x2e2822},
+    encirclement:{count:18,rim:0xc9d2d2,scorch:0x8a9292},
+    final:{count:26,rim:0x65523f,scorch:0x2c2620},
+    pavlov:{count:20,rim:0x7d6a58,scorch:0x35302a},
+  }
+  const p=base[theme]??base.streets
+  const scale=quality==='high'?1:quality==='medium'?0.65:0.35
+  return { count:Math.max(4,Math.round(p.count*scale)), rim:p.rim, scorch:p.scorch }
+}
+/** Static-merge validation: merging must never lose or gain
+ * triangles (same geometry, fewer meshes) — if it does, a batch
+ * was dropped or duplicated and the scene is wrong. Pure, tested;
+ * Game records it and bench JSON reports it. */
+export function mergeValidation(before:{meshes:number;triangles:number},
+  after:{meshes:number;triangles:number}){
+  const triangleDelta=after.triangles-before.triangles
+  return {
+    ok: triangleDelta===0&&after.meshes<=before.meshes,
+    meshesBefore:before.meshes, meshesAfter:after.meshes,
+    meshReduction:before.meshes-after.meshes, triangleDelta,
+  }
+}
+/** Low-health vignette opacity (gameplay readability polish):
+ * none above 35 HP, deepening to 0.55 near death; the existing
+ * damage flash stays the hit feedback, this is the state cue. */
+export function lowHealthVignette(hp:number){
+  if(hp>=35) return 0
+  return Math.round(Math.min(0.55,(35-Math.max(0,hp))/35*0.55)*100)/100
+}

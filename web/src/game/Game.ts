@@ -9,7 +9,7 @@ import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean }
@@ -199,7 +199,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,18,22,gp.baseTint,gp.normalScale,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',1,20,roadTint()))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -745,13 +745,34 @@ export class Game {
       pv.set(-95+i*(190/Math.max(1,fc.smoke-1))+(rnd()-0.5)*8,19,-112-rnd()*22)
       e.set(0,0,(rnd()-0.5)*0.06); const k=0.8+rnd()*0.7; sc.set(k,0.85+rnd()*0.5,k) })
   }
+  // Phase33 final detail: shell-crater rims + scorch centres, two
+  // instanced draws total, corridor centre kept clear for routes.
+  private addCraterDetail(rnd:()=>number){
+    const cp=craterProfile(this.mission.theme,this.settings.quality)
+    const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(),
+      pv=new THREE.Vector3(), sc=new THREE.Vector3()
+    const spots:{x:number;z:number;k:number}[]=[]
+    for(let i=0;i<cp.count;i++) spots.push({x:(rnd()<0.5?-1:1)*(4.5+rnd()*8),z:6-rnd()*96,k:0.8+rnd()*1.5})
+    const rim=new THREE.InstancedMesh(new THREE.TorusGeometry(1.15,0.34,7,16),this.mat(cp.rim,0.97),cp.count)
+    spots.forEach((s,i)=>{ pv.set(s.x,0.02,s.z); e.set(-Math.PI/2,0,rnd()*3); q.setFromEuler(e)
+      sc.set(s.k,s.k,0.42); m4.compose(pv,q,sc); rim.setMatrixAt(i,m4) })
+    rim.instanceMatrix.needsUpdate=true; rim.receiveShadow=true; this.scene.add(rim)
+    const scorch=new THREE.InstancedMesh(new THREE.CircleGeometry(1.05,14),
+      new THREE.MeshBasicMaterial({color:cp.scorch,transparent:true,opacity:0.55,depthWrite:false}),cp.count)
+    spots.forEach((s,i)=>{ pv.set(s.x,0.045,s.z); e.set(-Math.PI/2,0,0); q.setFromEuler(e)
+      sc.set(s.k,s.k,1); m4.compose(pv,q,sc); scorch.setMatrixAt(i,m4) })
+    scorch.instanceMatrix.needsUpdate=true; this.scene.add(scorch) }
   // Phase32: merge ALL static world meshes (boxes, pipes, barrels,
   // cones, truck/wreck parts, landmark primitives), not only box().
   // Runs right after buildWorld, before squad/enemies/interactables/
   // viewmodel exist, so nothing animated can be captured. Colliders
   // are data (unchanged); merged batches replace members in solids.
+  private mergeStats={ok:true,meshesBefore:0,meshesAfter:0,meshReduction:0,triangleDelta:0}
   private mergeStaticScene(){
     this.scene.updateMatrixWorld(true)
+    const triOf=(g:THREE.BufferGeometry)=>g.index?g.index.count/3:(g.getAttribute('position')?.count??0)/3
+    let meshesBefore=0,trisBefore=0
+    this.scene.traverse(o=>{ const m=o as THREE.Mesh; if(m.isMesh){ meshesBefore++; trisBefore+=triOf(m.geometry) } })
     const band=qualityProfile(this.settings.quality).mergeBand
     const groups=new Map<string,{mat:THREE.Material;geos:THREE.BufferGeometry[];
       meshes:THREE.Mesh[];cast:{castShadow:boolean;radius:number}[];receive:boolean;inSolids:boolean}>()
@@ -792,7 +813,13 @@ export class Game {
       this.scene.add(mesh); if(g.inSolids) this.solids.push(mesh)
       for(const m of g.meshes){ m.parent?.remove(m); m.geometry.dispose(); removed.add(m) } }
     if(removed.size) this.solids=this.solids.filter(o=>!removed.has(o))
-    this.staticBoxes=[] }
+    this.staticBoxes=[]
+    let meshesAfter=0,trisAfter=0
+    this.scene.traverse(o=>{ const m=o as THREE.Mesh; if(m.isMesh){ meshesAfter++; trisAfter+=triOf(m.geometry) } })
+    // instanced meshes count once in both traversals, so triangle
+    // totals stay comparable; any delta means a lost/duplicated batch
+    this.mergeStats=mergeValidation({meshes:meshesBefore,triangles:trisBefore},{meshes:meshesAfter,triangles:trisAfter})
+    console.log('STATIC_MERGE',JSON.stringify(this.mergeStats)) }
   // Merge a loaded model's meshes by material (placed props + soldier
   // clones): one draw call per material instead of per sub-mesh.
   private mergeModelMeshes(root:THREE.Object3D){
@@ -2303,6 +2330,7 @@ export class Game {
       this.yaw=Math.sin(this.benchT*0.35)*0.9; this.keys.add('KeyW')
       if(this.benchT>=this.benchSec+2){ this.benchDone=true; this.keys.delete('KeyW')
         this.benchStats.drawCalls=this.renderer.info.render.calls; this.benchStats.triangles=this.renderer.info.render.triangles
+        this.benchStats.mergeOk=this.mergeStats.ok; this.benchStats.meshesBefore=this.mergeStats.meshesBefore; this.benchStats.meshesAfter=this.mergeStats.meshesAfter;
         this.benchStats.geometries=this.renderer.info.memory.geometries; this.benchStats.textures=this.renderer.info.memory.textures; this.benchStats.programs=this.renderer.info.programs?.length??0
         const sum=this.benchStats.summary(); (window as unknown as {__bench:unknown}).__bench=sum; document.title='BENCH '+JSON.stringify(sum); console.log('BENCH',JSON.stringify(sum)) } }
     this.frames++; this.fpsT+=rawDt // Phase15/16: HUD FPS from real frame time, not capped dt
