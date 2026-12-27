@@ -2,6 +2,7 @@
 // Game.ts and App.tsx call these helpers so tests cover real behaviour,
 // not a copy of it.
 
+import { benchVerdict, RC_VERSION } from './rc'
 export type Route =
   | { kind: 'map' }
   | { kind: 'game'; missionId: number | null; bench: boolean }
@@ -117,6 +118,9 @@ export class FrameStats {
       renderer: this.renderer,
       // acceptance gate: real frames captured + merge lost no geometry
       acceptanceReady: s.length > 0 && this.mergeOk && this.drawCalls > 0,
+      // Phase37 RC: evidence classifies itself (software != hardware)
+      rc: RC_VERSION,
+      ...benchVerdict({ renderer: this.renderer, frames: s.length, avgFps: avg ? 1000 / avg : 0, p95Ms: p95, acceptanceReady: s.length > 0 && this.mergeOk && this.drawCalls > 0 }),
     }
   }
 }
