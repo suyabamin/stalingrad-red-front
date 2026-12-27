@@ -89,7 +89,10 @@ export default function App(){
       <button className="primary" onClick={()=>startMission(missionId)}>Retry Mission</button>
       <button onClick={()=>{stopGame();setScreen('menu')}}>Main Menu</button></div>}
     {screen==='credits'&&<div className="panel"><h2>Credits</h2>
-      <p>Stalingrad: Red Front — Web Edition. Original procedural geometry and synthesized audio built for the browser edition. Godot Desktop Edition remains the canonical project in this repository.</p>
+      <p>Stalingrad: Red Front — Web Edition. Godot Desktop Edition remains the canonical project in this repository.</p>
+      <p>3D assets (CC BY 4.0): "WW2 German Wehrmacht Soldier" by Tactical_Gamer; "City Ruins Environment" by falk lochmann; "low-poly Pz.Kpfw. I Ausf. A" by D_U; "Low Poly Hs-129" by PolyDucky — via Sketchfab, https://creativecommons.org/licenses/by/4.0/</p>
+      <p>Environment textures and props: Poly Haven (polyhaven.com), CC0 1.0 — broken brick / cracked concrete / rubble / damaged road / plaster / factory brick / burned ground textures; concrete road barrier, cannon, ammo box, wooden military crate, jerrycan and barrel models.</p>
+      <p>Remaining geometry and all audio: original procedural / synthesized for the Web Edition.</p>
       <p>Historical framing: missions are labelled INSPIRED / FICTIONAL in their briefings; no fictional event is presented as documented history.</p>
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}
   </div>

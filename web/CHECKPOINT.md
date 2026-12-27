@@ -29,3 +29,19 @@ per-mission authored layouts (current: themed procedural streets), owner review,
 - Browser: headless Chromium SwiftShader, ?mission=1, console RAPIER_READY, screenshot render OK. Pointer-lock needs user gesture (expected headless error).
 - Performance: NOT MEASURED — TARGET HARDWARE UNAVAILABLE (UHD 620). Physics chunk gzip 1.65MB is a load cost to optimize later (non-compat WASM needs vite-plugin-wasm; tried, breaks vitest node loading).
 - Acceptance: 1 VERIFIED, 2 VERIFIED, 3 VERIFIED, 4 VERIFIED, 5 VERIFIED, 6 VERIFIED, 7 VERIFIED, 8 IMPLEMENTED — NOT RUNTIME VERIFIED (speed constant + movement tests), 9 VERIFIED, 10 VERIFIED (automated arena), 11 VERIFIED (automated), 12 VERIFIED, 13 VERIFIED, 14 VERIFIED, 15 TESTED — PARTIAL (headless, no pointer lock/manual), 16 VERIFIED.
+
+## Visual production — real asset integration (2026-12-27, local only)
+- Audit: repo license audit (docs/ASSET_LICENSE_AUDIT.md) verified CC-BY-4.0
+  Sketchfab models with license.txt + Poly Haven CC0 textures/props.
+  Unknown-provenance assets (Mosin, arms, recorded audio, tank/aircraft
+  downloads, Vefects/Pyrolux) remain HOLD, not used.
+- Integrated via GLTFLoader (async, placeholder fallback until loaded):
+  Wehrmacht soldier enemy (all missions), city ruins facades, Panzer I wreck,
+  crashed Hs 129, Poly Haven CC0 props (barrier/cannon/crate/barrel/ammo/
+  jerrycan). Poly Haven CC0 textures (512px derivatives) on buildings,
+  ground, street, rubble. Attribution added to Credits screen.
+- Asset payload: models 5.7 MB + textures 836 KB in public/assets.
+- Register: public/assets/ASSET_MANIFEST.md. Rapier/gameplay/Godot preserved.
+- Limits: soldier static/unrigged (no skeletal animation), viewmodels still
+  procedural (Mosin license unknown; PPSh CC-BY but source buffer absent in
+  sparse clone), UHD 620 FPS NOT MEASURED.
