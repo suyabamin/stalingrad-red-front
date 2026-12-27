@@ -40,7 +40,7 @@ export class Game {
   private switchT=0; private switchFrom=0; private switchTo=-1; private reloadStageSeen=''
   private aaGunState:AAGun={state:'idle',ammo:AA_MAG,heat:0}; private aaReloadT=0; private leadMarker?:THREE.Mesh; private aaSeat=new THREE.Vector3()
   private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Mesh; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
-  private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
+  private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchStart=performance.now(); private benchLoadMs=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
   private snowPts?:THREE.Points; private dustPts?:THREE.Points;
   // Phase 18 combat overhaul state
   private allies:{group:THREE.Group;name:string;hp:number;shootCd:number;side:number;walkPhase:number;rifle:THREE.Group}[]=[]
@@ -95,7 +95,7 @@ export class Game {
       if(wp>=2&&wp<=WEAPONS.length){ this.weaponIdx=wp-1
         this.viewmodel.children.forEach((c,i)=>c.visible=i===this.weaponIdx) } } this.buildSquad(); this.buildAA(); this.spawnObjectiveEnemies(); this.saveCheckpoint(); void this.loadAssets()
     const boxes:BoxDef[]=this.colliders.map(c=>c.rx!==undefined?{x:c.cx!,y:c.cy!,z:c.cz!,w:c.w!,h:c.h!,d:c.d!,rx:c.rx}:{x:(c.min.x+c.max.x)/2,y:(c.min.y+c.max.y)/2,z:(c.min.z+c.max.z)/2,w:c.max.x-c.min.x,h:c.max.y-c.min.y,d:c.max.z-c.min.z})
-    import('./physics').then(async m=>{ const ph=new m.Physics(); await ph.init({x:0,y:0.95,z:8},boxes); if(this.disposed){ ph.dispose(); return } this.physics=ph; this.physicsReady=true; console.log('RAPIER_READY',this.physics.pos()); (window as unknown as {__game:Game}).__game=this }).catch(e=>console.error('Rapier init failed',e))
+    import('./physics').then(async m=>{ const ph=new m.Physics(); await ph.init({x:0,y:0.95,z:8},boxes); if(this.disposed){ ph.dispose(); return } this.physics=ph; this.physicsReady=true; this.benchLoadMs=performance.now()-this.benchStart; console.log('RAPIER_READY',this.physics.pos()); (window as unknown as {__game:Game}).__game=this }).catch(e=>console.error('Rapier init failed',e))
     addEventListener('keydown',this.onKeyDown); addEventListener('keyup',this.onKeyUp)
     addEventListener('mousemove',this.onMouseMove); addEventListener('resize',this.onResize)
     this.renderer.domElement.addEventListener('mousedown',this.onMouseDown)
@@ -2331,6 +2331,9 @@ export class Game {
       if(this.benchT>=this.benchSec+2){ this.benchDone=true; this.keys.delete('KeyW')
         this.benchStats.drawCalls=this.renderer.info.render.calls; this.benchStats.triangles=this.renderer.info.render.triangles
         this.benchStats.mergeOk=this.mergeStats.ok; this.benchStats.meshesBefore=this.mergeStats.meshesBefore; this.benchStats.meshesAfter=this.mergeStats.meshesAfter;
+        this.benchStats.mission=this.mission.id; this.benchStats.quality=this.settings.quality; this.benchStats.night=this.night; this.benchStats.loadMs=this.benchLoadMs;
+        this.benchStats.heapMB=((performance as unknown as {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize??0)/1048576;
+        try{ const gl=this.renderer.getContext(); const ext=gl.getExtension('WEBGL_debug_renderer_info'); this.benchStats.renderer=ext?String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)):'' }catch{ this.benchStats.renderer='' }
         this.benchStats.geometries=this.renderer.info.memory.geometries; this.benchStats.textures=this.renderer.info.memory.textures; this.benchStats.programs=this.renderer.info.programs?.length??0
         const sum=this.benchStats.summary(); (window as unknown as {__bench:unknown}).__bench=sum; document.title='BENCH '+JSON.stringify(sum); console.log('BENCH',JSON.stringify(sum)) } }
     this.frames++; this.fpsT+=rawDt // Phase15/16: HUD FPS from real frame time, not capped dt

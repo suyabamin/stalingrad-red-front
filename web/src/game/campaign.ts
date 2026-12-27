@@ -96,3 +96,22 @@ export function simulateCampaign(start: SaveState = parseSave(null)): { steps: P
   if (!save.campaignDone) throw new Error('campaign ending not reached after Mission 6')
   return { steps, save, totalEnemies }
 }
+
+/** Phase34 acceptance audit: the whole campaign as one integration
+ * contract — mission order, objective/enemy totals, unlock chain and
+ * ending — so a data edit that breaks progression fails a test
+ * instead of reaching the owner. Pure; derived from simulateCampaign. */
+export function campaignAcceptanceAudit() {
+  const { steps, save, totalEnemies } = simulateCampaign()
+  return {
+    missions: steps.map(s => s.missionId),
+    objectivesPerMission: steps.map(s => s.objectives),
+    totalObjectives: steps.reduce((a, s) => a + s.objectives, 0),
+    totalEnemies,
+    unlockChain: steps.map(s => s.unlockedAfter),
+    campaignDone: save.campaignDone,
+    // every mission reachable in order, ending reached, real content
+    ok: steps.length === 6 && save.campaignDone &&
+      steps.every((s, i) => s.missionId === i + 1 && s.objectives > 0 && s.enemies > 0),
+  }
+}

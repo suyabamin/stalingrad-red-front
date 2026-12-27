@@ -399,3 +399,12 @@ export function lowHealthVignette(hp:number){
   if(hp>=35) return 0
   return Math.round(Math.min(0.55,(35-Math.max(0,hp))/35*0.55)*100)/100
 }
+/** Phase34 health-state contract behind the vignette: healthy shows
+ * nothing, low warns, critical (<15) is strongest, dead/respawn
+ * resets through healthy. Pure so heal/death/respawn are testable. */
+export function healthState(hp:number):'healthy'|'low'|'critical'|'dead'{
+  if(hp<=0) return 'dead'
+  if(hp<15) return 'critical'
+  if(hp<35) return 'low'
+  return 'healthy'
+}

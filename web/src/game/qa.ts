@@ -85,6 +85,14 @@ export class FrameStats {
   mergeOk = true // Phase33 static-merge validation in bench JSON
   meshesBefore = 0
   meshesAfter = 0
+  // Phase34 acceptance metadata: a bench number is only comparable
+  // when mission/quality/night/renderer/load are recorded with it.
+  mission = 0
+  quality = ''
+  night = false
+  loadMs = 0
+  heapMB = 0
+  renderer = ''
   push(dtMs: number) { if (dtMs > 0 && dtMs < 5000) this.samples.push(dtMs) }
   get frames() { return this.samples.length }
   summary() {
@@ -104,6 +112,11 @@ export class FrameStats {
       drawCalls: this.drawCalls, triangles: this.triangles,
       geometries: this.geometries, textures: this.textures, programs: this.programs,
       mergeOk: this.mergeOk, meshesBefore: this.meshesBefore, meshesAfter: this.meshesAfter,
+      mission: this.mission, quality: this.quality, night: this.night,
+      loadMs: Math.round(this.loadMs), heapMB: +this.heapMB.toFixed(1),
+      renderer: this.renderer,
+      // acceptance gate: real frames captured + merge lost no geometry
+      acceptanceReady: s.length > 0 && this.mergeOk && this.drawCalls > 0,
     }
   }
 }
