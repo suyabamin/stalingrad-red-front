@@ -9,7 +9,7 @@ import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean }
@@ -82,6 +82,7 @@ export class Game {
     this.renderer.shadowMap.type=THREE.PCFSoftShadowMap
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure=lookForMode(MISSIONS[missionId-1].theme,this.night).exposure // Phase22 per-mission exposure
     container.appendChild(this.renderer.domElement)
+    this.renderer.domElement.style.filter=gradeFilter(MISSIONS[missionId-1].theme,this.night,settings.quality) // Phase29 colour grade
     this.camera=new THREE.PerspectiveCamera(settings.fov??75,innerWidth/innerHeight,0.08,400)
     this.audio.setVolume(settings.volume)
     this.buildWorld(); this.mergeStaticBoxes(); this.optimizeStaticScene() // Phase16/28 merge + shadow-caster policy
@@ -174,6 +175,9 @@ export class Game {
     sun.shadow.camera.near=5; sun.shadow.camera.far=220; sun.shadow.bias=-0.00035; sun.shadow.normalBias=0.025; sun.shadow.radius=2
     sun.target.position.set(0,0,-45); this.scene.add(sun.target)
     this.scene.add(sun); this.scene.add(new THREE.HemisphereLight(look.hemiSky,look.hemiGround,look.hemiIntensity))
+    // Phase29 bounce fill: shadow sides read as brick/concrete, not black
+    const bounceFill=new THREE.DirectionalLight(look.hemiSky,this.night?0.22:0.42)
+    bounceFill.position.set(-look.sunPos[0],30,-look.sunPos[2]+40); this.scene.add(bounceFill)
     this.addSkyDetail(rnd,look.clouds); this.addDetailScatter(rnd)
     // Phase25: ground surface recipe per theme + gentle relief
     // undulation outside the play corridor (flat where gameplay is,
@@ -188,7 +192,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,18,22,gp.baseTint,gp.normalScale,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',1,20,roadTint()))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -539,9 +543,19 @@ export class Game {
       spot.position.set(0,1.4,0); spot.target.position.set(-side*16,26,-24); g.add(spot,spot.target)
       g.position.set(side*11,0,-34-i*34); this.scene.add(g); this.searchlights.push(g) }
     // moon disc for night sky readability
-    const moon=new THREE.Mesh(new THREE.CircleGeometry(9,24),
+    const moon=new THREE.Mesh(new THREE.CircleGeometry(4.6,24),
       new THREE.MeshBasicMaterial({color:0xe8eef6,fog:false,transparent:true,opacity:0.92,depthWrite:false}))
-    moon.position.set(-70,86,-230); moon.lookAt(0,2,0); this.scene.add(moon) }
+    moon.position.set(-84,112,-250); moon.lookAt(0,2,0); this.scene.add(moon)
+    // Phase29: star field (one Points draw) + moon halo for night depth
+    const sn=starCount(this.settings.quality), sp=new Float32Array(sn*3); let sd=987654
+    const sr=()=>{ sd=(sd*16807)%2147483647; return sd/2147483647 }
+    for(let i=0;i<sn;i++){ const a=sr()*Math.PI*2, e=0.18+sr()*1.25, r=290
+      sp[i*3]=Math.cos(a)*Math.cos(e)*r; sp[i*3+1]=Math.sin(e)*r; sp[i*3+2]=-45+Math.sin(a)*Math.cos(e)*r }
+    const sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.BufferAttribute(sp,3))
+    this.scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xdfe9f6,size:1.6,sizeAttenuation:false,fog:false,transparent:true,opacity:0.85,depthWrite:false})))
+    const halo=new THREE.Mesh(new THREE.CircleGeometry(10,24),
+      new THREE.MeshBasicMaterial({color:0xaec6e2,fog:false,transparent:true,opacity:0.10,depthWrite:false,blending:THREE.AdditiveBlending}))
+    halo.position.copy(moon.position); halo.lookAt(0,2,0); this.scene.add(halo) }
   // Phase28 reference dressing: owner-supplied factory-district
   // reference images (night searchlights, brick factory exterior
   // with broken chimney + rail yard, hall interior with trusses/
@@ -625,6 +639,70 @@ export class Game {
           w.rotation.z=Math.PI/2; w.position.set(x+wx,0.36,z+1.05); this.scene.add(w) } }
     }
     void rnd
+  }
+
+  // Phase29 reference dressing + night glow: instanced kinds from the
+  // owner reference images (rail sleepers, pipe stacks, wire coils,
+  // sandbags, signboards, bollards, fence posts, haystacks, banner
+  // poles), warm window/lamp glow planes and wet puddle sheen discs.
+  // One InstancedMesh per kind (1 draw call), edge placement |x|>6
+  // so routes/objectives stay clear, no colliders, original geometry.
+  private addPhase29Dressing(rnd:()=>number){
+    const items=dressingProfile(this.mission.theme,this.settings.quality)
+    const glow=glowOpacity(this.night)
+    const geoFor=(kind:DressKind):THREE.BufferGeometry=>{
+      switch(kind){
+        case 'bollard': return new THREE.CylinderGeometry(0.16,0.2,0.75,8)
+        case 'ropecoil': case 'wirecoil': return new THREE.TorusGeometry(0.42,0.09,6,14)
+        case 'signboard': return new THREE.BoxGeometry(1.5,0.9,0.08)
+        case 'sandbag': return new THREE.SphereGeometry(0.42,8,6)
+        case 'sleeper': return new THREE.BoxGeometry(2.2,0.12,0.34)
+        case 'pipestack': return new THREE.CylinderGeometry(0.17,0.17,3.4,8)
+        case 'fencepost': return new THREE.CylinderGeometry(0.06,0.08,1.5,6)
+        case 'haystack': return new THREE.ConeGeometry(1.15,1.9,9)
+        case 'bannerpole': return new THREE.CylinderGeometry(0.05,0.07,4.6,6)
+        case 'lampglow': return new THREE.SphereGeometry(0.19,10,8)
+        case 'windowglow': return new THREE.PlaneGeometry(0.68,1.0)
+        case 'puddle': return new THREE.CircleGeometry(1,16)
+        case 'smokepuff': return new THREE.SphereGeometry(1,10,8)
+      } }
+    const matFor=(kind:DressKind):THREE.Material=>{
+      switch(kind){
+        case 'lampglow': return new THREE.MeshBasicMaterial({color:0xffc98a,transparent:true,opacity:glow})
+        case 'windowglow': return new THREE.MeshBasicMaterial({color:this.night?0xffb45e:0x8fa8b8,transparent:true,opacity:glow,side:THREE.DoubleSide})
+        case 'puddle': return new THREE.MeshStandardMaterial({color:this.mission.theme==='encirclement'?0xcfe2ea:0x46525c,roughness:0.12,metalness:0.05,envMapIntensity:1.4,transparent:true,opacity:0.88})
+        case 'smokepuff': return new THREE.MeshBasicMaterial({color:0x3c4046,transparent:true,opacity:0.13,depthWrite:false})
+        case 'sandbag': return this.mat(0x8a7a58)
+        case 'haystack': return this.mat(0xa8905c)
+        case 'signboard': return this.mat(0x7a4a34)
+        case 'ropecoil': return this.mat(0x8a7a5c)
+        case 'wirecoil': case 'pipestack': case 'bollard': return this.mat(0x4a4d4a,0.55)
+        default: return this.mat(0x5c4a34)
+      } }
+    const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), pv=new THREE.Vector3(), sc=new THREE.Vector3()
+    for(const item of items){
+      const inst=new THREE.InstancedMesh(geoFor(item.kind),matFor(item.kind),item.count)
+      for(let i=0;i<item.count;i++){
+        const side=rnd()<0.5?-1:1
+        let x=side*(6.8+rnd()*5.6), y=0.3, z=-6-rnd()*88, ry=rnd()*Math.PI*2, s=0.8+rnd()*0.55
+        if(item.kind==='windowglow'){ x=side*(13.15+rnd()*0.35); y=1.8+rnd()*6.4; ry=side>0?-Math.PI/2:Math.PI/2 }
+        else if(item.kind==='lampglow'){ x=side*(6.2+rnd()*3.4); y=2.6+rnd()*1.6 }
+        else if(item.kind==='puddle'){ x=(rnd()-0.5)*17; y=0.035; }
+        else if(item.kind==='smokepuff'){ x=side*(10+rnd()*22); y=13+rnd()*16; z=-70-rnd()*45; s=2.4+rnd()*3.2 }
+        else if(item.kind==='sleeper'){ x=side*(7.6+rnd()*1.2); y=0.07; ry=(rnd()-0.5)*0.16; z=-14-i*(76/Math.max(1,item.count)) }
+        else if(item.kind==='sandbag'){ y=0.22+(i%3)*0.3; x=side*(6.4+rnd()*4.6) }
+        else if(item.kind==='bannerpole'){ y=2.3 }
+        else if(item.kind==='haystack'){ y=0.9; x=side*(8.5+rnd()*5) }
+        else if(item.kind==='pipestack'){ y=0.2+(i%3)*0.34; ry=Math.PI/2+(rnd()-0.5)*0.2 }
+        else if(item.kind==='signboard'){ y=1.9 }
+        else if(item.kind==='fencepost'){ y=0.72; x=side*(9.5+rnd()*2.5) }
+        e.set(item.kind==='puddle'?-Math.PI/2:item.kind==='ropecoil'||item.kind==='wirecoil'?Math.PI/2:0,ry,0)
+        q.setFromEuler(e); pv.set(x,y,z)
+        sc.set(s,item.kind==='sandbag'?s*0.55:s,s)
+        m4.compose(pv,q,sc); inst.setMatrixAt(i,m4) }
+      inst.instanceMatrix.needsUpdate=true
+      inst.castShadow=item.kind==='sandbag'||item.kind==='haystack'||item.kind==='bollard'
+      inst.receiveShadow=true; this.scene.add(inst) }
   }
   private mergeStaticBoxes(){
     if(!this.staticBoxes.length) return

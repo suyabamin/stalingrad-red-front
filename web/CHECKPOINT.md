@@ -236,3 +236,12 @@ intros, enemy roles (rifleman/assault/marksman/officer+aura), E interactables
 notice/loading/roles, settings FOV/invertY/FPS/HUD-scale with save migration.
 Tests 128/128, both builds pass, audits 0/1 and 0/0, headless menu+M1
 screenshots. Manual/UHD pending. Doc docs/web-edition/phase20-professional-experience.md
+
+## Phase 29 reference detail + colour grade + night (pushed)
+Per-theme colour grade (canvas filter, off on low), bounce fill,
+instanced reference dressing per mission (bollards/sleepers/pipe
+stacks/wire coils/sandbags/signboards/haystacks/banner poles),
+window/lamp glow, puddle sheen, night stars/moon halo. Tests
+166/166, both builds, audits 0/1 and 0/0, day/night screenshots,
+draw calls M1-M7 262/369/345/405/391/343/357 (SwiftShader).
+Doc docs/web-edition/phase29-reference-detail-color-night.md

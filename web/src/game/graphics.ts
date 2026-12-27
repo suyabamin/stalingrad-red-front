@@ -192,3 +192,56 @@ export function lookForMode(theme:string,night:boolean){
 }
 /** Night local-light boost so fires/lamps read against moonlight. */
 export function nightLightBoost(night:boolean){ return night?1.7:1 }
+
+/** Phase29 reference-driven colour grade: the owner reference images
+ * are rich, warm-brick / cold-sky, high local contrast — not washed
+ * grey. Per-theme grade applied as a canvas CSS filter (compositor,
+ * no extra render pass); low quality disables it for UHD 620 cost.
+ * Night grade cools shadows and lifts fire warmth via contrast. */
+export interface ColorGrade{ saturation:number; contrast:number; warmth:number; brightness:number }
+export const COLOR_GRADES:Record<string,ColorGrade>={
+  river:{saturation:1.14,contrast:1.07,warmth:0.06,brightness:1.02},
+  streets:{saturation:1.16,contrast:1.09,warmth:0.10,brightness:1.01},
+  house:{saturation:1.10,contrast:1.10,warmth:0.08,brightness:1.03},
+  factory:{saturation:1.20,contrast:1.11,warmth:0.14,brightness:1.01},
+  encirclement:{saturation:1.08,contrast:1.06,warmth:0.02,brightness:1.03},
+  final:{saturation:1.22,contrast:1.10,warmth:0.16,brightness:1.02},
+  pavlov:{saturation:1.15,contrast:1.08,warmth:0.09,brightness:1.02},
+}
+export function gradeFor(theme:string,night:boolean,quality:'low'|'medium'|'high'):ColorGrade{
+  const g=COLOR_GRADES[theme]??COLOR_GRADES.streets
+  if(quality==='low') return {saturation:1,contrast:1,warmth:0,brightness:1}
+  return night
+    ? {saturation:Math.min(1.3,g.saturation+0.05),contrast:g.contrast+0.04,warmth:Math.max(0,g.warmth-0.05),brightness:g.brightness+0.02}
+    : g
+}
+export function gradeFilter(theme:string,night:boolean,quality:'low'|'medium'|'high'){
+  const g=gradeFor(theme,night,quality)
+  if(g.saturation===1&&g.contrast===1&&g.warmth===0) return 'none'
+  return `saturate(${g.saturation.toFixed(2)}) contrast(${g.contrast.toFixed(2)}) sepia(${(g.warmth*0.55).toFixed(2)}) brightness(${g.brightness.toFixed(2)})`
+}
+/** Phase29 per-mission reference dressing: instanced prop kinds drawn
+ * from the owner reference set (factory rail yard / bunker / trench
+ * dugout / industrial street / aerial city). One InstancedMesh per
+ * kind = one draw call each; counts quality-scaled, edge placement. */
+export type DressKind='bollard'|'ropecoil'|'signboard'|'sandbag'|'wirecoil'|'sleeper'|'pipestack'|'fencepost'|'haystack'|'bannerpole'|'lampglow'|'windowglow'|'puddle'|'smokepuff'
+export interface DressItem{kind:DressKind;count:number}
+export function dressingProfile(theme:string,quality:'low'|'medium'|'high'):DressItem[]{
+  const base:Record<string,DressItem[]>={
+    river:[{kind:'bollard',count:16},{kind:'ropecoil',count:14},{kind:'lampglow',count:8},{kind:'puddle',count:22},{kind:'smokepuff',count:10}],
+    streets:[{kind:'signboard',count:14},{kind:'wirecoil',count:16},{kind:'sandbag',count:34},{kind:'windowglow',count:36},{kind:'puddle',count:20},{kind:'smokepuff',count:10}],
+    house:[{kind:'sandbag',count:26},{kind:'lampglow',count:12},{kind:'windowglow',count:24},{kind:'puddle',count:10}],
+    factory:[{kind:'sleeper',count:44},{kind:'pipestack',count:16},{kind:'wirecoil',count:14},{kind:'windowglow',count:40},{kind:'lampglow',count:10},{kind:'puddle',count:24},{kind:'smokepuff',count:14}],
+    encirclement:[{kind:'fencepost',count:30},{kind:'haystack',count:10},{kind:'sandbag',count:30},{kind:'puddle',count:16},{kind:'lampglow',count:6}],
+    final:[{kind:'bannerpole',count:8},{kind:'sandbag',count:40},{kind:'wirecoil',count:14},{kind:'windowglow',count:16},{kind:'puddle',count:14},{kind:'smokepuff',count:12}],
+    pavlov:[{kind:'lampglow',count:12},{kind:'signboard',count:10},{kind:'sandbag',count:30},{kind:'windowglow',count:34},{kind:'puddle',count:18},{kind:'smokepuff',count:10}],
+  }
+  const scale=quality==='high'?1:quality==='medium'?0.65:0.35
+  return (base[theme]??base.streets).map(d=>({...d,count:Math.max(2,Math.round(d.count*scale))}))
+}
+/** Phase29 night sky: star count per quality (0 by day handled in Game). */
+export function starCount(quality:'low'|'medium'|'high'){
+  return quality==='high'?700:quality==='medium'?420:180
+}
+/** Warm window/lamp glow opacity: faint by day, readable at night. */
+export function glowOpacity(night:boolean){ return night?0.92:0.28 }
