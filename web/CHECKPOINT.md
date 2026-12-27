@@ -228,3 +228,11 @@ sprites. Tests 111/111. Release-safe excludes UNKNOWN models/audio.
 ## Phase 19 combat polish (local, not pushed)
 - Weapon feel/recoil spring/reload stages/switch anim; enemy collider LOS + cover + burst/reload + flinch; squad visible-target + wall steering + floor follow; AA state machine (heat/ammo/lead marker/engine audio, movement locked); spatial audio; per-theme fire VFX; HUD crosshair/bearing/slots/reload/AA/plane bars.
 - Tests 122/122, both builds pass, audits 0/1 and 0/0, headless M1+M4 screenshots. Manual/UHD pending owner PC. Doc docs/web-edition/phase19-combat-polish.md
+
+## Phase 20 professional experience (local, not pushed)
+Menu/continue/campaign status, mission cards, briefing dossier, skippable
+intros, enemy roles (rifleman/assault/marksman/officer+aura), E interactables
+(dressing/ammo/radio artillery/phone regroup), per-mission ambience, HUD
+notice/loading/roles, settings FOV/invertY/FPS/HUD-scale with save migration.
+Tests 128/128, both builds pass, audits 0/1 and 0/0, headless menu+M1
+screenshots. Manual/UHD pending. Doc docs/web-edition/phase20-professional-experience.md

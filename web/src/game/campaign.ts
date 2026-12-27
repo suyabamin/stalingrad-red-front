@@ -4,7 +4,8 @@
 import { MISSIONS } from './data'
 import { nextUnlock, objectiveReady } from './qa'
 
-export interface SaveSettings { quality: 'low' | 'medium' | 'high'; sensitivity: number; volume: number }
+export interface SaveSettings { quality: 'low' | 'medium' | 'high'; sensitivity: number; volume: number;
+  fov: number; invertY: boolean; showFps: boolean; hudScale: number }
 export interface SaveState { unlocked: number; campaignDone: boolean; settings: SaveSettings }
 /** Owner request 2026-12-28: every mission playable for testing.
  * Save progression/completion tracking is unchanged underneath. */
@@ -14,7 +15,7 @@ export const isMissionPlayable = (missionId: number, unlocked: number): boolean 
 
 export const SAVE_KEY = 'srf-web-save'
 export const LEGACY_DONE_KEY = 'srf-web-campaign-done'
-export const DEFAULT_SETTINGS: SaveSettings = { quality: 'medium', sensitivity: 1, volume: 0.8 }
+export const DEFAULT_SETTINGS: SaveSettings = { quality: 'medium', sensitivity: 1, volume: 0.8, fov: 75, invertY: false, showFps: true, hudScale: 1 }
 
 const clampNum = (v: unknown, a: number, b: number, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : fallback
@@ -34,6 +35,10 @@ export function parseSave(raw: string | null, legacyDone: string | null = null):
       quality: s.quality === 'low' || s.quality === 'high' ? s.quality : 'medium',
       sensitivity: clampNum(s.sensitivity, 0.4, 2, DEFAULT_SETTINGS.sensitivity),
       volume: clampNum(s.volume, 0, 1, DEFAULT_SETTINGS.volume),
+      fov: clampNum(s.fov, 60, 100, DEFAULT_SETTINGS.fov),
+      invertY: s.invertY === true,
+      showFps: s.showFps !== false,
+      hudScale: clampNum(s.hudScale, 0.8, 1.3, DEFAULT_SETTINGS.hudScale),
     },
   }
 }

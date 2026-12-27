@@ -5,8 +5,9 @@ import { MISSIONS, MISSION06 } from './game/data'
 import { parseRoute } from './game/qa'
 import { loadSaveFrom, persistSaveTo, completeMission, isMissionPlayable, type SaveState } from './game/campaign'
 import { RELEASE_SAFE } from './game/release'
+import { presentationFor, introLineAt, introDone, INTRO_LINE_MS } from './game/presentation'
 
-type Screen='menu'|'missions'|'settings'|'briefing'|'playing'|'paused'|'complete'|'dead'|'credits'
+type Screen='menu'|'missions'|'settings'|'briefing'|'intro'|'playing'|'paused'|'complete'|'dead'|'credits'
 
 export default function App(){
   if(parseRoute(window.location.pathname,window.location.search).kind==='map') return <Suspense fallback={<div style={{color:'#f2ead8',padding:20}}>Loading map…</div>}><MapReferencePage/></Suspense>
@@ -18,7 +19,7 @@ export default function App(){
   const [settings,setSettings]=useState<Settings>(save.settings)
   const saveRef=useRef(save); saveRef.current={unlocked,campaignDone,settings}
   const [hud,setHud]=useState<HudState|null>(null)
-  const [kills,setKills]=useState(0)
+  const [kills,setKills]=useState(0); const [introMs,setIntroMs]=useState(0)
   const hostRef=useRef<HTMLDivElement>(null); const gameRef=useRef<Game|null>(null)
   const screenRef=useRef(screen); screenRef.current=screen
 
@@ -36,9 +37,14 @@ export default function App(){
   useEffect(()=>{ const r=parseRoute(location.pathname,location.search)
     if(r.kind==='game'&&r.missionId) startMission(r.missionId)
     return ()=>stopGame() },[]) // eslint-disable-line
-  const mission=MISSIONS[missionId-1]
+  const mission=MISSIONS[missionId-1]; const pres=presentationFor(missionId)
+  useEffect(()=>{ if(screen!=='intro') return; setIntroMs(0); const t0=performance.now()
+    const iv=setInterval(()=>{ const el=performance.now()-t0; setIntroMs(el)
+      if(introDone(pres.intro,el)){ clearInterval(iv); startMission(missionId) } },120)
+    const key=(e:KeyboardEvent)=>{ if(['Enter','Space','Escape'].includes(e.code)){ clearInterval(iv); startMission(missionId) } }
+    addEventListener('keydown',key); return ()=>{ clearInterval(iv); removeEventListener('keydown',key) } },[screen]) // eslint-disable-line
 
-  return <div className="app">
+  return <div className="app" style={{'--hud-scale':settings.hudScale??1} as React.CSSProperties}>
     <div ref={hostRef} className="game-host"/>
     {(screen==='playing'||screen==='paused')&&hud&&<>
       <div className="crosshair" style={{'--sp':`${hud.spread}px`} as React.CSSProperties}><i className="ch-t"/><i className="ch-b"/><i className="ch-l"/><i className="ch-r"/></div>
@@ -52,16 +58,21 @@ export default function App(){
         <span className="slots">{['1 Mosin','2 PPSh','3 MP40'].map((w,i)=><em key={w} className={i===hud.weaponIdx?'on':''}>{w}</em>)}</span>
         {hud.reloading&&<span className="reload-bar"><i style={{width:`${hud.reloadPct}%`}}/></span>}</div>
       </div>
-      <div className="fps">{hud.fps} FPS</div>
+      {settings.showFps!==false&&<div className="fps">{hud.fps} FPS</div>}
+      {hud.loading&&<div className="loading">{hud.loading}</div>}
+      {hud.notice&&<div className="notice">{hud.notice}</div>}
+      {hud.role&&<div className="roles">{hud.role}</div>}
       {hud.squad&&<div className="squad">★ {hud.squad}</div>}
       {hud.aircraft&&<div className="aircraft">{hud.aircraft}<span className="plane-bar"><i style={{width:`${hud.planeHp}%`}}/></span></div>}
       {hud.prompt.startsWith('AA GUN')&&<div className="aa-hud">AA ammo {hud.aaAmmo}/60 · heat <span className="heat-bar"><i style={{width:`${hud.aaHeat}%`}}/></span></div>}
       {hud.prompt&&<div className="prompt">{hud.prompt}</div>}
-      <div className="hint">WASD move · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · R reload · E AA gun · F squad hold/follow · Right mouse aim · Esc pause</div>
+      <div className="hint">WASD move · E interact / AA gun ·  · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · R reload · F squad hold/follow · Right mouse aim · Esc pause</div>
     </>}
     {screen==='menu'&&<div className="panel menu">
       <div className="kicker">BROWSER FPS · THREE.JS</div><h1>STALINGRAD<br/><span>RED FRONT</span></h1>
       <p className="sub">Web Edition — six-mission campaign + Pavlov vertical slice in your browser.</p>
+      <p className="campaign-status">{campaignDone?'🏆 Campaign complete — Stalingrad Holds':`Campaign progress: Mission ${unlocked} of 6 unlocked`} · Squad: Pvt. Volkov ★ Zorynka</p>
+      {unlocked>1&&!campaignDone&&<button className="primary" onClick={()=>{setMissionId(unlocked);setScreen('briefing')}}>▶ Continue — Mission {unlocked}: {MISSIONS[unlocked-1].title}</button>}
       <button className="primary" onClick={()=>{setMissionId(1);setScreen('briefing')}}>▶ New Campaign</button>
       <button onClick={()=>setScreen('missions')}>Mission Select</button>
       <button onClick={()=>setScreen('settings')}>Settings</button>
@@ -69,15 +80,25 @@ export default function App(){
       <button onClick={()=>{window.location.pathname='/map-reference'}}>🗺 Volgograd Map Reference</button>
       <p className="note">Desktop keyboard + mouse recommended. Click a mission, then click the game to capture the mouse.</p></div>}
     {screen==='missions'&&<div className="panel"><h2>Mission Select</h2><p className="note">All missions unlocked for testing.</p>
-      {MISSIONS.map(m=><button key={m.id} disabled={!isMissionPlayable(m.id,unlocked)} onClick={()=>{setMissionId(m.id);setScreen('briefing')}}>
-        {m.id}. {m.title} {m.id===7?'★ slice':!isMissionPlayable(m.id,unlocked)?'🔒':(m.id<unlocked||(m.id===6&&campaignDone))?'✓':''}</button>)}
+      <div className="mission-grid">{MISSIONS.map(m=>{const pr=presentationFor(m.id);return <button key={m.id} className="mission-card" style={{borderTop:`3px solid ${pr.accent}`}} disabled={!isMissionPlayable(m.id,unlocked)} onClick={()=>{setMissionId(m.id);setScreen('briefing')}}>
+        <b>{m.id}. {m.title} {m.id===7?'★ slice':!isMissionPlayable(m.id,unlocked)?'🔒':(m.id<unlocked||(m.id===6&&campaignDone))?'✓':''}</b>
+        <span>{pr.date} · {pr.location}</span><span>{pr.tagline}</span>
+        <span className="note">{m.objectives.length} objectives · {m.objectives.reduce((a,o)=>a+o.enemies,0)} hostiles</span></button>})}</div>
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}
-    {screen==='briefing'&&<div className="panel"><div className="kicker">MISSION {mission.id}</div><h2>{mission.title}</h2>
+    {screen==='briefing'&&<div className="panel briefing" style={{borderTop:`4px solid ${pres.accent}`}}><div className="kicker">MISSION {mission.id} · {pres.date}</div><h2>{mission.title}</h2>
+      <p className="tagline">{pres.tagline}</p>
+      <p className="dossier">📍 {pres.location} · {pres.unit}<br/>★ Squad: Pvt. Volkov (rifleman) · Zorynka (sentinel) — F hold/follow<br/>✚ Field dressing, ammo crates, field radio &amp; phone are marked with gold rings — press E.</p>
       <p>{mission.briefing}</p><h3>Objectives</h3>
       <ol>{mission.objectives.map(o=><li key={o.text}>{o.text} — clear all enemies, then reach the ◆ marker</li>)}</ol>
-      <p className="note">Controls: WASD · mouse look · left mouse fire · right mouse aim · 1/2/3 weapons · E AA gun · F squad · R reload · Shift sprint · Ctrl crouch · Space jump</p>
-      <button className="primary" onClick={()=>startMission(mission.id)}>▶ Start Mission</button>
+      <p className="note">Controls: WASD · mouse look · left mouse fire · right mouse aim · 1/2/3 weapons · F squad · R reload · Shift sprint · Ctrl crouch · Space jump</p>
+      <button className="primary" onClick={()=>setScreen('intro')}>▶ Start Mission</button>
+      <button onClick={()=>startMission(mission.id)}>Skip intro ▸</button>
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}
+    {screen==='intro'&&<div className="panel intro" onClick={()=>startMission(missionId)}>
+      <div className="kicker">{pres.date} · {pres.location}</div><h2>{mission.title}</h2>
+      <p className="intro-line">{pres.intro[introLineAt(pres.intro,introMs)]}</p>
+      <div className="intro-dots">{pres.intro.map((_,i)=><i key={i} className={i<=introLineAt(pres.intro,introMs)?'on':''}/>)}</div>
+      <p className="note">Click / Enter / Space to skip · auto-starts in {Math.max(0,Math.ceil((pres.intro.length*INTRO_LINE_MS-introMs)/1000))}s</p></div>}
     {screen==='settings'&&<div className="panel"><h2>Settings</h2>
       <label>Graphics quality
         <select value={settings.quality} onChange={e=>{const s={...settings,quality:e.target.value as Settings['quality']};setSettings(s);persist({...saveRef.current,settings:s})}}>
@@ -88,6 +109,16 @@ export default function App(){
       <label>Volume {Math.round(settings.volume*100)}%
         <input type="range" min="0" max="1" step="0.05" value={settings.volume}
           onChange={e=>{const s={...settings,volume:+e.target.value};setSettings(s);persist({...saveRef.current,settings:s})}}/></label>
+      <label>Field of view {settings.fov??75}°
+        <input type="range" min="60" max="100" step="1" value={settings.fov??75}
+          onChange={e=>{const s={...settings,fov:+e.target.value};setSettings(s);persist({...saveRef.current,settings:s})}}/></label>
+      <label>HUD scale {Math.round((settings.hudScale??1)*100)}%
+        <input type="range" min="0.8" max="1.3" step="0.05" value={settings.hudScale??1}
+          onChange={e=>{const s={...settings,hudScale:+e.target.value};setSettings(s);persist({...saveRef.current,settings:s})}}/></label>
+      <label className="check"><input type="checkbox" checked={!!settings.invertY}
+        onChange={e=>{const s={...settings,invertY:e.target.checked};setSettings(s);persist({...saveRef.current,settings:s})}}/> Invert mouse Y</label>
+      <label className="check"><input type="checkbox" checked={settings.showFps!==false}
+        onChange={e=>{const s={...settings,showFps:e.target.checked};setSettings(s);persist({...saveRef.current,settings:s})}}/> Show FPS counter</label>
       <button onClick={()=>setScreen(screenRef.current==='settings'?'menu':'menu')}>← Back</button></div>}
     {screen==='paused'&&<div className="panel"><h2>Paused</h2>
       <button className="primary" onClick={()=>{setScreen('playing');gameRef.current?.setPaused(false)}}>▶ Resume</button>

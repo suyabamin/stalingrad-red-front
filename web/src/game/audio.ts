@@ -3,8 +3,10 @@
 // assets/audio and falls back to the original synthesized sounds).
 import { RELEASE_SAFE } from './release'
 import { AUDIO_REGISTRY } from './combat'
+import { AMBIENCE, type AmbienceProfile } from './presentation'
 export class GameAudio {
   private ctx: AudioContext|null=null; private master: GainNode|null=null; volume=0.8
+  private windGain:GainNode|null=null; private windFilter:BiquadFilterNode|null=null; private ambience:AmbienceProfile='streets'; private artilleryTimer=0;
   private buffers=new Map<string,AudioBuffer>(); private lastPlay=new Map<string,number>(); private timers:number[]=[]; private engine:{osc:OscillatorNode;gain:GainNode;filter:BiquadFilterNode}|null=null
   private later(fn:()=>void,ms:number){ this.timers.push(window.setTimeout(fn,ms)) }
   init(){ if(this.ctx) { void this.ctx.resume(); return }
@@ -13,7 +15,7 @@ export class GameAudio {
   private async loadRecorded(){ if(RELEASE_SAFE||!this.ctx) return
     for(const a of AUDIO_REGISTRY){ try{ const r=await fetch(`assets/audio/${a.file}`)
       if(r.ok) this.buffers.set(a.id,await this.ctx.decodeAudioData(await r.arrayBuffer())) }catch{ /* synth fallback */ } }
-    if(this.buffers.has('distant_artillery')) this.loopSample('distant_artillery',0.10) }
+    /* Phase20: distant artillery is scheduled ticks, not a loop */ }
   private loopSample(id:string,gain:number){ if(!this.ctx||!this.master) return
     const buf=this.buffers.get(id); if(!buf) return
     const src=this.ctx.createBufferSource(); src.buffer=buf; src.loop=true
@@ -27,7 +29,7 @@ export class GameAudio {
     const g=this.ctx.createGain(); g.gain.value=gain; src.connect(g); if(pan&&this.ctx.createStereoPanner){ const pn=this.ctx.createStereoPanner(); pn.pan.value=pan; g.connect(pn); pn.connect(this.master) } else g.connect(this.master); src.start(); return true }
   weaponShot(id:string){ return this.sample(id==='mosin'?'mosin_fire':id==='ppsh'?'ppsh_fire':'german_rifle_fire',id==='mosin'?0.9:0.65) }
   weaponReload(id:string){ return this.sample(id==='mosin'?'mosin_reload':'ppsh_reload',0.7) }
-  dispose(){ this.timers.forEach(t=>clearTimeout(t)); this.timers=[]; this.stopEngine(); if(this.ctx){ void this.ctx.close().catch(()=>{}); this.ctx=null; this.master=null } }
+  dispose(){ window.clearTimeout(this.artilleryTimer); this.timers.forEach(t=>clearTimeout(t)); this.timers=[]; this.stopEngine(); if(this.ctx){ void this.ctx.close().catch(()=>{}); this.ctx=null; this.master=null } }
   setVolume(v:number){ this.volume=v; if(this.master&&this.ctx) this.master.gain.setValueAtTime(v,this.ctx.currentTime) }
   private noise(dur:number,freq:number,gain:number,type:BiquadFilterType='lowpass'){
     if(!this.ctx||!this.master) return; const c=this.ctx
@@ -71,5 +73,20 @@ export class GameAudio {
     for(let i=0;i<d.length;i++){ v=v*0.98+(Math.random()*2-1)*0.02; d[i]=v*3 }
     const src=c.createBufferSource(); src.buffer=buf; src.loop=true
     const f=c.createBiquadFilter(); f.type='lowpass'; f.frequency.value=400
-    const g=c.createGain(); g.gain.value=0.16; src.connect(f); f.connect(g); g.connect(this.master); src.start() }
+    const g=c.createGain(); g.gain.value=0.16; src.connect(f); f.connect(g); g.connect(this.master); src.start()
+    this.windGain=g; this.windFilter=f; this.applyAmbience() }
+  /** Phase 20: per-mission ambience — wind character + distant artillery. */
+  setAmbience(profile:AmbienceProfile){ this.ambience=profile; this.applyAmbience() }
+  private applyAmbience(){ if(!this.ctx) return; const a=AMBIENCE[this.ambience]
+    if(this.windGain) this.windGain.gain.setTargetAtTime(a.windGain,this.ctx.currentTime,0.8)
+    if(this.windFilter) this.windFilter.frequency.setTargetAtTime(a.windFreq,this.ctx.currentTime,0.8)
+    window.clearTimeout(this.artilleryTimer)
+    const [lo,hi]=a.artilleryEvery
+    const tick=()=>{ if(!this.ctx) return
+      if(!this.sample('distant_artillery',a.artilleryGain,0.9+Math.random()*0.2,Math.random()*1.4-0.7)){
+        this.noise(1.1,160,a.artilleryGain*1.6); this.tone(48,0.9,a.artilleryGain,'sine') }
+      this.artilleryTimer=window.setTimeout(tick,(lo+Math.random()*(hi-lo))*1000) }
+    this.artilleryTimer=window.setTimeout(tick,(lo+Math.random()*(hi-lo))*1000) }
+  interact(){ this.tone(880,0.07,0.14,'square'); this.later(()=>this.tone(1174,0.09,0.14,'square'),90) }
+  radioCall(){ this.noise(0.18,2400,0.08,'highpass'); this.later(()=>this.tone(1320,0.06,0.12,'square'),200) }
 }

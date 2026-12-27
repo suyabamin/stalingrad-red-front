@@ -43,3 +43,20 @@
 .reload-bar i,.plane-bar i,.heat-bar i{display:block;height:100%;background:#ffd34d}
 .heat-bar i{background:#ff7a3c}
 .aa-hud{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);color:#f2ead8;text-shadow:0 1px 3px #000;font-size:14px}
+/* Phase20 professional experience */
+.campaign-status{color:#c9a86a;letter-spacing:1px}
+.mission-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;max-width:900px;width:100%;max-height:62vh;overflow:auto;padding:4px}
+.mission-card{display:flex;flex-direction:column;gap:4px;text-align:left;min-width:0!important}
+.mission-card span{font-size:13px;color:#cfc7b4}
+.briefing{overflow:auto;justify-content:flex-start;padding-top:36px}
+.tagline{font-size:19px;color:#ffd34d;font-style:italic}
+.dossier{background:rgba(20,18,12,.6);border:1px solid #6b6250;border-radius:6px;padding:12px 16px;text-align:left}
+.intro{background:radial-gradient(ellipse at 50% 40%,rgba(60,30,24,.75),rgba(5,6,8,.97) 75%);cursor:pointer}
+.intro-line{font-size:26px;max-width:700px;line-height:1.5;color:#f2ead8;min-height:80px}
+.intro-dots{display:flex;gap:8px}.intro-dots i{width:26px;height:4px;background:rgba(255,255,255,.25);border-radius:2px}
+.intro-dots i.on{background:#c0392b}
+.loading{position:absolute;top:44px;right:18px;z-index:4;color:#ffd34d;text-shadow:0 1px 3px #000;font-size:13px}
+.notice{position:absolute;top:96px;left:50%;transform:translateX(-50%);z-index:4;background:rgba(20,18,12,.78);color:#ffe9b8;padding:8px 18px;border-radius:8px;border:1px solid #c9a86a}
+.roles{position:absolute;left:18px;bottom:122px;z-index:3;color:#ffb0a0;font-size:12px;text-shadow:0 1px 3px #000;max-width:340px}
+.panel label.check{flex-direction:row;align-items:center;gap:10px}
+.hud-top,.hud-bottom,.squad,.roles{font-size:calc(1em*var(--hud-scale,1))}
