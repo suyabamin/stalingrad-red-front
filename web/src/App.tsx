@@ -56,7 +56,7 @@ export default function App(){
       <div className="hud-bottom">
         <div className="health"><div className="health-bar" style={{width:`${hud.health}%`}}/><span>HP {hud.health}</span></div>
         <div className="ammo"><b className={hud.ammo===0?'empty':hud.ammo<=3?'low':''}>{hud.ammo}</b> / {hud.reserve}<span>{hud.weapon}{hud.reloading?` · RELOADING ${hud.reloadPct}%`:''}</span>
-        <span className="slots">{['1 Mosin','2 PPSh','3 MP40','4 TT-33'].map((w,i)=><em key={w} className={i===hud.weaponIdx?'on':''}>{w}</em>)}</span>
+        <span className="slots">{['1 Mosin','2 PPSh','3 MP40','4 TT-33','5 C96'].map((w,i)=><em key={w} className={i===hud.weaponIdx?'on':''}>{w}</em>)}</span>
         {hud.reloading&&<span className="reload-bar"><i style={{width:`${hud.reloadPct}%`}}/></span>}</div>
       </div>
       {settings.showFps!==false&&<div className="fps">{hud.fps} FPS</div>}
@@ -68,7 +68,7 @@ export default function App(){
       {hud.aircraft&&<div className="aircraft">{hud.aircraft}<span className="plane-bar"><i style={{width:`${hud.planeHp}%`}}/></span></div>}
       {hud.prompt.startsWith('AA GUN')&&<div className="aa-hud">AA ammo {hud.aaAmmo}/60 · heat <span className="heat-bar"><i style={{width:`${hud.aaHeat}%`}}/></span></div>}
       {hud.prompt&&<div className="prompt">{hud.prompt}</div>}
-      <div className="hint">WASD move · E interact / AA gun ·  · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · 4 TT-33 · R reload · F squad hold/follow · G regroup · Right mouse aim · Esc pause</div>
+      <div className="hint">WASD move · E interact / AA gun ·  · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · 4 TT-33 · 5 C96 · R reload · F squad hold/follow · G regroup · Right mouse aim · Esc pause</div>
     </>}
     {screen==='menu'&&<div className="panel menu">
       <div className="kicker">BROWSER FPS · THREE.JS</div><h1>STALINGRAD<br/><span>RED FRONT</span></h1>

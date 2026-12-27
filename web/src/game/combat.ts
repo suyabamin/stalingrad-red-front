@@ -1,6 +1,6 @@
 // Phase 18 combat overhaul: pure logic (unit-tested, no Three.js).
 export interface WeaponRegistryEntry {
-  id:string; name:string; faction:'soviet'|'german'; category:'rifle'|'smg'
+  id:string; name:string; faction:'soviet'|'german'; category:'rifle'|'smg'|'pistol'
   fireMode:'single'|'auto'; model:string|null; audioFire:string; audioReload:string
   licence:string
 }
@@ -14,10 +14,22 @@ export const WEAPON_REGISTRY: WeaponRegistryEntry[] = [
   { id:'mp40', name:'MP 40 (captured)', faction:'german', category:'smg', fireMode:'auto',
     model:'mp40.glb', audioFire:'german_rifle_fire.ogg', audioReload:'ppsh_reload.ogg',
     licence:'UNKNOWN — owner upload, excluded from release-safe build' },
-  { id:'tt33', name:'TT-33', faction:'soviet', category:'smg', fireMode:'single',
+  { id:'tt33', name:'TT-33', faction:'soviet', category:'pistol', fireMode:'single',
     model:'tt33.glb', audioFire:'german_rifle_fire.ogg', audioReload:'ppsh_reload.ogg',
     licence:'model CC-BY-4.0 J.AkioHonda WW2 Low Poly Weapons Pack (Phase22 extract)' },
+  { id:'c96', name:'Mauser C96 (captured)', faction:'german', category:'pistol', fireMode:'single',
+    model:'mauser_c96.glb', audioFire:'german_rifle_fire.ogg', audioReload:'ppsh_reload.ogg',
+    licence:'model CC-BY-4.0 J.AkioHonda WW2 Low Poly Weapons Pack (Phase22 extract); audio UNKNOWN' },
 ]
+/** Phase23 weapon audit: registry ids must match playable weapon ids,
+ * every entry needs model+audio+licence, pistols are single-fire. */
+export function weaponAudit(playableIds:string[]){
+  const ids=WEAPON_REGISTRY.map(w=>w.id)
+  return { ids, missing:playableIds.filter(id=>!ids.includes(id)),
+    extra:ids.filter(id=>!playableIds.includes(id)),
+    incomplete:WEAPON_REGISTRY.filter(w=>!w.model||!w.audioFire||!w.licence).map(w=>w.id),
+    pistolAuto:WEAPON_REGISTRY.filter(w=>w.category==='pistol'&&w.fireMode!=='single').map(w=>w.id) }
+}
 export const AUDIO_REGISTRY = [
   { id:'mosin_fire', file:'mosin_fire.ogg', use:'Mosin fire (player + allies)', licence:'UNKNOWN owner upload' },
   { id:'ppsh_fire', file:'ppsh_fire.ogg', use:'PPSh fire', licence:'UNKNOWN owner upload' },
@@ -148,6 +160,7 @@ export const WEAPON_FEEL:Record<string,WeaponFeel>={
   ppsh:{ hip:[0.19,-0.19,-0.48], ads:[0,-0.125,-0.4], recoilKick:0.34, recoilSide:0.5, recover:9, sway:1, bob:1, switchTime:0.42 },
   mp40:{ hip:[0.18,-0.18,-0.46], ads:[0,-0.12,-0.4], recoilKick:0.3, recoilSide:0.42, recover:10, sway:1.05, bob:1.05, switchTime:0.4 },
   tt33:{ hip:[0.16,-0.16,-0.42], ads:[0,-0.105,-0.36], recoilKick:0.55, recoilSide:0.35, recover:8, sway:1.15, bob:1.15, switchTime:0.34 },
+  c96:{ hip:[0.16,-0.16,-0.43], ads:[0,-0.108,-0.37], recoilKick:0.48, recoilSide:0.3, recover:8.5, sway:1.1, bob:1.1, switchTime:0.36 },
 }
 /** Recoil spring: impulse on shot, exponential recovery. Returns offset. */
 export function stepRecoil(offset:number,vel:number,dt:number,recover:number){

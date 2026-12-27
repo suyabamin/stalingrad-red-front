@@ -6,6 +6,8 @@ export const WEAPONS: WeaponDef[] = [
   { id:'mp40', name:'MP 40 (captured)', damage:16, fireInterval:0.12, mag:32, reserve:128, reloadTime:2.4, auto:true, spread:0.013, adsFov:52 },
   // Phase 22: TT-33 pistol from owner-uploaded WW2 weapons pack (CC-BY-4.0), key 4
   { id:'tt33', name:'TT-33', damage:26, fireInterval:0.24, mag:8, reserve:64, reloadTime:1.7, auto:false, spread:0.009, adsFov:58 },
+  // Phase 23: Mauser C96 (captured, CC-BY pack model already loaded), key 5
+  { id:'c96', name:'Mauser C96 (captured)', damage:22, fireInterval:0.2, mag:10, reserve:60, reloadTime:2.0, auto:false, spread:0.008, adsFov:56 },
 ]
 export interface ObjectiveDef { text:string; x:number; z:number; enemies:number; y?:number }
 export interface MissionDef { id:number; title:string; briefing:string; theme:'river'|'streets'|'house'|'factory'|'encirclement'|'final'|'pavlov'; sky:number; fog:number; ground:number; objectives:ObjectiveDef[] }

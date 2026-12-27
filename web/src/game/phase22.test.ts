@@ -26,7 +26,7 @@ describe('phase22 graphics looks', () => {
 
 describe('phase22 3d guns', () => {
   it('four weapons, each with feel + registry entry', () => {
-    expect(WEAPONS.map(w => w.id)).toEqual(['mosin', 'ppsh', 'mp40', 'tt33'])
+    expect(WEAPONS.map(w => w.id)).toEqual(['mosin', 'ppsh', 'mp40', 'tt33', 'c96'])
     for (const w of WEAPONS) {
       expect(WEAPON_FEEL[w.id]).toBeDefined()
       expect(WEAPON_REGISTRY.find(r => r.id === w.id)).toBeDefined()

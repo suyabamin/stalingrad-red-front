@@ -32,3 +32,19 @@ export function detailCounts(quality: 'low' | 'medium' | 'high') {
 export function shadowMapSize(quality: 'low' | 'medium' | 'high') {
   return quality === 'high' ? 2048 : quality === 'medium' ? 1536 : 0
 }
+
+/** Phase23 per-theme battlefield detail: instanced prop kinds + counts.
+ * Edge placement in Game keeps routes clear; counts quality-scaled. */
+export function themeDetail(theme:string,quality:'low'|'medium'|'high'){
+  const base:Record<string,{kind:string;color:number;count:number}[]>={
+    river:[{kind:'reed',color:0x5c6b3e,count:90},{kind:'crate',color:0x6e5638,count:22},{kind:'rubble',color:0x7a7264,count:40}],
+    streets:[{kind:'rubble',color:0x8a8074,count:80},{kind:'crate',color:0x6e5638,count:26},{kind:'barrel',color:0x4e5548,count:18}],
+    house:[{kind:'rubble',color:0x8a8074,count:36},{kind:'crate',color:0x6e5638,count:14}],
+    factory:[{kind:'barrel',color:0x5a4a38,count:30},{kind:'crate',color:0x6e5638,count:24},{kind:'rubble',color:0x7a6a58,count:44}],
+    encirclement:[{kind:'rubble',color:0xb8bcb4,count:34},{kind:'crate',color:0x7a6a4e,count:18},{kind:'reed',color:0x8a8d6e,count:50}],
+    final:[{kind:'rubble',color:0x8a7a68,count:70},{kind:'crate',color:0x6e5638,count:20},{kind:'barrel',color:0x4e5548,count:14}],
+    pavlov:[{kind:'rubble',color:0x8a8074,count:64},{kind:'crate',color:0x6e5638,count:20},{kind:'barrel',color:0x4e5548,count:16}],
+  }
+  const scale=quality==='high'?1:quality==='medium'?0.65:0.35
+  return (base[theme]??base.streets).map(d=>({...d,count:Math.round(d.count*scale)}))
+}

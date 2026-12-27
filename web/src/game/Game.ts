@@ -9,7 +9,7 @@ import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, canSwitchWeapon, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
-import { lookFor, detailCounts, shadowMapSize } from './graphics'
+import { lookFor, detailCounts, shadowMapSize, themeDetail } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty }
@@ -54,7 +54,7 @@ export class Game {
   private interactables:InteractDef[]=[]; private interactUsedAt=new Map<number,number>(); private notice=''; private noticeT=0; private assetsLoaded=0; private assetsTotal=0;
   private pickups:{mesh:THREE.Object3D;kind:string;amount:number;taken:boolean;baseY:number}[]=[]; private smokeCols:THREE.Mesh[]=[]; private fireLights:THREE.PointLight[]=[]
   private onKeyDown=(e:KeyboardEvent)=>{ this.keys.add(e.code)
-    if(e.code==='Digit1') this.switchWeapon(0); if(e.code==='Digit2') this.switchWeapon(1); if(e.code==='Digit3') this.switchWeapon(2); if(e.code==='Digit4') this.switchWeapon(3)
+    if(e.code==='Digit1') this.switchWeapon(0); if(e.code==='Digit2') this.switchWeapon(1); if(e.code==='Digit3') this.switchWeapon(2); if(e.code==='Digit4') this.switchWeapon(3); if(e.code==='Digit5') this.switchWeapon(4)
     if(e.code==='KeyE'){ if(this.inAA||(this.aaGun&&this.pos.distanceTo(this.aaGun.position)<3.4)) this.toggleAA(); else this.useInteractable() }
     if(e.code==='KeyF') this.squadHold=!this.squadHold
     if(e.code==='KeyG') this.regroupSquad()
@@ -271,7 +271,6 @@ export class Game {
   // burnt beams, planks, shell casings, telegraph poles + sagging wires.
   // Edge placement (|x|>6) keeps routes/objectives clear; no colliders.
   private addDetailScatter(rnd:()=>number){
-    if(this.mission.theme==='house') return // interior has its own dressing
     const q=detailCounts(this.settings.quality)
     const m4=new THREE.Matrix4(), e=new THREE.Euler(), qt=new THREE.Quaternion(), one=new THREE.Vector3(1,1,1), pv=new THREE.Vector3()
     const scatter=(geo:THREE.BufferGeometry,mat:THREE.Material,count:number,place:(i:number)=>void)=>{
@@ -286,6 +285,16 @@ export class Game {
       pv.set(edge()*(0.7+rnd()*0.5),0.06+rnd()*0.12,8-rnd()*100); e.set((rnd()-0.5)*0.16,rnd()*Math.PI,(rnd()-0.5)*0.16) })
     scatter(new THREE.CylinderGeometry(0.016,0.016,0.07,5),this.mat(0xb08d3e,0.35),q.casings,()=>{
       pv.set((rnd()-0.5)*17,0.05,6-rnd()*92); e.set(Math.PI/2,0,rnd()*Math.PI) })
+    // Phase23 themed detail (instanced, edge placement, no colliders)
+    for(const d of themeDetail(this.mission.theme,this.settings.quality)){
+      const geo=d.kind==='crate'?new THREE.BoxGeometry(0.72,0.55,0.72)
+        :d.kind==='barrel'?new THREE.CylinderGeometry(0.3,0.3,0.9,10)
+        :d.kind==='reed'?new THREE.CylinderGeometry(0.02,0.05,1.5,5)
+        :new THREE.DodecahedronGeometry(0.32)
+      scatter(geo,this.mat(d.color,0.92),d.count,()=>{
+        pv.set(edge(),d.kind==='reed'?0.7:d.kind==='barrel'?0.45:0.28,8-rnd()*100)
+        e.set((rnd()-0.5)*0.3,rnd()*Math.PI,(rnd()-0.5)*0.3) }) }
+    if(this.mission.theme==='house') return // interior: no poles/wires
     // telegraph poles both sides + sagging wires (one LineSegments)
     const poleGeo=new THREE.CylinderGeometry(0.09,0.13,7.2,8)
     const poles=new THREE.InstancedMesh(poleGeo,this.mat(0x4a3a28,0.95),q.poles*2)
@@ -1227,7 +1236,12 @@ export class Game {
     mk(tt33,0,0.05,-0.26,0.01,0.045,0.01,steel)
     mk(tt33,0.02,-0.1,0.05,0.07,0.07,0.13,skin); mk(tt33,-0.03,-0.12,0.08,0.07,0.07,0.12,skin)
     tt33.visible=false
-    this.viewmodel.add(mosin,ppsh,mp40,tt33); this.viewmodel.scale.setScalar(0.72); this.viewmodel.position.set(0.2,-0.2,-0.5)
+    const c96=new THREE.Group(); c96.name='c96'
+    mk(c96,0,0,-0.14,0.04,0.055,0.38,steel); mk(c96,0,-0.1,0.05,0.04,0.16,0.07,wood)
+    mk(c96,0,0.05,-0.3,0.01,0.045,0.01,steel)
+    mk(c96,0.02,-0.11,0.06,0.07,0.07,0.13,skin); mk(c96,-0.03,-0.13,0.09,0.07,0.07,0.12,skin)
+    c96.visible=false
+    this.viewmodel.add(mosin,ppsh,mp40,tt33,c96); this.viewmodel.scale.setScalar(0.72); this.viewmodel.position.set(0.2,-0.2,-0.5)
     this.camera.add(this.viewmodel); this.scene.add(this.camera)
     this.muzzle.position.set(0.24,-0.16,-1.5); this.camera.add(this.muzzle)
     const fill=new THREE.PointLight(0xffe8d0,0.55,2.4); fill.position.set(-0.3,0.25,-0.2); this.camera.add(fill) // Phase22 viewmodel fill
@@ -1280,11 +1294,13 @@ export class Game {
       v.set([rand(-1,1)*speed,rand(0.2,1.4)*speed,rand(-1,1)*speed],i*3) }
     geo.setAttribute('position',new THREE.BufferAttribute(arr,3))
     const p=new THREE.Points(geo,new THREE.PointsMaterial({color,size,transparent:true,opacity:0.95}))
-    this.scene.add(p); this.particles.push({p,v,life}) }
+    this.scene.add(p); this.particles.push({p,v,life})
+    while(this.particles.length>260){ const old=this.particles.shift()!; this.scene.remove(old.p); old.p.geometry.dispose() } }
   private tracer(from:THREE.Vector3,to:THREE.Vector3,color=0xffd98a){
     const geo=new THREE.BufferGeometry().setFromPoints([from,to])
     const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color,transparent:true,opacity:0.85}))
-    this.scene.add(line); this.tracers.push({line,life:0.07}) }
+    this.scene.add(line); this.tracers.push({line,life:0.07})
+    while(this.tracers.length>90){ const old=this.tracers.shift()!; this.scene.remove(old.line); old.line.geometry.dispose() } }
 
   private shoot(){
     const w=WEAPONS[this.weaponIdx]
@@ -1603,12 +1619,13 @@ export class Game {
       for(const [x,y,z] of [[-0.02,-0.1,-0.4],[0.03,-0.11,0.08]] as const){
         const hand=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.07,0.15),skin); hand.position.set(x,y,z); holder.add(hand) }
       this.viewmodel.remove(old); this.viewmodel.add(holder)
-      this.viewmodel.children.sort((a,b2)=>['mosin','ppsh','mp40','tt33'].indexOf(a.name)-['mosin','ppsh','mp40','tt33'].indexOf(b2.name))
+      this.viewmodel.children.sort((a,b2)=>['mosin','ppsh','mp40','tt33','c96'].indexOf(a.name)-['mosin','ppsh','mp40','tt33','c96'].indexOf(b2.name))
     }
     swap(0,'mosinview',0.95,0)
     swap(1,'ppshview',0.84,Math.PI/2) // pack gun lies along +X, muzzle forward
     swap(2,'mp40',0.66,0)
     swap(3,'tt33view',0.34,Math.PI/2)
+    swap(4,'mauser',0.38,Math.PI/2) // Phase23 captured C96, key 5
   }
 
   // ---------- Phase 20: environmental interactables ----------
