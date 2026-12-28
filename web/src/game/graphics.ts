@@ -888,3 +888,10 @@ export function phase59Profile(quality:'low'|'medium'|'high'){
   return { puddleMaxWidth:1.9, smokeOpacity:0.09, heightFogScale:0.5,
     fogOpacity:phase53Profile('streets',quality).fogOpacity, exposureCap:1.08 }
 }
+
+/** Phase60 skyline depth: distant ruined skyline, chimneys,
+ * church/factory silhouettes behind fog for scene depth. Merged. */
+export function phase60Profile(theme:string,quality:'low'|'medium'|'high'){
+  return { skyline:quality==='low'?14:26, chimneys:theme==='factory'?6:3,
+    towers:2, depthZ:-112 }
+}
