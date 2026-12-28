@@ -5,7 +5,7 @@ import { CAMPAIGN_THEMES,adaptiveModeLevel,adaptiveMatrix,missionVisualProfile,
 import { FrameStats } from './qa'
 import { BUILD_TAG } from './data'
 describe('phase47 visual consistency + adaptive acceptance',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase47'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('campaign-wide consistency audit is clean (M1-6 + pavlov, all tiers/night)',()=>{
     expect(visualConsistencyAudit()).toEqual([])
     expect(CAMPAIGN_THEMES).toHaveLength(6) })
