@@ -806,3 +806,14 @@ export function phase52Profile(theme:string,quality:'low'|'medium'|'high'){
     paintRoughness:0.42, paintMetalness:0.25, paintEnv:1.6,
     glassRoughness:0.08, glassEnv:2.6, rubberRoughness:0.96, rubberEnv:0.25 }
 }
+
+/** Phase53 atmosphere visibility: vertical fog depth billboards,
+ * longer/brighter rain streaks, splash rings on wet ground, warm
+ * lamp glow. Counts unchanged (lag) — visibility from size/alpha. */
+export function phase53Profile(theme:string,quality:'low'|'medium'|'high'){
+  const interior=theme==='house'
+  return { fogBillboards:interior?0:quality==='low'?2:4,
+    fogOpacity:0.13, rainStreakLen:0.95, rainOpacity:0.6,
+    splashRings:interior||theme==='encirclement'?0:quality==='low'?24:60,
+    splashSize:0.2, lampGlows:interior?0:6, lampGlowOpacity:0.5 }
+}

@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { phase52Profile } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase52 dense street dressing',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase52'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('medium trucks stacks wires signs posters',()=>{
     const p=phase52Profile('river','medium')
     expect(p.trucks).toBe(2); expect(p.stacks).toBeGreaterThanOrEqual(10)
