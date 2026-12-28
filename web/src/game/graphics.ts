@@ -829,3 +829,13 @@ export function phase54Profile(quality:'low'|'medium'|'high'){
 export function roofTeethFor(w:number,quality:'low'|'medium'|'high'){
   return Math.min(phase54Profile(quality).roofTeeth,Math.max(0,Math.floor(w/1.6)))
 }
+
+/** Phase55 ground foreground: tank-track ruts down the street,
+ * dense instanced bricks/debris near spawn, raised crater rims,
+ * reed/grass tufts at edges. Instanced, few draw calls. */
+export function phase55Profile(theme:string,quality:'low'|'medium'|'high'){
+  const interior=theme==='house'
+  return { ruts:interior?0:4, bricks:quality==='low'?90:quality==='medium'?220:340,
+    craterRims:interior?0:quality==='low'?5:10,
+    tufts:interior?0:quality==='low'?40:110, drawCalls:5 }
+}
