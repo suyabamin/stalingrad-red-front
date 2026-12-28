@@ -817,3 +817,15 @@ export function phase53Profile(theme:string,quality:'low'|'medium'|'high'){
     splashRings:interior||theme==='encirclement'?0:quality==='low'?24:60,
     splashSize:0.2, lampGlows:interior?0:6, lampGlowOpacity:0.5 }
 }
+
+/** Phase54 building realism: jagged broken roofline teeth, exposed
+ * floor slabs, rebar stubs, awnings on big facades. Merged static,
+ * Medium on, Low off (silhouette detail, no collider change). */
+export function phase54Profile(quality:'low'|'medium'|'high'){
+  return { roofTeeth:quality==='low'?0:quality==='medium'?7:10,
+    floorSlabs:quality!=='low', rebar:quality==='high'?8:quality==='medium'?5:0,
+    awnings:quality!=='low', toothHeight:1.1 }
+}
+export function roofTeethFor(w:number,quality:'low'|'medium'|'high'){
+  return Math.min(phase54Profile(quality).roofTeeth,Math.max(0,Math.floor(w/1.6)))
+}

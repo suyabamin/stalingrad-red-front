@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -169,9 +169,23 @@ export class Game {
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matOverride??this.mat(color))
     m.position.set(x,y,z); m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true; this.scene.add(m); this.solids.push(m); this.staticBoxes.push(m)
     if(phase50Profile(this.settings.quality).facadeTrim&&facadeTrimFor(w,h,d,ry)){ // Phase50 plinth/cornice/pilasters break flat silhouette, merged static, no collider change
-      const dark=this.mat(0x4a4038,0.98), trim=(tx:number,ty:number,tz:number,tw:number,th:number,td:number)=>{ const t=new THREE.Mesh(new THREE.BoxGeometry(tw,th,td),dark); t.position.set(tx,ty,tz); t.receiveShadow=true; this.scene.add(t); this.staticBoxes.push(t) }
+      const dark=this.mat(0x4a4038,0.98), trim=(tx:number,ty:number,tz:number,tw:number,th:number,td:number)=>{ const t=new THREE.Mesh(new THREE.BoxGeometry(tw,th,td),dark); t.position.set(tx,ty,tz); t.receiveShadow=true; t.castShadow=true; this.scene.add(t); this.staticBoxes.push(t); return t }
       trim(x,y-h/2+0.45,z,w+0.24,0.9,d+0.24); trim(x,y+h/2-0.28,z,w+0.3,0.55,d+0.3)
-      const n=Math.max(2,Math.floor(w/3)); for(let i=0;i<=n;i++) trim(x-w/2+(w/n)*i,y,z+d/2+0.09,0.42,h-1.2,0.18) }
+      const n=Math.max(2,Math.floor(w/3)); for(let i=0;i<=n;i++) trim(x-w/2+(w/n)*i,y,z+d/2+0.09,0.42,h-1.2,0.18)
+      // Phase54 broken roofline teeth + exposed slabs + rebar + awnings
+      const p54=phase54Profile(this.settings.quality), teeth=roofTeethFor(w,this.settings.quality)
+      let sd=Math.abs(Math.round(x*31+z*17))+5; const sr=()=>{ sd=(sd*16807)%2147483647; return sd/2147483647 }
+      for(let i=0;i<teeth;i++){ if(sr()<0.3) continue // missing chunks = battle damage
+        const th=0.5+sr()*p54.toothHeight
+        trim(x-w/2+(i+0.5)*(w/teeth),y+h/2+th/2-0.1,z+(sr()-0.5)*(d*0.4),w/teeth*0.82,th,d*0.7) }
+      if(p54.floorSlabs) for(let f=1;f<Math.floor(h/3);f++)
+        trim(x,y-h/2+f*3,z+d/2+0.22,w*0.96,0.18,0.45) // exposed floor slab edge
+      for(let i=0;i<p54.rebar;i++){ const rb=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,1.3,5),this.mat(0x4a3a30,0.6))
+        rb.position.set(x-w/2+sr()*w,y+h/2+0.55,z+(sr()-0.5)*d*0.6)
+        rb.rotation.set((sr()-0.5)*0.7,0,(sr()-0.5)*0.7); rb.castShadow=true
+        this.scene.add(rb); this.staticBoxes.push(rb) }
+      if(p54.awnings&&sr()<0.75){ const aw=trim(x+(sr()-0.5)*w*0.4,y-h/2+3.1,z+d/2+0.85,3.2,0.09,1.7) as unknown as THREE.Mesh
+        if(aw) aw.rotation.x=0.32 } }
     if(collide&&ry===0) this.colliders.push({min:new THREE.Vector3(x-w/2,y-h/2,z-d/2),max:new THREE.Vector3(x+w/2,y+h/2,z+d/2)})
     return m }
 
