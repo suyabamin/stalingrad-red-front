@@ -75,17 +75,17 @@ export default function App(){
     {screen==='menu'&&<div className="panel menu">
       <div className="kicker">BROWSER FPS · THREE.JS</div><h1>STALINGRAD<br/><span>RED FRONT</span></h1>
       <p className="sub">Web Edition — six-mission campaign + Pavlov vertical slice in your browser.</p>
-      <p className="campaign-status">{campaignDone?'🏆 Campaign complete — Stalingrad Holds':`Campaign progress: Mission ${unlocked} of 6 unlocked`} · Squad: Pvt. Volkov ★ Zorynka</p>
+      <p className="campaign-status">🔓 All 7 missions unlocked — play any mission, no progression needed{campaignDone?' · 🏆 Campaign complete — Stalingrad Holds':''} · Squad: Pvt. Volkov ★ Zorynka</p>
       {unlocked>1&&!campaignDone&&<button className="primary" onClick={()=>{setMissionId(unlocked);setScreen('briefing')}}>▶ Continue — Mission {unlocked}: {MISSIONS[unlocked-1].title}</button>}
       <button className="primary" onClick={()=>{setMissionId(1);setScreen('briefing')}}>▶ New Campaign</button>
-      <button onClick={()=>setScreen('missions')}>Mission Select</button>
+      <button className="primary" onClick={()=>setScreen('missions')}>🔓 Mission Select — All 7 Unlocked</button>
       <button onClick={()=>setScreen('settings')}>Settings</button>
       <button onClick={()=>setScreen('credits')}>Credits</button>
       <button onClick={()=>{window.location.pathname='/map-reference'}}>🗺 Volgograd Map Reference</button>
       <p className="note">Desktop keyboard + mouse recommended. Click a mission, then click the game to capture the mouse.</p></div>}
-    {screen==='missions'&&<div className="panel"><h2>Mission Select</h2><p className="note">All missions unlocked for testing.</p>
+    {screen==='missions'&&<div className="panel"><h2>🔓 Mission Select — All Unlocked</h2><p className="note">Every mission is open for testing, whatever your save progress. Click any card to play.</p>
       <div className="mission-grid">{MISSIONS.map(m=>{const pr=presentationFor(m.id);return <button key={m.id} className="mission-card" style={{borderTop:`3px solid ${pr.accent}`}} disabled={!isMissionPlayable(m.id,unlocked)} onClick={()=>{setMissionId(m.id);setScreen('briefing')}}>
-        <b>{m.id}. {m.title} {m.id===7?'★ slice':!isMissionPlayable(m.id,unlocked)?'🔒':(m.id<unlocked||(m.id===6&&campaignDone))?'✓':''}</b>
+        <b>{m.id}. {m.title} 🔓{m.id===7?' ★ slice':(m.id<unlocked||(m.id===6&&campaignDone))?' ✓':''}</b>
         <span>{pr.date} · {pr.location}</span><span>{pr.tagline}</span>
         <span className="note">{m.objectives.length} objectives · {m.objectives.reduce((a,o)=>a+o.enemies,0)} hostiles</span></button>})}</div>
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}

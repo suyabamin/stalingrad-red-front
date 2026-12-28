@@ -61,7 +61,8 @@ describe('phase15 save persistence', () => {
 describe('testing unlock', () => {
   it('all missions 1-7 playable regardless of save progress', () => {
     expect(ALL_MISSIONS_UNLOCKED_FOR_TESTING).toBe(true)
-    for (let id = 1; id <= 7; id++) expect(isMissionPlayable(id, 1)).toBe(true)
+    for (const unlocked of [1, 2, 3, 4, 5, 6])
+      for (let id = 1; id <= 7; id++) expect(isMissionPlayable(id, unlocked)).toBe(true)
     // progression tracking itself is preserved
     expect(completeMission(parseSave(null), 1).unlocked).toBe(2)
   })
