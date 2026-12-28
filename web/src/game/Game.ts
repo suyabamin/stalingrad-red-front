@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -255,7 +255,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,20,24,gp.baseTint,gp.normalScale*1.25,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',3,64,roadTint(),1.5,0.9))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -445,6 +445,56 @@ export class Game {
     grad.addColorStop(0,'rgba(12,10,8,0.62)'); grad.addColorStop(0.55,'rgba(12,10,8,0.34)'); grad.addColorStop(1,'rgba(12,10,8,0)')
     g.fillStyle=grad; g.fillRect(0,0,128,128)
     const t=new THREE.CanvasTexture(c); this.contactTex=t; return t }
+
+  // Phase51: LARGE visible wet street in spawn view. Glossy
+  // instanced puddles reflect env/sky, elongated additive streaks
+  // fake planar reflections of lamps/fires/buildings (no second
+  // render pass, UHD-safe), wet sheen band over the road, contact
+  // discs ground the vehicle footprints. 5 draw calls total.
+  private addWetStreet(rnd:()=>number){
+    const prof=phase51Profile(this.mission.theme,this.settings.quality)
+    if(!prof.wetSheen) return
+    const sheen=new THREE.Mesh(new THREE.PlaneGeometry(9.6,186),
+      new THREE.MeshStandardMaterial({color:prof.ice?0xaec6d2:0x39434c,roughness:0.22,metalness:0.08,
+        envMapIntensity:1.5,transparent:true,opacity:prof.sheenOpacity,depthWrite:false}))
+    sheen.rotation.x=-Math.PI/2; sheen.position.set(0,0.05,-45); sheen.receiveShadow=true; this.scene.add(sheen)
+    const m4=new THREE.Matrix4(), e=new THREE.Euler(), qt=new THREE.Quaternion(), pv=new THREE.Vector3(), sc=new THREE.Vector3()
+    const pud=new THREE.InstancedMesh(new THREE.CircleGeometry(1,20),
+      new THREE.MeshStandardMaterial({color:prof.ice?0xcfe2ea:0x5d7182,roughness:prof.puddleRoughness,metalness:0.12,
+        envMapIntensity:prof.puddleEnv,transparent:true,opacity:0.94,depthWrite:false}),prof.puddles)
+    const spots:{x:number;z:number;w:number}[]=[]
+    for(let i=0;i<prof.puddles;i++){
+      const x=(rnd()-0.5)*8.4, z=6-rnd()*88, w=1.1+rnd()*2.3
+      spots.push({x,z,w})
+      pv.set(x,0.06,z); e.set(-Math.PI/2,0,rnd()*Math.PI); qt.setFromEuler(e); sc.set(w,w*(0.45+rnd()*0.4),1)
+      m4.compose(pv,qt,sc); pud.setMatrixAt(i,m4) }
+    pud.instanceMatrix.needsUpdate=true; pud.renderOrder=2; this.scene.add(pud)
+    // reflection streaks: gradient-alpha planes stretched toward viewer
+    const c=document.createElement('canvas'); c.width=32; c.height=128
+    const g=c.getContext('2d')!; const grad=g.createLinearGradient(0,0,0,128)
+    grad.addColorStop(0,'rgba(255,255,255,0)'); grad.addColorStop(0.75,'rgba(255,255,255,0.85)'); grad.addColorStop(1,'rgba(255,255,255,0)')
+    g.fillStyle=grad; g.fillRect(0,0,32,128)
+    const side=g.createLinearGradient(0,0,32,0)
+    side.addColorStop(0,'rgba(0,0,0,1)'); side.addColorStop(0.5,'rgba(0,0,0,0)'); side.addColorStop(1,'rgba(0,0,0,1)')
+    g.globalCompositeOperation='destination-out'; g.fillStyle=side; g.fillRect(0,0,32,128)
+    const streakTex=new THREE.CanvasTexture(c)
+    for(const [color,parity] of [[0xffc98a,0],[0xbfd9e8,1]] as const){
+      const list=spots.filter((_,i)=>i%2===parity); if(!list.length) continue
+      const im=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),
+        new THREE.MeshBasicMaterial({map:streakTex,color,transparent:true,opacity:prof.streakOpacity,
+          blending:THREE.AdditiveBlending,depthWrite:false}),list.length)
+      list.forEach((sp,i)=>{ pv.set(sp.x,0.075,sp.z+sp.w*1.1); e.set(-Math.PI/2,0,0); qt.setFromEuler(e)
+        sc.set(sp.w*0.55,sp.w*3.2,1); m4.compose(pv,qt,sc); im.setMatrixAt(i,m4) })
+      im.instanceMatrix.needsUpdate=true; im.renderOrder=3; this.scene.add(im) }
+    // contact grounding under vehicle/prop footprints (soft shadow feel)
+    const feet:[number,number,number][]=[[-9.5,-52,7],[9.5,-66,7],[-10,-30,4],[10,-24,5],[-10.5,-44,4],[10.5,-80,4],[-10.5,-18,3],[10.5,-34,3],[-8,-8,2],[8,-26,2]]
+    const discs=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),
+      new THREE.MeshBasicMaterial({map:this.contactShadowTex(),transparent:true,opacity:0.9,depthWrite:false}),Math.min(prof.contactDiscs,feet.length))
+    feet.slice(0,prof.contactDiscs).forEach(([x,z,k],i)=>{
+      pv.set(x,0.045,z); e.set(-Math.PI/2,0,0); qt.setFromEuler(e); sc.set(k,k*0.8,1)
+      m4.compose(pv,qt,sc); discs.setMatrixAt(i,m4) })
+    discs.instanceMatrix.needsUpdate=true; discs.renderOrder=1; this.scene.add(discs)
+    console.log('PHASE51_WET',JSON.stringify(prof)) }
   private addGroundDepth(rnd:()=>number){
     const gp=groundProfile(this.mission.theme), gc=groundDetailCounts(this.settings.quality)
     const m4=new THREE.Matrix4(), e=new THREE.Euler(), qt=new THREE.Quaternion(), pv=new THREE.Vector3(), sc=new THREE.Vector3()

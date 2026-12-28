@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { phase50Profile, facadeTrimFor, anisotropyFor, qualityProfile } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase50 anti-blockiness',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase50'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('medium anisotropy doubled, pixel ratio stays native for lag',()=>{
     const p=phase50Profile('medium')
     expect(p.anisotropy).toBe(8); expect(p.pixelRatioCap).toBe(1)

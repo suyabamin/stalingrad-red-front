@@ -778,3 +778,18 @@ export function phase50Profile(quality:'low'|'medium'|'high'){
 export function facadeTrimFor(w:number,h:number,d:number,ry:number){
   return ry===0&&h>=5.5&&w>=5&&d>=2
 }
+
+/** Phase51 owner: details not visible. Large wet-street reflection
+ * layer in spawn view: glossy puddles (env reflection), elongated
+ * light streaks (planar-reflection look, no second render pass),
+ * wet asphalt sheen, contact grounding under vehicle footprints.
+ * Instanced = 4 draw calls total, Medium-safe on UHD 620. */
+export function phase51Profile(theme:string,quality:'low'|'medium'|'high'){
+  const snow=theme==='encirclement', interior=theme==='house'
+  const base=quality==='low'?12:quality==='medium'?26:40
+  return { puddles:interior?0:snow?Math.round(base*0.5):base,
+    streaks:interior?0:base, wetSheen:!interior, ice:snow,
+    puddleRoughness:0.05, puddleEnv:2.4, streakOpacity:quality==='low'?0.25:0.4,
+    sheenOpacity:snow?0.18:0.3, contactDiscs:interior?0:10,
+    drawCalls:interior?0:5, planarCamera:false }
+}
