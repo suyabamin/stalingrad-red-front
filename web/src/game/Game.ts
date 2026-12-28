@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic' }
@@ -42,7 +42,7 @@ export class Game {
   private aaGunState:AAGun={state:'idle',ammo:AA_MAG,heat:0}; private aaReloadT=0; private leadMarker?:THREE.Mesh; private aaSeat=new THREE.Vector3()
   private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Group; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
   private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchStart=performance.now(); private benchLoadMs=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
-  private snowPts?:THREE.Points; private dustPts?:THREE.Points; private rainLines?:THREE.LineSegments; private splashPts?:THREE.Points; private fogLayers:THREE.Mesh[]=[]; private envRT?:THREE.WebGLRenderTarget; private weatherT=0; private weatherCache?:ReturnType<typeof weatherProfile>; private fogT=0
+  private snowPts?:THREE.Points; private dustPts?:THREE.Points; private rainLines?:THREE.LineSegments; private splashPts?:THREE.Points; private fogLayers:THREE.Mesh[]=[]; private envRT?:THREE.WebGLRenderTarget; private weatherT=0; private weatherCache?:ReturnType<typeof weatherProfile>; private fogT=0; private adaptive=new AdaptiveController(); private sunLight?:THREE.DirectionalLight; private envBaseIntensity=0.65
   // Phase 18 combat overhaul state
   private allies:{group:THREE.Group;name:string;hp:number;shootCd:number;side:number;walkPhase:number;rifle:THREE.Group}[]=[]
   private squadHold=false
@@ -187,7 +187,7 @@ export class Game {
     sun.shadow.camera.left=-se; sun.shadow.camera.right=se; sun.shadow.camera.top=se; sun.shadow.camera.bottom=-se
     sun.shadow.camera.near=5; sun.shadow.camera.far=Math.round(se*2.4); const sp=shadowProfile(this.settings.quality); sun.shadow.bias=sp.bias; sun.shadow.normalBias=sp.normalBias; sun.shadow.radius=sp.radius // Phase30 shadow tuning
     sun.target.position.set(0,0,-45); this.scene.add(sun.target)
-    this.scene.add(sun); const rig=lightRig(m.theme,this.night); const cg=cinematicGrade(this.settings.grade,this.night); const hemiSky=cg.tealShadow>0?new THREE.Color(look.hemiSky).lerp(new THREE.Color(0x2e6d72),cg.tealShadow).getHex():look.hemiSky; this.scene.add(new THREE.HemisphereLight(hemiSky,look.hemiGround,look.hemiIntensity*rig.hemiScale)) // Phase43 teal shadows, warm sun = teal-orange
+    this.sunLight=sun; this.scene.add(sun); const rig=lightRig(m.theme,this.night); const cg=cinematicGrade(this.settings.grade,this.night); const hemiSky=cg.tealShadow>0?new THREE.Color(look.hemiSky).lerp(new THREE.Color(0x2e6d72),cg.tealShadow).getHex():look.hemiSky; this.scene.add(new THREE.HemisphereLight(hemiSky,look.hemiGround,look.hemiIntensity*rig.hemiScale)) // Phase43 teal shadows, warm sun = teal-orange
     // Phase29 bounce fill: shadow sides read as brick/concrete, not black
     const bounceFill=new THREE.DirectionalLight(look.hemiSky,rig.bounce) // Phase30 per-theme bounce
     bounceFill.position.set(-look.sunPos[0],30,-look.sunPos[2]+40); this.scene.add(bounceFill)
@@ -472,7 +472,7 @@ export class Game {
     const tex=new THREE.CanvasTexture(c); tex.mapping=THREE.EquirectangularReflectionMapping; tex.colorSpace=THREE.SRGBColorSpace
     const pmrem=new THREE.PMREMGenerator(this.renderer)
     this.envRT=pmrem.fromEquirectangular(tex); this.scene.environment=this.envRT.texture
-    ;(this.scene as unknown as {environmentIntensity:number}).environmentIntensity=ep.intensity
+    ;this.envBaseIntensity=ep.intensity; (this.scene as unknown as {environmentIntensity:number}).environmentIntensity=ep.intensity
     tex.dispose(); pmrem.dispose() }
   // Phase43 height fog: translucent ground-haze layers (scaled,
   // depthWrite off) over linear distance fog — documented
@@ -501,6 +501,19 @@ export class Game {
       const sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.BufferAttribute(sp,3))
       this.splashPts=new THREE.Points(sg,new THREE.PointsMaterial({color:0xd6e6f0,size:0.14,transparent:true,opacity:0.65,depthWrite:false}))
       this.splashPts.frustumCulled=false; this.scene.add(this.splashPts) } }
+  // Phase45: apply adaptive level at runtime (no realloc).
+  private applyAdaptive(level:AdaptiveLevel){
+    const ap=adaptiveProfile(this.settings.quality,level)
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio,ap.pixelRatioCap))
+    this.fogLayers.forEach((f,i)=>f.visible=i<ap.fogLayerCap)
+    if(this.rainLines){ const total=this.rainLines.geometry.getAttribute('position').count
+      this.rainLines.geometry.setDrawRange(0,Math.floor(total*ap.rainScale/2)*2) }
+    if(this.splashPts) this.splashPts.visible=ap.splashVisible
+    ;(this.scene as unknown as {environmentIntensity:number}).environmentIntensity=this.envBaseIntensity*ap.envScale
+    if(this.sunLight&&ap.shadowMap>0&&this.sunLight.shadow.mapSize.x!==ap.shadowMap){
+      this.sunLight.shadow.mapSize.set(ap.shadowMap,ap.shadowMap)
+      this.sunLight.shadow.map?.dispose(); this.sunLight.shadow.map=null }
+    console.log('ADAPTIVE',level,ap) }
   private updateWeather(dt:number){
     if(this.rainLines){ const arr=this.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute
       const wp=this.weatherCache??weatherProfile(this.mission.theme,this.settings.quality); const fall=wp.ash?2.2:13
@@ -2572,10 +2585,11 @@ export class Game {
         this.benchStats.mission=this.mission.id; this.benchStats.quality=this.settings.quality; this.benchStats.night=this.night; this.benchStats.loadMs=this.benchLoadMs;
         this.benchStats.heapMB=((performance as unknown as {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize??0)/1048576;
         try{ const gl=this.renderer.getContext(); const ext=gl.getExtension('WEBGL_debug_renderer_info'); this.benchStats.renderer=ext?String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)):'' }catch{ this.benchStats.renderer='' }
-        this.benchStats.geometries=this.renderer.info.memory.geometries; this.benchStats.textures=this.renderer.info.memory.textures; this.benchStats.programs=this.renderer.info.programs?.length??0
+        this.benchStats.adaptiveLevel=this.adaptive.level; this.benchStats.adaptiveChanges=this.adaptive.changes; this.benchStats.geometries=this.renderer.info.memory.geometries; this.benchStats.textures=this.renderer.info.memory.textures; this.benchStats.programs=this.renderer.info.programs?.length??0
         const sum=this.benchStats.summary(); (window as unknown as {__bench:unknown}).__bench=sum; document.title='BENCH '+JSON.stringify(sum); console.log('BENCH',JSON.stringify(sum)) } }
     this.frames++; this.fpsT+=rawDt // Phase15/16: HUD FPS from real frame time, not capped dt
     if(this.fpsT>=0.5){ this.fps=Math.round(this.frames/this.fpsT); this.frames=0; this.fpsT=0 }
+    if(!this.paused&&this.physicsReady){ const nl=this.adaptive.update(rawDt*1000,rawDt); if(nl!==null) this.applyAdaptive(nl) } // Phase45 hysteresis scaling
     if(!this.paused&&!this.finished&&this.physicsReady){
       this.updatePlayer(dt); this.updateEnemies(dt); this.updateAllies(dt); this.updateAircraft(dt); this.updateVfx(dt); this.updateObjective()
       this.marker.rotation.y+=dt*1.4

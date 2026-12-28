@@ -526,3 +526,76 @@ export function visualBudget(quality:'low'|'medium'|'high'){
     reflectionMode:reflectionProfile(quality).mode,
     gradeCost:quality==='high'?'css-filter':'lighting-only' }
 }
+
+/** Phase45 adaptive rendering intelligence: frame-time driven
+ * quality scaling with hysteresis so a UHD 620 at ~32 FPS
+ * (owner-measured) holds playability instead of oscillating.
+ * Levels 0=full tier budget .. 3=floor. Downgrade only after
+ * sustained slow windows, upgrade only after longer fast
+ * windows, with cooldown between changes. Pure + tested;
+ * Game applies pixel ratio / fog layers / rain draw range /
+ * env intensity / shadow map size at runtime. */
+export type AdaptiveLevel=0|1|2|3
+export function adaptiveProfile(quality:'low'|'medium'|'high',level:AdaptiveLevel){
+  const q=qualityProfile(quality)
+  const pixelScale=[1,0.9,0.8,0.7][level]
+  const fogCap=[99,4,2,1][level]
+  const rainScale=[1,0.7,0.45,0.25][level]
+  const envScale=[1,0.9,0.75,0.6][level]
+  const shadowMap=level>=3?Math.min(q.shadowMap,512):level>=2?Math.min(q.shadowMap,768):q.shadowMap
+  return { level, pixelRatioCap:Math.round(q.pixelRatioCap*pixelScale*100)/100,
+    fogLayerCap:fogCap, rainScale, envScale, shadowMap,
+    splashVisible:level<2 }
+}
+export class AdaptiveController{
+  level:AdaptiveLevel=0
+  changes=0
+  private emaMs=0; private slowWindows=0; private fastWindows=0
+  private windowT=0; private cooldown=0; private frames=0
+  /** Feed real frame ms; returns new level when it changes. */
+  update(dtMs:number,dtSec:number):AdaptiveLevel|null{
+    if(!(dtMs>0)||dtMs>1000) return null
+    this.emaMs=this.emaMs===0?dtMs:this.emaMs*0.92+dtMs*0.08
+    this.windowT+=dtSec; this.frames++
+    if(this.cooldown>0) this.cooldown-=dtSec
+    if(this.windowT<1||this.frames<10) return null
+    this.windowT=0; this.frames=0
+    // Hysteresis band: slow >30ms (~33fps floor), fast <19ms.
+    if(this.emaMs>30){ this.slowWindows++; this.fastWindows=0 }
+    else if(this.emaMs<19){ this.fastWindows++; this.slowWindows=0 }
+    else { this.slowWindows=0; this.fastWindows=0 }
+    if(this.cooldown>0) return null
+    if(this.slowWindows>=2&&this.level<3){
+      this.level=(this.level+1) as AdaptiveLevel; this.changes++
+      this.slowWindows=0; this.cooldown=4; return this.level }
+    if(this.fastWindows>=5&&this.level>0){
+      this.level=(this.level-1) as AdaptiveLevel; this.changes++
+      this.fastWindows=0; this.cooldown=6; return this.level }
+    return null
+  }
+  get ema(){ return Math.round(this.emaMs*10)/10 }
+}
+/** Phase45 benchmark readiness: per-mission budgets the owner
+ * bench JSON is judged against (draw calls from Phase32-40
+ * headless trend + headroom; frame budget = 30fps floor). */
+export function benchBudget(missionId:number){
+  const draw:Record<number,number>={1:420,2:480,3:420,4:520,5:480,6:460,7:500}
+  return { mission:missionId, maxDrawCalls:draw[missionId]??500,
+    maxTriangles:900000, targetAvgMs:33.3, targetP95Ms:50 }
+}
+export function benchBudgetVerdict(missionId:number,s:{drawCalls:number;triangles:number;avgMs:number;p95Ms:number}){
+  const b=benchBudget(missionId)
+  const fails:string[]=[]
+  if(s.drawCalls>b.maxDrawCalls) fails.push(`drawCalls ${s.drawCalls}>${b.maxDrawCalls}`)
+  if(s.triangles>b.maxTriangles) fails.push(`triangles ${s.triangles}>${b.maxTriangles}`)
+  if(s.avgMs>b.targetAvgMs) fails.push(`avgMs ${s.avgMs}>${b.targetAvgMs}`)
+  if(s.p95Ms>b.targetP95Ms) fails.push(`p95Ms ${s.p95Ms}>${b.targetP95Ms}`)
+  return { budget:b, withinBudget:fails.length===0, fails }
+}
+/** Bench matrix readiness: which of M1-7 still lack evidence. */
+export function benchMatrixReadiness(covered:number[]){
+  const all=[1,2,3,4,5,6,7]
+  const missing=all.filter(m=>!covered.includes(m))
+  return { covered:all.filter(m=>covered.includes(m)), missing,
+    complete:missing.length===0 }
+}

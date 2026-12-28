@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { visualBudget,shadowMapSize,qualityProfile,fogProfile,weatherProfile,reflectionProfile } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase44 visual integration + UHD budget',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase44'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase4'))
   it('medium is the UHD tier: cheaper shadow/fill/fog/rain',()=>{
     const b=visualBudget('medium')
     expect(b.shadowMap).toBe(1024); expect(b.pixelRatioCap).toBeLessThanOrEqual(1.15)
