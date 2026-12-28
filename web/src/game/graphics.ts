@@ -211,9 +211,13 @@ export const COLOR_GRADES:Record<string,ColorGrade>={
 export function gradeFor(theme:string,night:boolean,quality:'low'|'medium'|'high'):ColorGrade{
   const g=COLOR_GRADES[theme]??COLOR_GRADES.streets
   if(quality==='low') return {saturation:1,contrast:1,warmth:0,brightness:1}
-  return night
+  // Phase47: CSS grade stacks on cinematic lighting grade; cap the
+  // combined saturation/contrast so blacks/uniforms are not crushed.
+  const cap=(x:ColorGrade):ColorGrade=>quality==='high'
+    ? {...x,saturation:Math.min(1.18,x.saturation),contrast:Math.min(1.08,x.contrast)}:x
+  return cap(night
     ? {saturation:Math.min(1.3,g.saturation+0.05),contrast:g.contrast+0.04,warmth:Math.max(0,g.warmth-0.05),brightness:g.brightness+0.02}
-    : g
+    : g)
 }
 export function gradeFilter(theme:string,night:boolean,quality:'low'|'medium'|'high'){
   const g=gradeFor(theme,night,quality)
@@ -254,7 +258,7 @@ export function glowOpacity(night:boolean){ return night?0.92:0.28 }
 export function materialProfile(rough:number){
   const r=Math.min(1,Math.max(0.05,rough))
   return {
-    metalness: r<0.45?0.55:r<0.6?0.35:0.02,
+    metalness: r<0.45?0.35:r<0.6?0.18:0.02, // Phase47: plain smooth != bare metal
     envMapIntensity: Math.round((1.05-r*0.62)*100)/100,
     bumpScale: Math.round((0.25+r*0.75)*100)/100,
   }
@@ -479,19 +483,19 @@ export function pbrProfile(kind:PbrKind){
 }
 export function envProfile(quality:'low'|'medium'|'high',night:boolean){
   return { resolution:quality==='high'?512:quality==='medium'?256:128,
-    intensity:night?0.35:quality==='low'?0.45:0.65 }
+    intensity:night?0.45:quality==='low'?0.45:0.65 } // Phase47 night env lift
 }
 export function reflectionProfile(quality:'low'|'medium'|'high'){
   // Planar camera only justified on high; medium/low use the
   // documented env-mapped puddle fallback (no extra render pass).
   return quality==='high'
-    ? { mode:'planar-fallback' as const,resolution:512,puddleEnv:1.7,puddleOpacity:0.9 }
+    ? { mode:'env-fallback-hd' as const,resolution:512,puddleEnv:1.7,puddleOpacity:0.9 }
     : quality==='medium'
       ? { mode:'env-fallback' as const,resolution:256,puddleEnv:1.45,puddleOpacity:0.86 }
       : { mode:'env-fallback' as const,resolution:0,puddleEnv:1.1,puddleOpacity:0.8 }
 }
 export function fogProfile(theme:string,quality:'low'|'medium'|'high',night:boolean){
-  const base:Record<string,number>={river:0.16,streets:0.1,house:0.07,factory:0.15,encirclement:0.12,final:0.11,pavlov:0.1}
+  const base:Record<string,number>={river:0.16,streets:0.1,house:0.04,factory:0.15,encirclement:0.12,final:0.11,pavlov:0.1}
   const density=(base[theme]??0.1)*(night?1.25:1)
   return { layers:quality==='high'?7:quality==='medium'?3:2,
     opacity:Math.round(density*100)/100, height:2.6 }
@@ -654,4 +658,85 @@ export function benchMatrixReadiness(covered:number[]){
   const missing=all.filter(m=>!covered.includes(m))
   return { covered:all.filter(m=>covered.includes(m)), missing,
     complete:missing.length===0 }
+}
+
+/** Phase47 campaign-wide visual consistency + adaptive acceptance.
+ * One profile per mission/theme/quality/night aggregating every
+ * visual system, an audit that fails on inconsistency (exposure
+ * drift, crushed grade, interior rain/fog, plastic PBR, floor
+ * breach), the Auto/Full/Balanced/Performance acceptance matrix,
+ * and bench regression comparison (Phase46 vs 47 same conditions).
+ * Pure + tested; Game records the profile fields in BENCH JSON. */
+export const CAMPAIGN_THEMES=['river','streets','house','factory','encirclement','final'] as const
+export type AdaptiveMode='auto'|'full'|'balanced'|'performance'
+export function adaptiveModeLevel(mode:AdaptiveMode|undefined):AdaptiveLevel|null{
+  return mode==='full'?0:mode==='balanced'?1:mode==='performance'?3:null }
+export function adaptiveMatrix(quality:'low'|'medium'|'high'){
+  return (['auto','full','balanced','performance'] as AdaptiveMode[]).map(mode=>{
+    const level=adaptiveModeLevel(mode)
+    return { mode, manual:level!==null, lockedLevel:level,
+      profile:adaptiveProfile(quality,level??0),
+      floorRespected:level===null
+        ? ([0,1,2,3] as AdaptiveLevel[]).every(l=>respectsVisualFloor(quality,l))
+        : respectsVisualFloor(quality,level) } })
+}
+export function missionVisualProfile(theme:string,quality:'low'|'medium'|'high',
+  night:boolean,gradeMode:'neutral'|'cinematic'|undefined){
+  const look=lookForMode(theme,night)
+  return { theme, quality, night,
+    exposure:look.exposure, sunIntensity:look.sunIntensity,
+    hemiIntensity:look.hemiIntensity, fogNear:look.fogNear, fogFar:look.fogFar,
+    ground:groundProfile(theme), fog:fogProfile(theme,quality,night),
+    weather:weatherProfile(theme,quality), env:envProfile(quality,night),
+    reflection:reflectionProfile(quality), grade:gradeFor(theme,night,quality),
+    cinematic:cinematicGrade(gradeMode,night), budget:visualBudget(quality) }
+}
+export function visualConsistencyAudit():string[]{
+  const issues:string[]=[]
+  for(const theme of [...CAMPAIGN_THEMES,'pavlov'])
+    for(const quality of ['low','medium','high'] as const)
+      for(const night of [false,true]){
+        const p=missionVisualProfile(theme,quality,night,'cinematic')
+        const at=`${theme}/${quality}/${night?'night':'day'}`
+        if(p.exposure<1.05||p.exposure>1.25) issues.push(`${at} exposure ${p.exposure}`)
+        if(p.fogFar<=p.fogNear+100) issues.push(`${at} fog range too short`)
+        if(p.grade.saturation>1.3||p.grade.contrast>1.16) issues.push(`${at} grade crush`)
+        if(quality==='high'&&(p.grade.saturation>1.18||p.grade.contrast>1.08))
+          issues.push(`${at} double-grade not capped`)
+        if(theme==='house'&&p.weather.rain>0) issues.push(`${at} interior rain`)
+        if(theme==='house'&&p.fog.opacity>0.06) issues.push(`${at} interior fog ${p.fog.opacity}`)
+        if(theme==='encirclement'&&p.weather.rain>0) issues.push(`${at} snow theme rain`)
+        if(p.env.intensity<0.4||p.env.intensity>0.75) issues.push(`${at} env intensity ${p.env.intensity}`)
+        if(p.reflection.puddleEnv<=0) issues.push(`${at} puddle reflection dead`)
+      }
+  // PBR sanity: rubber/concrete/brick non-metal, glass/wet reflective,
+  // armor never chrome, paint never plastic-mirror.
+  if(pbrProfile('rubber').metalness!==0) issues.push('rubber metallic')
+  if(pbrProfile('concrete').metalness!==0||pbrProfile('brick').metalness!==0)
+    issues.push('masonry metallic')
+  if(pbrProfile('glass').envMapIntensity<=pbrProfile('paint').envMapIntensity)
+    issues.push('glass not more reflective than paint')
+  if(pbrProfile('armor').roughness<0.45) issues.push('armor chrome')
+  if(pbrProfile('paint').roughness<0.3) issues.push('paint plastic-mirror')
+  if(materialProfile(0.4).metalness>0.4) issues.push('plain smooth material over-metallic')
+  for(const quality of ['low','medium','high'] as const)
+    for(const row of adaptiveMatrix(quality))
+      if(!row.floorRespected) issues.push(`${quality}/${row.mode} visual floor breach`)
+  return issues
+}
+/** Bench regression: same mission/quality, Phase46 baseline vs new.
+ * Frame regression >10% or draw-call growth >5% is flagged; the
+ * adaptive level used is reported, never hidden behind a PASS. */
+export function benchRegression(
+  before:{avgMs:number;p95Ms:number;drawCalls:number;triangles:number},
+  after:{avgMs:number;p95Ms:number;drawCalls:number;triangles:number;adaptiveLevel:number}){
+  const pct=(a:number,b:number)=>a>0?Math.round((b-a)/a*1000)/10:0
+  const d={ avgMsPct:pct(before.avgMs,after.avgMs), p95MsPct:pct(before.p95Ms,after.p95Ms),
+    drawCallsPct:pct(before.drawCalls,after.drawCalls),
+    trianglesPct:pct(before.triangles,after.triangles) }
+  const flags:string[]=[]
+  if(d.avgMsPct>10) flags.push(`avgMs +${d.avgMsPct}%`)
+  if(d.p95MsPct>10) flags.push(`p95Ms +${d.p95MsPct}%`)
+  if(d.drawCallsPct>5) flags.push(`drawCalls +${d.drawCallsPct}%`)
+  return { ...d, adaptiveLevel:after.adaptiveLevel, regressed:flags.length>0, flags }
 }

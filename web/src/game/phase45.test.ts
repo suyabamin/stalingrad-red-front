@@ -5,7 +5,7 @@ const feed=(c:AdaptiveController,ms:number,sec:number)=>{
   let out=null; const steps=Math.round(sec*60)
   for(let i=0;i<steps;i++){ const r=c.update(ms,1/60); if(r!==null) out=r } return out }
 describe('phase45 adaptive rendering intelligence',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase46'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase47'))
   it('sustained slow frames downgrade, hysteresis prevents flap',()=>{
     const c=new AdaptiveController()
     expect(feed(c,40,1.2)).toBeNull() // one slow window not enough

@@ -6,7 +6,7 @@ const feed=(c:AdaptiveController,ms:number,sec:number)=>{
   let out=null; const steps=Math.round(sec*60)
   for(let i=0;i<steps;i++){ const r=c.update(ms,1/60); if(r!==null) out=r } return out }
 describe('phase46 adaptive reliability',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase46'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase47'))
   it('manual override priority: auto never overrides owner lock',()=>{
     const c=new AdaptiveController()
     expect(c.setManual(0)).toBeNull() // already 0, locks

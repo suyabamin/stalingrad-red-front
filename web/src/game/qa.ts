@@ -99,6 +99,13 @@ export class FrameStats {
   adaptiveChanges = 0
   adaptiveReversals = 0 // Phase46 oscillation evidence
   adaptiveManual = false
+  adaptiveMode = 'auto' // Phase47 acceptance matrix fields
+  grade = ''
+  pixelRatio = 0
+  shadowMap = 0
+  fogLayers = 0
+  rainCount = 0
+  reflectionMode = ''
   push(dtMs: number) { if (dtMs > 0 && dtMs < 5000) this.samples.push(dtMs) }
   get frames() { return this.samples.length }
   summary() {
@@ -123,6 +130,9 @@ export class FrameStats {
       renderer: this.renderer,
       adaptiveLevel: this.adaptiveLevel, adaptiveChanges: this.adaptiveChanges,
       adaptiveReversals: this.adaptiveReversals, adaptiveManual: this.adaptiveManual,
+      adaptiveMode: this.adaptiveMode, grade: this.grade, pixelRatio: this.pixelRatio,
+      shadowMap: this.shadowMap, fogLayers: this.fogLayers, rainCount: this.rainCount,
+      reflectionMode: this.reflectionMode,
       reliability: benchReliability({frames:s.length,avgMs:avg,p95Ms:p95,p99Ms:p99,drawCalls:this.drawCalls}),
       ...benchBudgetVerdict(this.mission,{drawCalls:this.drawCalls,triangles:this.triangles,avgMs:+avg.toFixed(2),p95Ms:+p95.toFixed(2)}),
       // acceptance gate: real frames captured + merge lost no geometry
