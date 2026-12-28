@@ -160,10 +160,10 @@ export function architectureFor(theme:string){ return ARCHITECTURE[theme]??ARCHI
  * readable moonlit derivation of each mission look, not black. */
 export function qualityProfile(quality:'low'|'medium'|'high'){
   return quality==='high'
-    ? { pixelRatioCap:1.25, shadowMap:2048, particleScale:1, anisotropy:8, mergeBand:96, searchlights:2 }
+    ? { pixelRatioCap:1.25, shadowMap:2048, particleScale:1, anisotropy:16, mergeBand:96, searchlights:2 }
     : quality==='medium'
-      ? { pixelRatioCap:1, shadowMap:1024, particleScale:0.5, anisotropy:4, mergeBand:128, searchlights:1 }
-      : { pixelRatioCap:0.85, shadowMap:0, particleScale:0.3, anisotropy:2, mergeBand:128, searchlights:0 }
+      ? { pixelRatioCap:1, shadowMap:1024, particleScale:0.5, anisotropy:8, mergeBand:128, searchlights:1 }
+      : { pixelRatioCap:0.85, shadowMap:0, particleScale:0.3, anisotropy:4, mergeBand:128, searchlights:0 }
 }
 /** Small/distant decor should not pay shadow-map cost. Large
  * structures, vehicles and characters keep casting. */
@@ -757,4 +757,24 @@ export function phase49Profile(quality:'low'|'medium'|'high'){
     fogLayers:fogProfile('streets',quality,false).layers,
     rainMax:weatherProfile('river',quality).rain,
     sunBoost:1.12, hemiScale:0.86, sandbagWall:true }
+}
+
+/** Phase50 anti-blockiness root causes (owner: blocky, no upgrade):
+ * (1) Medium anisotropy 4 blurred ground/walls at grazing angles;
+ * (2) 256px grunge stretched over whole facades; (3) flat box
+ * silhouettes with no plinth/cornice/pilaster depth; (4) texture
+ * filtering left implicit. Fixes are cheap on UHD 620: anisotropy
+ * 8, 512 grunge, explicit trilinear mipmaps, merged facade trim.
+ * Pixel ratio stays 1.0 Medium (lag complaint) — sharpness comes
+ * from filtering/materials/geometry, not more pixels. */
+export function phase50Profile(quality:'low'|'medium'|'high'){
+  const q=qualityProfile(quality)
+  return { anisotropy:q.anisotropy, pixelRatioCap:q.pixelRatioCap,
+    grungeSize:512, grungeRepeat:3, trilinearMipmaps:true,
+    facadeTrim:quality!=='low', antialias:quality!=='low',
+    srgbOutput:true, longFrameMs:50 }
+}
+/** Facade trim eligibility: big flat walls get depth detail. */
+export function facadeTrimFor(w:number,h:number,d:number,ry:number){
+  return ry===0&&h>=5.5&&w>=5&&d>=2
 }

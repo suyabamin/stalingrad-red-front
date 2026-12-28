@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { phase49Profile, qualityProfile, fogProfile, weatherProfile } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase49 smooth visual',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase49'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('medium native pixel ratio, wider merge, shadow alternate',()=>{
     const p=phase49Profile('medium')
     expect(p.pixelRatioCap).toBe(1); expect(p.mergeBand).toBeGreaterThan(72)

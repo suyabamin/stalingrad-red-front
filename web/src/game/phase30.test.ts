@@ -10,8 +10,8 @@ describe('phase30 graphics refinement', () => {
     expect(materialProfile(2).envMapIntensity).toBeGreaterThan(0)
   })
   it('anisotropy follows tier and hardware cap', () => {
-    expect(anisotropyFor('low', 16)).toBe(2)
-    expect(anisotropyFor('medium', 16)).toBe(4)
+    expect(anisotropyFor('low', 16)).toBe(4)
+    expect(anisotropyFor('medium', 16)).toBe(8)
     expect(anisotropyFor('high', 4)).toBe(4)
     expect(anisotropyFor('high', 0)).toBe(1)
   })

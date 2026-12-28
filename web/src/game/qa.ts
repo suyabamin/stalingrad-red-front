@@ -121,7 +121,7 @@ export class FrameStats {
       avgMs: +avg.toFixed(2), p50Ms: +p50.toFixed(2), p95Ms: +p95.toFixed(2), p99Ms: +p99.toFixed(2),
       avgFps: avg ? +(1000 / avg).toFixed(1) : 0,
       medianFps: +fpct(0.5).toFixed(1), p5Fps: +fpct(0.05).toFixed(1), p1Fps: +fpct(0.01).toFixed(1),
-      onePercentLowFps: p99 ? +(1000 / p99).toFixed(1) : 0,
+      onePercentLowFps: p99 ? +(1000 / p99).toFixed(1) : 0, longFrames50: s.filter(ms=>ms>50).length,
       drawCalls: this.drawCalls, triangles: this.triangles,
       geometries: this.geometries, textures: this.textures, programs: this.programs,
       mergeOk: this.mergeOk, meshesBefore: this.meshesBefore, meshesAfter: this.meshesAfter,

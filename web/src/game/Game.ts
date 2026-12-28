@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -86,7 +86,7 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, qualityProfile(settings.quality).pixelRatioCap)) // Phase28 tier cost
     this.renderer.shadowMap.enabled=settings.quality!=='low'
     this.renderer.shadowMap.type=THREE.PCFSoftShadowMap
-    this.renderer.toneMapping=THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure=lookForMode(MISSIONS[missionId-1].theme,this.night).exposure // Phase22 per-mission exposure
+    this.renderer.outputColorSpace=THREE.SRGBColorSpace; this.renderer.toneMapping=THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure=lookForMode(MISSIONS[missionId-1].theme,this.night).exposure // Phase22 per-mission exposure
     container.appendChild(this.renderer.domElement)
     if(settings.quality==='high'&&settings.grade!=='neutral') this.renderer.domElement.style.filter=gradeFilter(MISSIONS[missionId-1].theme,this.night,settings.quality) // Phase42/43 CSS grade high only (UHD 620), configurable
     this.camera=new THREE.PerspectiveCamera(settings.fov??75,innerWidth/innerHeight,0.08,400)
@@ -139,14 +139,14 @@ export class Game {
   // Phase24: shared procedural grunge (original, generated) multiplied
   // into plain materials so flat colour boxes read as worn surfaces.
   private grunge(){ if(this.grungeTex) return this.grungeTex
-    const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d')!
-    g.fillStyle='#e8e4dc'; g.fillRect(0,0,256,256)
+    const c=document.createElement('canvas'); c.width=c.height=512; const g=c.getContext('2d')!
+    g.fillStyle='#e8e4dc'; g.fillRect(0,0,512,512)
     let seed=12345; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647 }
-    for(let i=0;i<2600;i++){ const v=175+Math.floor(rnd()*70); g.fillStyle=`rgb(${v},${v-6},${v-16})`
-      g.fillRect(rnd()*256,rnd()*256,1+rnd()*5,1+rnd()*3) }
-    for(let i=0;i<90;i++){ const v=120+Math.floor(rnd()*60); g.fillStyle=`rgba(${v},${v-10},${v-24},0.5)`
-      g.beginPath(); g.ellipse(rnd()*256,rnd()*256,4+rnd()*22,3+rnd()*12,rnd()*3,0,7); g.fill() }
-    const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(2,2)
+    for(let i=0;i<9000;i++){ const v=175+Math.floor(rnd()*70); g.fillStyle=`rgb(${v},${v-6},${v-16})`
+      g.fillRect(rnd()*512,rnd()*512,1+rnd()*4,1+rnd()*2) }
+    for(let i=0;i<160;i++){ const v=120+Math.floor(rnd()*60); g.fillStyle=`rgba(${v},${v-10},${v-24},0.5)`
+      g.beginPath(); g.ellipse(rnd()*512,rnd()*512,4+rnd()*30,3+rnd()*16,rnd()*3,0,7); g.fill() }
+    const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(3,3); t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter
     t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=anisotropyFor(this.settings.quality,this.renderer.capabilities.getMaxAnisotropy())
     this.grungeTex=t; return t }
   private mat(color:number,rough=0.95){ const key=`${color}|${rough}`; const hit=this.matCache.get(key); if(hit) return hit
@@ -157,7 +157,7 @@ export class Game {
   private texMat(name:string,rx=2,ry=2,tint=0xffffff,normalScale=1.05,roughness=0.94){
     const key=`${name}|${rx}|${ry}|${tint}|${normalScale}|${roughness}`; const hit=this.texCache.get(key); if(hit) return hit
     const load=(suffix:string,srgb:boolean)=>{ const t=new THREE.TextureLoader().load(`assets/textures/${name}_${suffix}_512.jpg`)
-      t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.anisotropy=anisotropyFor(this.settings.quality,this.renderer.capabilities.getMaxAnisotropy())
+      t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter; t.anisotropy=anisotropyFor(this.settings.quality,this.renderer.capabilities.getMaxAnisotropy())
       if(srgb) t.colorSpace=THREE.SRGBColorSpace; return t }
     const m=new THREE.MeshStandardMaterial({map:load('diff',true),normalMap:load('nor_gl',false),normalScale:new THREE.Vector2(normalScale,normalScale),color:tint,roughness,metalness:0.0,envMapIntensity:materialProfile(roughness).envMapIntensity})
     this.texCache.set(key,m); return m }
@@ -168,6 +168,10 @@ export class Game {
       const m=new THREE.Mesh(new THREE.BoxGeometry(0.01,0.01,0.01),this.mat(color)); m.visible=false; this.scene.add(m); return m } // old flat cap replaced by plank
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matOverride??this.mat(color))
     m.position.set(x,y,z); m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true; this.scene.add(m); this.solids.push(m); this.staticBoxes.push(m)
+    if(phase50Profile(this.settings.quality).facadeTrim&&facadeTrimFor(w,h,d,ry)){ // Phase50 plinth/cornice/pilasters break flat silhouette, merged static, no collider change
+      const dark=this.mat(0x4a4038,0.98), trim=(tx:number,ty:number,tz:number,tw:number,th:number,td:number)=>{ const t=new THREE.Mesh(new THREE.BoxGeometry(tw,th,td),dark); t.position.set(tx,ty,tz); t.receiveShadow=true; this.scene.add(t); this.staticBoxes.push(t) }
+      trim(x,y-h/2+0.45,z,w+0.24,0.9,d+0.24); trim(x,y+h/2-0.28,z,w+0.3,0.55,d+0.3)
+      const n=Math.max(2,Math.floor(w/3)); for(let i=0;i<=n;i++) trim(x-w/2+(w/n)*i,y,z+d/2+0.09,0.42,h-1.2,0.18) }
     if(collide&&ry===0) this.colliders.push({min:new THREE.Vector3(x-w/2,y-h/2,z-d/2),max:new THREE.Vector3(x+w/2,y+h/2,z+d/2)})
     return m }
 
