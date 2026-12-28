@@ -162,7 +162,7 @@ export function qualityProfile(quality:'low'|'medium'|'high'){
   return quality==='high'
     ? { pixelRatioCap:1.25, shadowMap:2048, particleScale:1, anisotropy:16, mergeBand:96, searchlights:2 }
     : quality==='medium'
-      ? { pixelRatioCap:1, shadowMap:1024, particleScale:0.5, anisotropy:8, mergeBand:128, searchlights:1 }
+      ? { pixelRatioCap:1, shadowMap:1024, particleScale:0.5, anisotropy:8, mergeBand:192, searchlights:1 }
       : { pixelRatioCap:0.85, shadowMap:0, particleScale:0.3, anisotropy:4, mergeBand:128, searchlights:0 }
 }
 /** Small/distant decor should not pay shadow-map cost. Large
@@ -894,4 +894,14 @@ export function phase59Profile(quality:'low'|'medium'|'high'){
 export function phase60Profile(theme:string,quality:'low'|'medium'|'high'){
   return { skyline:quality==='low'?14:26, chimneys:theme==='factory'?6:3,
     towers:2, depthZ:-112 }
+}
+
+/** Phase61 smoothness budget for phases51-60 detail: everything
+ * instanced/merged, added draw calls bounded, Medium pixel native,
+ * merge band widened to 192 for fewer static batches. */
+export function phase61Profile(theme:string,quality:'low'|'medium'|'high'){
+  const added=phase51Profile(theme,quality).drawCalls+phase55Profile(theme,quality).drawCalls+8
+  return { addedDrawCalls:added, mergeBand:qualityProfile(quality).mergeBand,
+    pixelRatioCap:qualityProfile(quality).pixelRatioCap,
+    shadowMap:qualityProfile(quality).shadowMap, adaptiveDegradesDetailFirst:true }
 }
