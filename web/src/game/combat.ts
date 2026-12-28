@@ -156,11 +156,11 @@ export function steerWaypoint(from:Vec3,to:Vec3,boxes:Box3Like[],side=1):Vec3{
 export interface WeaponFeel { hip:[number,number,number]; ads:[number,number,number];
   recoilKick:number; recoilSide:number; recover:number; sway:number; bob:number; switchTime:number }
 export const WEAPON_FEEL:Record<string,WeaponFeel>={
-  mosin:{ hip:[0.2,-0.2,-0.5], ads:[0,-0.115,-0.42], recoilKick:1.0, recoilSide:0.25, recover:5.2, sway:0.6, bob:0.7, switchTime:0.55 },
-  ppsh:{ hip:[0.19,-0.19,-0.48], ads:[0,-0.125,-0.4], recoilKick:0.34, recoilSide:0.5, recover:9, sway:1, bob:1, switchTime:0.42 },
-  mp40:{ hip:[0.18,-0.18,-0.46], ads:[0,-0.12,-0.4], recoilKick:0.3, recoilSide:0.42, recover:10, sway:1.05, bob:1.05, switchTime:0.4 },
-  tt33:{ hip:[0.16,-0.16,-0.42], ads:[0,-0.105,-0.36], recoilKick:0.55, recoilSide:0.35, recover:8, sway:1.15, bob:1.15, switchTime:0.34 },
-  c96:{ hip:[0.16,-0.16,-0.43], ads:[0,-0.108,-0.37], recoilKick:0.48, recoilSide:0.3, recover:8.5, sway:1.1, bob:1.1, switchTime:0.36 },
+  mosin:{ hip:[0.17,-0.145,-0.48], ads:[0,-0.115,-0.42], recoilKick:1.0, recoilSide:0.25, recover:5.2, sway:0.6, bob:0.7, switchTime:0.55 },
+  ppsh:{ hip:[0.16,-0.14,-0.46], ads:[0,-0.125,-0.4], recoilKick:0.34, recoilSide:0.5, recover:9, sway:1, bob:1, switchTime:0.42 },
+  mp40:{ hip:[0.15,-0.135,-0.44], ads:[0,-0.12,-0.4], recoilKick:0.3, recoilSide:0.42, recover:10, sway:1.05, bob:1.05, switchTime:0.4 },
+  tt33:{ hip:[0.14,-0.12,-0.4], ads:[0,-0.105,-0.36], recoilKick:0.55, recoilSide:0.35, recover:8, sway:1.15, bob:1.15, switchTime:0.34 },
+  c96:{ hip:[0.14,-0.12,-0.41], ads:[0,-0.108,-0.37], recoilKick:0.48, recoilSide:0.3, recover:8.5, sway:1.1, bob:1.1, switchTime:0.36 },
 }
 /** Recoil spring: impulse on shot, exponential recovery. Returns offset. */
 export function stepRecoil(offset:number,vel:number,dt:number,recover:number){

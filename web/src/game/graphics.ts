@@ -76,19 +76,19 @@ export interface GroundProfile{
 }
 export function groundProfile(theme:string):GroundProfile{
   const P:Record<string,GroundProfile>={
-    river:{base:'burned_ground_01',baseTint:0x4e4032,normalScale:1.35,roughness:0.82,relief:0.55,
+    river:{base:'burned_ground_01',baseTint:0x9a8468,normalScale:1.35,roughness:0.82,relief:0.55,
       patches:[{kind:'mud',count:46},{kind:'rubble',count:34},{kind:'ash',count:18}]},
-    streets:{base:'rubble',baseTint:0x5a4a38,normalScale:1.3,roughness:0.95,relief:0.35,
+    streets:{base:'rubble',baseTint:0xa89074,normalScale:1.3,roughness:0.95,relief:0.35,
       patches:[{kind:'concrete',count:64},{kind:'rubble',count:44},{kind:'ash',count:22},{kind:'mud',count:14}]},
-    house:{base:'rubble',baseTint:0x4c3e2e,normalScale:1.25,roughness:0.96,relief:0.18,
+    house:{base:'rubble',baseTint:0x9c8a6c,normalScale:1.25,roughness:0.96,relief:0.18,
       patches:[{kind:'concrete',count:36},{kind:'rubble',count:40},{kind:'ash',count:16}]},
-    factory:{base:'rubble',baseTint:0x544434,normalScale:1.4,roughness:0.9,relief:0.3,
+    factory:{base:'rubble',baseTint:0xa08464,normalScale:1.4,roughness:0.9,relief:0.3,
       patches:[{kind:'concrete',count:72},{kind:'ash',count:30},{kind:'rubble',count:36},{kind:'mud',count:16}]},
     encirclement:{base:'rubble',baseTint:0xaebebe,normalScale:0.7,roughness:0.92,relief:0.7,
       patches:[{kind:'snow',count:70},{kind:'mud',count:26},{kind:'rubble',count:20}]},
-    final:{base:'burned_ground_01',baseTint:0x50402f,normalScale:1.45,roughness:0.94,relief:0.85,
+    final:{base:'burned_ground_01',baseTint:0x98805f,normalScale:1.45,roughness:0.94,relief:0.85,
       patches:[{kind:'ash',count:40},{kind:'rubble',count:48},{kind:'mud',count:18}]},
-    pavlov:{base:'rubble',baseTint:0x5a4a38,normalScale:1.3,roughness:0.95,relief:0.35,
+    pavlov:{base:'rubble',baseTint:0xa89074,normalScale:1.3,roughness:0.95,relief:0.35,
       patches:[{kind:'concrete',count:58},{kind:'rubble',count:42},{kind:'ash',count:20}]},
   }
   return P[theme]??P.streets
@@ -446,3 +446,12 @@ export function bigVisualProfile(theme:string,quality:'low'|'medium'|'high'){
 }
 /** Phase39 viewmodel scale: gun reads big in frame (was a plank). */
 export function viewmodelScale(){ return 0.92 }
+
+/** Phase41 player-view fixes (owner screenshot): subtle objective
+ * marker (ground ring + diamond, no yellow cylinder), bigger
+ * visible hands, window glass/frame variation. */
+export function markerProfile(){ return {ringInner:1.25,ringOuter:1.65,ringOpacity:0.55,diamondY:2.3,beamOpacity:0.16} }
+export function handProfile(){ return {scale:1.12,skin:0xa87c5c,foreRadius:0.05,foreLen:0.5} }
+export const WINDOW_VARIANTS=[0x4a6478,0x5d7686,0x3d5468,0x6b7d84,0x2e3d47]
+export function windowVariant(i:number){ return WINDOW_VARIANTS[Math.abs(i)%WINDOW_VARIANTS.length] }
+export const WINDOW_FRAME=0x8a7a62

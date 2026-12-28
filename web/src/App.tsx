@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 const MapReferencePage=lazy(()=>import('./map-reference/MapReferencePage'))
 import { Game, type HudState, type Settings } from './game/Game'
-import { MISSIONS, MISSION06 } from './game/data'
+import { MISSIONS, MISSION06, BUILD_TAG } from './game/data'
 import { parseRoute } from './game/qa'
 import { loadSaveFrom, persistSaveTo, completeMission, isMissionPlayable, type SaveState } from './game/campaign'
 import { RELEASE_SAFE } from './game/release'
@@ -70,7 +70,7 @@ export default function App(){
       {hud.aircraft&&<div className="aircraft">{hud.aircraft}<span className="plane-bar"><i style={{width:`${hud.planeHp}%`}}/></span></div>}
       {hud.prompt.startsWith('AA GUN')&&<div className="aa-hud">AA ammo {hud.aaAmmo}/60 · heat <span className="heat-bar"><i style={{width:`${hud.aaHeat}%`}}/></span></div>}
       {hud.prompt&&<div className="prompt">{hud.prompt}</div>}
-      <div className="hint">WASD move · E interact / AA gun ·  · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · 4 TT-33 · 5 C96 · R reload · F squad hold/follow · G regroup · Right mouse aim · Esc pause</div>
+      <div className="hint">[{BUILD_TAG}] WASD move · E interact / AA gun ·  · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · 4 TT-33 · 5 C96 · R reload · F squad hold/follow · G regroup · Right mouse aim · Esc pause</div>
     </>}
     {screen==='menu'&&<div className="panel menu">
       <div className="kicker">BROWSER FPS · THREE.JS</div><h1>STALINGRAD<br/><span>RED FRONT</span></h1>
@@ -82,7 +82,7 @@ export default function App(){
       <button onClick={()=>setScreen('settings')}>Settings</button>
       <button onClick={()=>setScreen('credits')}>Credits</button>
       <button onClick={()=>{window.location.pathname='/map-reference'}}>🗺 Volgograd Map Reference</button>
-      <p className="note">Desktop keyboard + mouse recommended. Click a mission, then click the game to capture the mouse.</p></div>}
+      <p className="note">Build: {BUILD_TAG} — if you do not see this tag, an old version is running (stop the old server, git pull, restart).</p><p className="note">Desktop keyboard + mouse recommended. Click a mission, then click the game to capture the mouse.</p></div>}
     {screen==='missions'&&<div className="panel"><h2>🔓 Mission Select — All Unlocked</h2><p className="note">Every mission is open for testing, whatever your save progress. Click any card to play.</p>
       <div className="mission-grid">{MISSIONS.map(m=>{const pr=presentationFor(m.id);return <button key={m.id} className="mission-card" style={{borderTop:`3px solid ${pr.accent}`}} disabled={!isMissionPlayable(m.id,unlocked)} onClick={()=>{setMissionId(m.id);setScreen('briefing')}}>
         <b>{m.id}. {m.title} 🔓{m.id===7?' ★ slice':(m.id<unlocked||(m.id===6&&campaignDone))?' ✓':''}</b>

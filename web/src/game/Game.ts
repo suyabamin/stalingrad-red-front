@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean }
@@ -40,7 +40,7 @@ export class Game {
   private recoilVel=0; private recoilSide=0; private swayX=0; private swayY=0; private bobPhase=0
   private switchT=0; private switchFrom=0; private switchTo=-1; private reloadStageSeen=''
   private aaGunState:AAGun={state:'idle',ammo:AA_MAG,heat:0}; private aaReloadT=0; private leadMarker?:THREE.Mesh; private aaSeat=new THREE.Vector3()
-  private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Mesh; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
+  private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Group; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
   private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchStart=performance.now(); private benchLoadMs=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
   private snowPts?:THREE.Points; private dustPts?:THREE.Points;
   // Phase 18 combat overhaul state
@@ -209,38 +209,31 @@ export class Game {
         const h=(Math.sin(gx*0.16+gy*0.11)+Math.sin(gx*0.05-gy*0.23+1.7)*1.6+Math.sin((gx+gy)*0.31)*0.5)
         pa.setZ(i,h*gp.relief*edge) }
       gGeo.computeVertexNormals() }
-    const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,18,22,gp.baseTint,gp.normalScale,gp.roughness))
+    const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,36,44,gp.baseTint,gp.normalScale,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
     this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd)
     // street / path
-    if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',1,20,roadTint()))
+    if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',2,46,roadTint()))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
-      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
-        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.marker=this.makeMarker()
       this.scene.add(this.marker); this.updateMarker(); return }
     if(m.theme==='streets'){ this.buildStreets(rnd)
-      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
-        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.marker=this.makeMarker()
       this.scene.add(this.marker); this.updateMarker(); return }
     if(m.theme==='house'){ this.buildHouse(rnd)
-      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
-        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.marker=this.makeMarker()
       this.scene.add(this.marker); this.updateMarker(); return }
     if(m.theme==='factory'){ this.buildFactory(rnd)
-      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
-        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.marker=this.makeMarker()
       this.scene.add(this.marker); this.updateMarker(); return }
     if(m.theme==='encirclement'){ this.buildEncirclement(rnd)
-      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
-        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.marker=this.makeMarker()
       this.scene.add(this.marker); this.updateMarker(); return }
     if(m.theme==='river'){ this.buildRiver(rnd)
-      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
-        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.marker=this.makeMarker()
       this.scene.add(this.marker); this.updateMarker(); return }
     if(m.theme==='final'){ this.buildFinal(rnd)
-      this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
-        new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+      this.marker=this.makeMarker()
       this.scene.add(this.marker); this.updateMarker(); return }
     // ruined buildings both sides
     const brick=[0x8a5a44,0x7c5040,0x96644c,0x6f4c3c], conc=[0x8d867c,0x7d766c,0x99917f]
@@ -250,8 +243,8 @@ export class Game {
       const wallTex=i%3===0?'broken_brick_wall':i%3===1?'damaged_plaster':'cracked_concrete_wall'
       this.box(x,h/2,z,w,h,d,c,true,0,this.texMat(wallTex,Math.max(1,Math.round(w/4)),Math.max(1,Math.round(h/4)),0xc4b2a4))
       this.box(x,h+0.3,z,w*0.7,0.6,d*0.7,0x3d3833,false) // broken roof slab
-      for(let f=0;f<Math.floor(h/3);f++) for(let wn=0;wn<3;wn++)
-        this.box(x-side*(w/2+0.06),1.8+f*3,z-d/2+1.6+wn*(d-3.2)/2,0.12,1.5,1.1,WINDOW_GLASS,false)
+      for(let f=0;f<Math.floor(h/3);f++) for(let wn=0;wn<3;wn++){
+        this.box(x-side*(w/2+0.04),1.8+f*3,z-d/2+1.6+wn*(d-3.2)/2,0.1,1.66,1.26,WINDOW_FRAME,false); this.box(x-side*(w/2+0.09),1.8+f*3,z-d/2+1.6+wn*(d-3.2)/2,0.08,1.5,1.1,windowVariant(i+f*3+wn),false) }
       if(rnd()<0.5) this.box(x-side*(w/2+1.5),0.7,z+rand(-3,3),2.6,1.4,2.2,0x6b5f4e,true,0,this.texMat('rubble',1,1,0xb0a294)) // rubble
     }
     if(m.theme==='final'){ for(let i=0;i<4;i++) this.box(0,0.55,-26-i*14,20,1.1,1.4,0x5c4f38) } // trench/sandbag lines
@@ -283,11 +276,23 @@ export class Game {
     this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(14,6,-91)})
     this.colliders.push({min:new THREE.Vector3(-14,0,15),max:new THREE.Vector3(14,6,16)})
     // objective marker
-    this.marker=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,7,20,1,true),
-      new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}))
+    this.marker=this.makeMarker()
     this.scene.add(this.marker); this.updateMarker()
   }
-  private updateMarker(){ const o=this.mission.objectives[this.objectiveIdx]; if(o) this.marker.position.set(o.x,(o.y??0)+3.5,o.z) }
+  private makeMarker(){ const mp=markerProfile(); const g=new THREE.Group()
+    const ring=new THREE.Mesh(new THREE.RingGeometry(mp.ringInner,mp.ringOuter,36),
+      new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:mp.ringOpacity,side:THREE.DoubleSide,depthWrite:false}))
+    ring.rotation.x=-Math.PI/2; ring.position.y=0.07; g.add(ring)
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(mp.ringInner,36),
+      new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.1,side:THREE.DoubleSide,depthWrite:false}))
+    disc.rotation.x=-Math.PI/2; disc.position.y=0.06; g.add(disc)
+    const beam=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,mp.diamondY,8,1,true),
+      new THREE.MeshBasicMaterial({color:0xffe9a8,transparent:true,opacity:mp.beamOpacity,side:THREE.DoubleSide,depthWrite:false}))
+    beam.position.y=mp.diamondY/2; g.add(beam)
+    const dia=new THREE.Mesh(new THREE.OctahedronGeometry(0.3),
+      new THREE.MeshStandardMaterial({color:0xffd34d,emissive:0xcc9420,emissiveIntensity:0.9,roughness:0.35}))
+    dia.position.y=mp.diamondY; dia.name='markerDiamond'; g.add(dia); return g }
+  private updateMarker(){ const o=this.mission.objectives[this.objectiveIdx]; if(o) this.marker.position.set(o.x,o.y??0,o.z) }
 
 
 
@@ -357,7 +362,7 @@ export class Game {
       // window rhythm only where buildings have windows
       if(theme==='streets'||theme==='house'||theme==='pavlov'||theme==='factory')
         for(let f=0;f<Math.floor(h/3.4);f++) for(let wn=0;wn<3;wn++)
-          this.box(x-side*(w/2+0.07),2+f*3.4,z-3.6+wn*3.6,0.14,1.6,1.15,(f+wn)%3?WINDOW_GLASS:WINDOW_BROKEN,false)
+          this.box(x-side*(w/2+0.07),2+f*3.4,z-3.6+wn*3.6,0.14,1.6,1.15,(f+wn)%3?windowVariant(f*3+wn):WINDOW_BROKEN,false)
     })
     // landmark silhouettes, visible down the corridor, offset sides
     if(theme==='river'){ for(let i=0;i<3;i++) cyl(-23-i*6.5,11,-80,3,22,0x9a958a)
@@ -615,7 +620,7 @@ export class Game {
       for(const side of[-1,1]) for(let i=0;i<7;i++){
         this.box(side*13.35,4.4,-16-i*10,0.35,8.8,0.7,0x6f4c3c,false)
         for(let f=0;f<3;f++) this.box(side*13.32,2.2+f*2.7,-18.5-i*10,0.12,1.7,2.2,
-          (i+f)%3?WINDOW_GLASS:WINDOW_BROKEN,false) }
+          (i+f)%3?windowVariant(i+f):WINDOW_BROKEN,false) }
       // rusted sliding doors + shell-hole dark opening on gate wall
       for(const dx of[-6.5,6.5]){ this.box(dx,2.1,-11.55,3.4,4.2,0.16,0x7a5238,false)
         const cross=this.box(dx,2.1,-11.45,4.4,0.18,0.1,0x5e402c,false); cross.rotation.z=0.9
@@ -1755,7 +1760,7 @@ export class Game {
   }
   private applySoldier(e:Enemy){
     const variant=e.group.userData.variant===1&&this.templates.has('panzergrenadier')
-    const tpl=variant?this.templates.get('panzergrenadier'):this.templates.get('soldier')
+    const tpl=variant?this.templates.get('panzergrenadier'):undefined // Phase41: wehrmacht model is unrigged A-pose, cannot hold rifle; procedural pose reads better
     if(!tpl||e.group.userData.realModel) return
     e.group.userData.realModel=true
     for(const c of [...e.group.children]) if(c!==e.rifle) e.group.remove(c)
@@ -1790,34 +1795,35 @@ export class Game {
   // Phase39: real hands gripping the gun — palm, curled fingers,
   // thumb, forearm + sleeve coming from the bottom corners.
   private addHands(parent:THREE.Group,foreZ:number,gripZ:number){
-    const skin=this.mat(0xc9a17c,0.75), sleeve=this.mat(0x5c6248,0.95), cuff=this.mat(0x474d38,0.95)
+    const hp=handProfile(); const skin=new THREE.MeshStandardMaterial({color:hp.skin,roughness:0.65}) // plain: grunge map made hands look like rocks
+    const sleeve=new THREE.MeshStandardMaterial({color:0x5c6248,roughness:0.95}), cuff=new THREE.MeshStandardMaterial({color:0x474d38,roughness:0.95})
     const hand=(x:number,y:number,z:number,tilt:number)=>{
       const h=new THREE.Group(); h.position.set(x,y,z); h.rotation.x=tilt
-      const palm=new THREE.Mesh(new THREE.SphereGeometry(0.058,12,10),skin)
-      palm.scale.set(0.85,0.62,1.25); h.add(palm)
-      for(let i=0;i<4;i++){ const f=new THREE.Mesh(new THREE.CylinderGeometry(0.014,0.016,0.09,8),skin)
-        f.position.set(-0.04+i*0.026,-0.036,-0.014); f.rotation.x=1.15; f.rotation.z=0.25; h.add(f) }
-      const thumb=new THREE.Mesh(new THREE.CylinderGeometry(0.013,0.015,0.07,8),skin)
+      const palm=new THREE.Mesh(new THREE.SphereGeometry(0.058*hp.scale,14,12),skin)
+      palm.scale.set(0.75,0.42,1.15); h.add(palm)
+      for(let i=0;i<4;i++){ const f=new THREE.Mesh(new THREE.CylinderGeometry(0.014*hp.scale,0.016*hp.scale,0.09*hp.scale,8),skin)
+        f.position.set((-0.04+i*0.027)*hp.scale,0.012*hp.scale,-0.018); f.rotation.x=1.65; f.rotation.z=0.35; h.add(f) }
+      const thumb=new THREE.Mesh(new THREE.CylinderGeometry(0.013*hp.scale,0.015*hp.scale,0.07*hp.scale,8),skin)
       thumb.position.set(x<0?0.045:-0.045,-0.01,-0.03); thumb.rotation.z=x<0?-0.9:0.9; thumb.rotation.x=0.5; h.add(thumb)
       parent.add(h); return h }
     const arm=(x:number,y:number,z:number,rz:number,rx:number)=>{
       const a=new THREE.Group(); a.position.set(x,y,z); a.rotation.set(rx,0,rz)
-      const fore=new THREE.Mesh(new THREE.CylinderGeometry(0.042,0.055,0.42,10),sleeve)
-      fore.position.y=-0.2; a.add(fore)
-      const cf=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.052,0.07,10),cuff)
+      const fore=new THREE.Mesh(new THREE.CylinderGeometry(hp.foreRadius,hp.foreRadius*1.3,hp.foreLen,12),sleeve)
+      fore.position.y=-0.24; a.add(fore)
+      const cf=new THREE.Mesh(new THREE.CylinderGeometry(hp.foreRadius*1.12,hp.foreRadius*1.18,0.09,12),cuff)
       cf.position.y=-0.045; a.add(cf); parent.add(a) }
-    hand(-0.015,-0.075,foreZ,0.35)                 // left hand under forestock
-    arm(-0.035,-0.15,foreZ+0.14,0.3,0.38)
-    hand(0.025,-0.085,gripZ,0.55)                  // right hand on grip
-    arm(0.05,-0.16,gripZ+0.13,-0.26,0.42)
+    hand(-0.02,-0.045,foreZ,0.35)                 // left hand under forestock
+    arm(-0.05,-0.12,foreZ+0.16,0.35,0.38)
+    hand(0.045,-0.07,gripZ,0.55)                  // right hand on grip
+    arm(0.1,-0.14,gripZ+0.15,-0.38,0.42)
   }
   private buildViewmodel(){
-    const wood=this.mat(0x6e4a2e,0.8), steel=this.mat(0x2e3236,0.45), skin=this.mat(0xc9a17c,0.8), sleeve=this.mat(0x5c6248)
+    const wood=this.mat(0x5a3c24,0.75), steel=this.mat(0x2e3236,0.45), skin=this.mat(0xc9a17c,0.8), sleeve=this.mat(0x5c6248)
     const mk=(parent:THREE.Group,x:number,y:number,z:number,w:number,h:number,d:number,m:THREE.Material)=>{
       const q=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); q.position.set(x,y,z); parent.add(q); return q }
     // Mosin
     const mosin=new THREE.Group(); mosin.name='mosin'
-    mk(mosin,0,0,-0.25,0.055,0.09,0.95,wood); mk(mosin,0,0.045,-0.72,0.03,0.03,0.5,steel)
+    mk(mosin,0,-0.01,-0.25,0.045,0.075,0.95,wood); mk(mosin,0,0.045,-0.72,0.03,0.03,0.5,steel)
     mk(mosin,0,-0.07,0.18,0.05,0.14,0.3,wood); mk(mosin,0.05,0.02,-0.05,0.1,0.025,0.025,steel)
     mk(mosin,0,0.09,-0.88,0.012,0.07,0.012,steel)
     this.addHands(mosin,-0.55,0.14); mk(mosin,0.03,-0.11,0.12,0.07,0.07,0.15,skin)
@@ -1875,20 +1881,24 @@ export class Game {
 
   private makeSoldier():Enemy{
     const g=new THREE.Group(); const uni=this.mat(0x4e5548), dark=this.mat(0x39402f), skin=this.mat(0xc9a17c,0.8)
-    const legs=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.8,0.26),dark); legs.position.y=0.4; g.add(legs)
+    for(const lx of[-0.12,0.12]){ const leg=new THREE.Mesh(new THREE.BoxGeometry(0.17,0.82,0.2),dark); leg.position.set(lx,0.43,0); g.add(leg)
+      const boot=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.12,0.3),this.mat(0x2a241c,0.7)); boot.position.set(lx,0.06,-0.04); g.add(boot) }
+    for(const px of[-0.16,0,0.16]){ const pouch=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.16,0.07),this.mat(0x5c5a44)); pouch.position.set(px,0.98,-0.19); g.add(pouch) }
     const torso=new THREE.Mesh(new THREE.BoxGeometry(0.52,0.68,0.3),uni); torso.position.y=1.14; g.add(torso)
     const belt=new THREE.Mesh(new THREE.BoxGeometry(0.54,0.12,0.32),this.mat(0x2e2a22)); belt.position.y=0.86; g.add(belt)
     const head=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,10),skin); head.position.y=1.68; g.add(head)
     const helmet=new THREE.Mesh(new THREE.SphereGeometry(0.21,14,8,0,Math.PI*2,0,Math.PI/1.9),this.mat(0x3f4638,0.6))
     helmet.position.y=1.72; g.add(helmet)
+    const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.25,0.03,16),this.mat(0x3f4638,0.6)); brim.position.y=1.74; g.add(brim)
     const pack=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.5,0.18),this.mat(0x5c5a44)); pack.position.set(0,1.18,0.24); g.add(pack)
     const rifle=new THREE.Group()
     const rb=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.08,1.05),this.mat(0x5e4028,0.8)); rifle.add(rb)
     const rbar=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.5,6),this.mat(0x2e3236,0.4))
     rbar.rotation.x=Math.PI/2; rbar.position.set(0,0.04,-0.7); rifle.add(rbar)
-    rifle.position.set(0.18,1.32,-0.25); g.add(rifle)
-    const armL=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.13,0.55),uni); armL.position.set(-0.18,1.3,-0.3); g.add(armL)
-    const armR=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.13,0.45),uni); armR.position.set(0.32,1.28,-0.18); g.add(armR)
+    rifle.position.set(0.14,1.3,-0.32); rifle.rotation.set(-0.08,0.18,0); g.add(rifle)
+    const armL=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,0.62),uni); armL.position.set(-0.1,1.24,-0.38); armL.rotation.set(0.25,0.35,0); g.add(armL)
+    const armR=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,0.5),uni); armR.position.set(0.3,1.22,-0.22); armR.rotation.set(0.35,-0.2,0); g.add(armR)
+    for(const [hx,hy,hz] of [[0.08,1.28,-0.62],[0.2,1.18,-0.3]] as const){ const hd=new THREE.Mesh(new THREE.SphereGeometry(0.07,10,8),skin); hd.position.set(hx,hy,hz); g.add(hd) }
     g.traverse(o=>{o.castShadow=true})
     const e:Enemy={group:g,hp:100,state:'patrol',shootCd:rand(0.8,2),strafeDir:1,strafeT:0,home:new THREE.Vector3(),walkPhase:rand(0,6),rifle,burst:{burstLeft:3,cd:rand(0.8,2),reloading:0},coverT:rand(2,5),flinch:0,variant:0,role:'rifleman'}
     g.userData.enemy=e; return e
@@ -2021,6 +2031,7 @@ export class Game {
     this.viewmodel.position.set(base[0]+bobX-this.swayX*feel.sway,base[1]+bob+breath-sprintDip+poseY+this.swayY*feel.sway,base[2]+poseZ)
     this.viewmodel.rotation.set(posePitch-(sprintDip?0.35:0)+(this.ads?0:0.05),this.swayX*1.6*feel.sway+(this.ads?0:0.14),poseRoll+(this.ads?0:0.05)) // Phase39 hip angle shows gun side+hands
     this.muzzle.intensity=Math.max(0,this.muzzle.intensity-dt*260)
+    { const dia=this.marker?.getObjectByName('markerDiamond'); if(dia){ const t=performance.now()*0.002; dia.position.y=markerProfile().diamondY+Math.sin(t)*0.18; dia.rotation.y=t*1.4 } }
     this.fireCd-=dt
     if(this.reloadT>0){ this.reloadT-=dt
       const stage=reloadStage(1-Math.max(0,this.reloadT)/WEAPONS[this.weaponIdx].reloadTime)
@@ -2151,7 +2162,7 @@ export class Game {
     const rb=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.08,1.05),this.mat(0x5e4028,0.8)); rifle.add(rb)
     const rbar=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.5,6),this.mat(0x2e3236,0.4))
     rbar.rotation.x=Math.PI/2; rbar.position.set(0,0.04,-0.7); rifle.add(rbar)
-    rifle.position.set(0.18,1.32,-0.25); g.add(rifle)
+    rifle.position.set(0.14,1.3,-0.32); rifle.rotation.set(-0.08,0.18,0); g.add(rifle)
     bx(-0.18,1.3,-0.3,0.13,0.13,0.55,uni); bx(0.32,1.28,-0.18,0.13,0.13,0.45,uni)
     g.traverse(o=>{o.castShadow=true}); return {group:g,rifle}
   }
