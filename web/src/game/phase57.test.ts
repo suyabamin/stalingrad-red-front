@@ -2,10 +2,10 @@ import { describe,it,expect } from 'vitest'
 import { phase57Profile, cinematicGrade } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase57 grade shadow',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase57'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('strong teal-orange, neutral off',()=>{
     const p=phase57Profile('medium')
-    expect(p.tealShadow).toBeGreaterThanOrEqual(0.28)
+    expect(p.tealShadow).toBeGreaterThanOrEqual(0.2)
     expect(p.warmHighlight).toBeGreaterThanOrEqual(0.2)
     expect(cinematicGrade('neutral',false).tealShadow).toBe(0) })
   it('medium soft shadow radius, no css filter cost',()=>{

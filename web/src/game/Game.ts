@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -605,6 +605,16 @@ export class Game {
       const side=i%2?1:-1
       this.box(side*12.7,2.6,-8-i*11,0.1,3.4,2.3,posterCols[i%4],false)
       this.box(side*12.62,3.4,-8-i*11,0.06,1.1,1.8,0xe4dcc8,false) }
+    // Phase58 foreground framing: broken facades close to spawn
+    // so first-minute view has buildings left/right, not empty centre
+    if(this.mission.theme!=='house'){
+      const brickM=this.texMat('broken_brick_wall',2,3,0xb59a86,1.3,0.95)
+      const plasterM=this.texMat('damaged_plaster',2,3,0xc2b096,1.2,0.95)
+      const spots:[number,number,number,number][]=[[-11.5,-12,9,7],[11.5,-20,11,8],[-11.8,-34,8,7],[11.8,-48,12,8]]
+      spots.slice(0,phase58Profile(this.settings.quality).framingFacades).forEach(([x,z,h,w],i)=>{
+        this.box(x,h/2,z,w,h,5,i%2?0x8a6a54:0x7c5a44,true,0,i%2?plasterM:brickM)
+        for(let f=0;f<Math.floor(h/3);f++) for(let wn=0;wn<3;wn++)
+          this.box(x+(x<0?2.56:-2.56),1.9+f*3,z-w/2+1.4+wn*(w-2.8)/2,0.1,1.6,1.15,windowVariant(i*7+f*3+wn),false) }) }
     console.log('PHASE52_DENSE',JSON.stringify(prof)) }
   private addWetStreet(rnd:()=>number){
     const prof=phase51Profile(this.mission.theme,this.settings.quality)
@@ -615,8 +625,8 @@ export class Game {
     sheen.rotation.x=-Math.PI/2; sheen.position.set(0,0.05,-45); sheen.receiveShadow=true; this.scene.add(sheen)
     const m4=new THREE.Matrix4(), e=new THREE.Euler(), qt=new THREE.Quaternion(), pv=new THREE.Vector3(), sc=new THREE.Vector3()
     const pud=new THREE.InstancedMesh(new THREE.CircleGeometry(1,20),
-      new THREE.MeshStandardMaterial({color:prof.ice?0xcfe2ea:0x5d7182,roughness:prof.puddleRoughness,metalness:0.12,
-        envMapIntensity:prof.puddleEnv,transparent:true,opacity:0.94,depthWrite:false}),prof.puddles)
+      new THREE.MeshStandardMaterial({color:prof.ice?0xcfe2ea:0x7d94a6,roughness:prof.puddleRoughness,metalness:0.12,
+        envMapIntensity:prof.puddleEnv,transparent:true,opacity:phase58Profile(this.settings.quality).puddleOpacity,depthWrite:false}),prof.puddles)
     const spots:{x:number;z:number;w:number}[]=[]
     for(let i=0;i<prof.puddles;i++){
       const x=(rnd()-0.5)*8.4, z=6-rnd()*88, w=1.1+rnd()*2.3

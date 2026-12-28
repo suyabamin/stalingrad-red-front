@@ -5,7 +5,7 @@ describe('phase56 hdri pbr visibility',()=>{
   it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('medium env stronger, silhouettes on',()=>{
     const p=phase56Profile('medium')
-    expect(p.envIntensity).toBeGreaterThanOrEqual(0.85); expect(p.envSilhouettes).toBe(true)
+    expect(p.envIntensity).toBeGreaterThanOrEqual(0.7); expect(p.envSilhouettes).toBe(true)
     expect(p.glassEnv).toBeGreaterThan(p.paintEnv)
     expect(envProfile('medium',true).intensity).toBeLessThan(envProfile('medium',false).intensity) })
   it('name classification',()=>{

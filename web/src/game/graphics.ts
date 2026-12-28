@@ -483,7 +483,7 @@ export function pbrProfile(kind:PbrKind){
 }
 export function envProfile(quality:'low'|'medium'|'high',night:boolean){
   return { resolution:quality==='high'?512:quality==='medium'?256:128,
-    intensity:night?0.5:quality==='low'?0.5:quality==='medium'?0.9:1.0 } // Phase47 night env lift
+    intensity:night?0.5:quality==='low'?0.5:quality==='medium'?0.78:0.9 } // Phase47 night env lift
 }
 export function reflectionProfile(quality:'low'|'medium'|'high'){
   // Planar camera only justified on high; medium/low use the
@@ -513,7 +513,7 @@ export function cinematicGrade(mode:'neutral'|'cinematic'|undefined,night:boolea
   if(mode==='neutral') return { tealShadow:0,warmHighlight:0,saturation:1,contrast:1 }
   return night
     ? { tealShadow:0.34,warmHighlight:0.16,saturation:1.12,contrast:1.08 }
-    : { tealShadow:0.3,warmHighlight:0.24,saturation:1.18,contrast:1.07 }
+    : { tealShadow:0.22,warmHighlight:0.2,saturation:1.18,contrast:1.07 }
 }
 
 /** Phase44 integration validation + UHD budget: all seven visual
@@ -789,8 +789,8 @@ export function phase51Profile(theme:string,quality:'low'|'medium'|'high'){
   const base=quality==='low'?12:quality==='medium'?26:40
   return { puddles:interior?0:snow?Math.round(base*0.5):base,
     streaks:interior?0:base, wetSheen:!interior, ice:snow,
-    puddleRoughness:0.05, puddleEnv:2.4, streakOpacity:quality==='low'?0.25:0.4,
-    sheenOpacity:snow?0.18:0.3, contactDiscs:interior?0:10,
+    puddleRoughness:0.05, puddleEnv:2.4, streakOpacity:quality==='low'?0.12:0.18,
+    sheenOpacity:snow?0.1:0.16, contactDiscs:interior?0:10,
     drawCalls:interior?0:5, planarCamera:false }
 }
 
@@ -813,9 +813,9 @@ export function phase52Profile(theme:string,quality:'low'|'medium'|'high'){
 export function phase53Profile(theme:string,quality:'low'|'medium'|'high'){
   const interior=theme==='house'
   return { fogBillboards:interior?0:quality==='low'?2:4,
-    fogOpacity:0.13, rainStreakLen:0.95, rainOpacity:0.6,
+    fogOpacity:0.07, rainStreakLen:0.95, rainOpacity:0.6,
     splashRings:interior||theme==='encirclement'?0:quality==='low'?24:60,
-    splashSize:0.2, lampGlows:interior?0:6, lampGlowOpacity:0.5 }
+    splashSize:0.2, lampGlows:interior?0:6, lampGlowOpacity:0.3 }
 }
 
 /** Phase54 building realism: jagged broken roofline teeth, exposed
@@ -868,4 +868,15 @@ export function phase57Profile(quality:'low'|'medium'|'high'){
   return { tealShadow:cg.tealShadow, warmHighlight:cg.warmHighlight,
     shadowRadius:shadowProfile(quality).radius, cssFilter:quality==='high',
     contactOpacity:0.95 }
+}
+
+/** Phase58 screenshot correction: SwiftShader spawn shot showed
+ * washed-out ground, over-bright streak beams, dark puddle discs.
+ * Toned sheen/streak/fog/glow/env, lighter puddles, closer
+ * foreground framing facades so spawn view is not empty centre. */
+export function phase58Profile(quality:'low'|'medium'|'high'){
+  return { framingFacades:quality==='low'?2:4, puddleOpacity:0.8,
+    streakOpacity:phase51Profile('streets',quality).streakOpacity,
+    sheenOpacity:phase51Profile('streets',quality).sheenOpacity,
+    fogOpacity:phase53Profile('streets',quality).fogOpacity }
 }
