@@ -792,8 +792,9 @@ export class Game {
     const prof=bigVisualProfile(this.mission.theme,this.settings.quality)
     const brick=this.texMat('broken_brick_wall',2,2,prof.wallTint)
     const plaster=this.texMat('damaged_plaster',2,2,prof.wallTint)
-    const rubble=this.texMat('rubble',2,1,0xb8a48c,1.35,0.97)
-    const sand=this.mat(0x8a7a58,1), sand2=this.mat(0x7d6e50,1)
+    const rubble=this.texMat('rubble',2,1,prof.moundTint,1.35,0.97)
+    const sand=this.mat(prof.sandTint,1), sand2=this.mat(prof.sandTint,1)
+    const capM=this.mat(prof.capTint,1)
     const beamM=this.mat(0x3a3128,1), accentM=this.mat(prof.accent,0.9)
     const darkM=this.mat(0x22282e,0.6)
     const put=(geo:THREE.BufferGeometry,mat:THREE.Material,x:number,y:number,z:number,
@@ -804,10 +805,10 @@ export class Game {
     // broken facades with window holes, both sides, eye-level close
     for(let i=0;i<prof.facades;i++){
       const side=i%2?1:-1, z=-6-Math.floor(i/2)*13-rnd()*5, x=side*(10.7+rnd()*1.2)
-      const h=4.2+rnd()*3.2, w=7+rnd()*3, mat=i%3?brick:plaster, th=0.45
+      const h=(4.2+rnd()*3.2)*prof.heightMul, w=7+rnd()*3, mat=i%3?brick:plaster, th=0.45
       // wall segments around two window holes (sill, lintel, pillars)
       put(new THREE.BoxGeometry(th,1.1,w),mat,x,0.55,z)                    // sill band
-      put(new THREE.BoxGeometry(th,h-3.1,w),mat,x,(h+3.1)/2,z)             // lintel band
+      put(new THREE.BoxGeometry(th,Math.max(0.5,h-3.1),w),mat,x,Math.max(3.35,(h+3.1)/2),z) // lintel band
       for(const f of[-0.5,-0.12,0.26,0.5])
         put(new THREE.BoxGeometry(th,2.0,w*0.16),mat,x,2.1,z+f*w)          // pillars
       put(new THREE.BoxGeometry(th*0.8,1.9,w*0.2),darkM,x-side*0.1,2.1,z-w*0.31) // dark room
@@ -816,7 +817,7 @@ export class Game {
       put(new THREE.BoxGeometry(0.3,3.4,2.2),plaster,x-side*1.5,1.4,z+w*0.3,0.5,0.3,side*0.35)
       // poster / banner in accent colour on the street face
       if(i<prof.banners)
-        put(new THREE.BoxGeometry(0.08,2.4,1.5),accentM,x-side*(th/2+0.06),2.5,z+w*0.18,0,0,side*0.03)
+        put(new THREE.BoxGeometry(0.08,prof.bannerH,1.5),accentM,x-side*(th/2+0.06),0.6+prof.bannerH/2,z+w*0.18,0,0,side*0.03)
     }
     // sandbag lines: stacked rounded rows at street edges
     for(let i=0;i<prof.sandbagLines;i++){
@@ -824,11 +825,14 @@ export class Game {
       for(let row=0;row<3;row++) for(let k=0;k<len-row;k++)
         put(new THREE.SphereGeometry(0.27,9,7),(k+row)%2?sand:sand2,
           x+(rnd()-0.5)*0.15,0.2+row*0.34,z+(k-(len-row)/2)*0.52,0,rnd()*0.6,0,1,0.72,1.35)
+      put(new THREE.BoxGeometry(0.75,0.1,len*0.52),capM,x,1.06,z) // snow/ash cap
     }
     // big rubble mounds + broken chunks spilling toward the street
     for(let i=0;i<prof.mounds;i++){
       const side=i%2?1:-1, x=side*(8.2+rnd()*2.6), z=-4-i*5.6-rnd()*4
-      put(new THREE.ConeGeometry(1.7+rnd()*1.1,1.5+rnd()*1.2,9),rubble,x,0.65,z,0,rnd()*3,0)
+      const mh=1.5+rnd()*1.2
+      put(new THREE.ConeGeometry(1.7+rnd()*1.1,mh,9),rubble,x,mh/2-0.1,z,0,rnd()*3,0)
+      put(new THREE.ConeGeometry(0.55,0.4,9),capM,x,mh-0.05,z,0,rnd()*3,0) // cap
       for(let k=0;k<4;k++)
         put(new THREE.DodecahedronGeometry(0.34+rnd()*0.4),rubble,
           x-side*(1.2+rnd()*1.8),0.3,z+(rnd()-0.5)*3.4,rnd(),rnd()*3,rnd())
@@ -838,6 +842,21 @@ export class Game {
       const side=i%2?1:-1, x=side*(7+rnd()*3.4), z=-6-i*5-rnd()*4
       put(new THREE.CylinderGeometry(0.09,0.13,5.4+rnd()*2,7),beamM,x,2.1,z,
         (rnd()-0.5)*0.7,0,side*(0.35+rnd()*0.4))
+    }
+    // Phase40 backdrop row: taller second rank of ruined blocks
+    // behind the eye-level facades, so every mission street has
+    // depth (not one wall then empty sky). Darker tint = distance.
+    const backM=this.texMat('broken_brick_wall',3,3,prof.wallTint)
+    for(let i=0;i<prof.backdrop;i++){
+      const side=i%2?1:-1, z=-8-Math.floor(i/2)*14-rnd()*6, x=side*(17.5+rnd()*2.5)
+      const h=(7+rnd()*4.5)*prof.heightMul, w=9+rnd()*4, th=0.6
+      put(new THREE.BoxGeometry(th,1.4,w),backM,x,0.7,z)
+      put(new THREE.BoxGeometry(th,Math.max(0.6,h-3.8),w),backM,x,(h+3.8)/2,z)
+      for(const f of[-0.5,-0.18,0.14,0.5])
+        put(new THREE.BoxGeometry(th,2.4,w*0.14),backM,x,2.6,z+f*w)
+      put(new THREE.BoxGeometry(th,1.1,w*0.45),backM,x,h+0.35,z-w*0.2,0,0,side*0.05)
+      if(i%3===0) put(new THREE.BoxGeometry(0.1,prof.bannerH*1.2,1.8),accentM,
+        x-side*(th/2+0.07),1+prof.bannerH*0.6,z+w*0.22,0,0,side*0.02)
     }
     // sagging wires across the street between facade tops
     for(let i=0;i<prof.wires;i++){

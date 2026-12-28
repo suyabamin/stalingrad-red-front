@@ -416,13 +416,33 @@ export function healthState(hp:number):'healthy'|'low'|'critical'|'dead'{
  * level, not small scatter. Counts quality-scaled; placement in
  * Game keeps the route centre clear. Pure data, tested. */
 export function bigVisualProfile(theme:string,quality:'low'|'medium'|'high'){
-  const accent:Record<string,number>={river:0x7d94a4,streets:0x9a3324,house:0x8a9a7c,
-    factory:0xb05a2c,encirclement:0xbcd8e4,final:0x9a1f1f,pavlov:0x3f6d5a}
+  // Phase40 (owner: "make this type of environment all over the
+  // game, for all mission"): the Phase39 dense ruin layer now has
+  // a distinct recipe per mission — style, density, facade height,
+  // wall/mound/sandbag tints, cap colour (snow/ash), backdrop row —
+  // so M1 river warehouses, M2 tall apartments, M3 house blocks,
+  // M4 factory halls, M5 snow walls, M6 ash summit and M7 square
+  // blocks all read differently at eye level, not one street copied.
+  const T:Record<string,{style:string;facades:number;sandbagLines:number;
+    mounds:number;beams:number;banners:number;wires:number;backdrop:number;
+    heightMul:number;accent:number;wallTint:number;moundTint:number;
+    sandTint:number;capTint:number;bannerH:number}>={
+    river:        {style:'warehouse',facades:16,sandbagLines:12,mounds:14,beams:22,banners:10,wires:8, backdrop:12,heightMul:0.8, accent:0x2e7d8c,wallTint:0x9a8468,moundTint:0xa89878,sandTint:0x8a7a58,capTint:0x6e6250,bannerH:2.4},
+    streets:      {style:'apartment',facades:18,sandbagLines:12,mounds:18,beams:18,banners:12,wires:10,backdrop:14,heightMul:1.35,accent:0x9a3324,wallTint:0xa89074,moundTint:0xb8a48c,sandTint:0x8a7a58,capTint:0x7a6a54,bannerH:2.8},
+    house:        {style:'houseblock',facades:14,sandbagLines:10,mounds:14,beams:14,banners:8, wires:6, backdrop:10,heightMul:1.15,accent:0x5c7a4a,wallTint:0xa8a07c,moundTint:0xb0a084,sandTint:0x857452,capTint:0x6e6250,bannerH:2.4},
+    factory:      {style:'factoryhall',facades:18,sandbagLines:12,mounds:18,beams:20,banners:12,wires:10,backdrop:14,heightMul:1.2, accent:0xb05a2c,wallTint:0x9c7a5c,moundTint:0xa8886c,sandTint:0x7d6e50,capTint:0x4c443c,bannerH:2.8},
+    encirclement: {style:'snowwall', facades:12,sandbagLines:16,mounds:20,beams:16,banners:6, wires:5, backdrop:8, heightMul:0.62,accent:0x7fb2cc,wallTint:0xd4dcd8,moundTint:0xe2e8e6,sandTint:0xc9cfc4,capTint:0xf2f6f6,bannerH:2.0},
+    final:        {style:'ashsummit',facades:14,sandbagLines:16,mounds:20,beams:18,banners:16,wires:8, backdrop:12,heightMul:1.0, accent:0xc01f1f,wallTint:0x8f7a64,moundTint:0x9a8a76,sandTint:0x7a6a50,capTint:0x55504a,bannerH:3.2},
+    pavlov:       {style:'squareblock',facades:16,sandbagLines:12,mounds:16,beams:16,banners:10,wires:8,backdrop:12,heightMul:1.25,accent:0x2e6d4f,wallTint:0xa29478,moundTint:0xb4a48a,sandTint:0x8a7a58,capTint:0x6e6250,bannerH:2.6},
+  }
+  const t=T[theme]??T.streets
   const scale=quality==='high'?1:quality==='medium'?0.75:0.45
   const n=(v:number)=>Math.max(2,Math.round(v*scale))
-  return { facades:n(14), sandbagLines:n(10), mounds:n(16), beams:n(18),
-    banners:n(10), wires:n(8), accent:accent[theme]??0x9a3324,
-    wallTint:theme==='encirclement'?0xc8ceca:0xa89074 }
+  return { style:t.style, facades:n(t.facades), sandbagLines:n(t.sandbagLines),
+    mounds:n(t.mounds), beams:n(t.beams), banners:n(t.banners), wires:n(t.wires),
+    backdrop:n(t.backdrop), heightMul:t.heightMul, accent:t.accent,
+    wallTint:t.wallTint, moundTint:t.moundTint, sandTint:t.sandTint,
+    capTint:t.capTint, bannerH:t.bannerH }
 }
 /** Phase39 viewmodel scale: gun reads big in frame (was a plank). */
 export function viewmodelScale(){ return 0.92 }
