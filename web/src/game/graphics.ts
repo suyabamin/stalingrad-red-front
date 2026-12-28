@@ -9,13 +9,13 @@ export interface MissionLook {
   exposure: number; shadowExtent: number; dust: number; clouds: number
 }
 export const MISSION_LOOKS: Record<string, MissionLook> = {
-  river:        { skyTop:0x4f8fc9, skyHorizon:0xd7e8e2, fog:0xb9cfd2, fogNear:58, fogFar:330, sun:0xfff0d0, sunIntensity:2.85, sunPos:[55,38,-30], hemiSky:0xcfe0ec, hemiGround:0x57503e, hemiIntensity:0.95, exposure:1.17, shadowExtent:62, dust:140, clouds:10 },
-  streets:      { skyTop:0x5d97c6, skyHorizon:0xe2dcc4, fog:0xc9c8b4, fogNear:52, fogFar:310, sun:0xfff0d2, sunIntensity:2.6, sunPos:[42,58,28],  hemiSky:0xc2d2de, hemiGround:0x60543f, hemiIntensity:1.0,  exposure:1.15, shadowExtent:58, dust:220, clouds:8 },
-  house:        { skyTop:0x6393b8, skyHorizon:0xcfd8c2, fog:0xb4bfae, fogNear:46, fogFar:290, sun:0xffecc8, sunIntensity:2.6,sunPos:[35,52,20],  hemiSky:0xb4c8d4, hemiGround:0x554b39, hemiIntensity:1.1,  exposure:1.19, shadowExtent:52, dust:320, clouds:6 },
-  factory:      { skyTop:0x548fc4, skyHorizon:0xe8d3ac, fog:0xcdbb9c, fogNear:52, fogFar:320, sun:0xffe9c0, sunIntensity:2.7, sunPos:[-48,44,-20],hemiSky:0xbecdd2, hemiGround:0x594d3c, hemiIntensity:0.95, exposure:1.16, shadowExtent:60, dust:300, clouds:7 },
-  encirclement: { skyTop:0x6fa8dc, skyHorizon:0xf0f6f6, fog:0xe2ecee, fogNear:60, fogFar:340, sun:0xfff6e0, sunIntensity:2.7, sunPos:[60,34,10],  hemiSky:0xdceaf4, hemiGround:0x969a90, hemiIntensity:1.1,  exposure:1.13, shadowExtent:66, dust:90,  clouds:12 },
-  final:        { skyTop:0x7a7fb8, skyHorizon:0xf6c88e, fog:0xe2bc92, fogNear:54, fogFar:320, sun:0xffd9a4, sunIntensity:2.855, sunPos:[-58,26,-45],hemiSky:0xd4c2b2, hemiGround:0x60503e, hemiIntensity:0.9,  exposure:1.19, shadowExtent:62, dust:200, clouds:9 },
-  pavlov:       { skyTop:0x5b95c6, skyHorizon:0xe4e0c2, fog:0xc6c8ae, fogNear:52, fogFar:310, sun:0xfff0cc, sunIntensity:2.6,sunPos:[48,50,24],  hemiSky:0xc4d6e2, hemiGround:0x5c5340, hemiIntensity:1.0,  exposure:1.17, shadowExtent:58, dust:240, clouds:8 },
+  river:        { skyTop:0x4f8fc9, skyHorizon:0xd7e8e2, fog:0xb9cfd2, fogNear:58, fogFar:330, sun:0xfff0d0, sunIntensity:2.85, sunPos:[55,38,-30], hemiSky:0xcfe0ec, hemiGround:0x57503e, hemiIntensity:0.95, exposure:1.06, shadowExtent:62, dust:140, clouds:10 },
+  streets:      { skyTop:0x5d97c6, skyHorizon:0xe2dcc4, fog:0xc9c8b4, fogNear:52, fogFar:310, sun:0xfff0d2, sunIntensity:2.6, sunPos:[42,58,28],  hemiSky:0xc2d2de, hemiGround:0x60543f, hemiIntensity:1.0,  exposure:1.06, shadowExtent:58, dust:220, clouds:8 },
+  house:        { skyTop:0x6393b8, skyHorizon:0xcfd8c2, fog:0xb4bfae, fogNear:46, fogFar:290, sun:0xffecc8, sunIntensity:2.6,sunPos:[35,52,20],  hemiSky:0xb4c8d4, hemiGround:0x554b39, hemiIntensity:1.1,  exposure:1.06, shadowExtent:52, dust:320, clouds:6 },
+  factory:      { skyTop:0x548fc4, skyHorizon:0xe8d3ac, fog:0xcdbb9c, fogNear:52, fogFar:320, sun:0xffe9c0, sunIntensity:2.7, sunPos:[-48,44,-20],hemiSky:0xbecdd2, hemiGround:0x594d3c, hemiIntensity:0.95, exposure:1.06, shadowExtent:60, dust:300, clouds:7 },
+  encirclement: { skyTop:0x6fa8dc, skyHorizon:0xf0f6f6, fog:0xe2ecee, fogNear:60, fogFar:340, sun:0xfff6e0, sunIntensity:2.7, sunPos:[60,34,10],  hemiSky:0xdceaf4, hemiGround:0x969a90, hemiIntensity:1.1,  exposure:1.06, shadowExtent:66, dust:90,  clouds:12 },
+  final:        { skyTop:0x7a7fb8, skyHorizon:0xf6c88e, fog:0xe2bc92, fogNear:54, fogFar:320, sun:0xffd9a4, sunIntensity:2.855, sunPos:[-58,26,-45],hemiSky:0xd4c2b2, hemiGround:0x60503e, hemiIntensity:0.9,  exposure:1.06, shadowExtent:62, dust:200, clouds:9 },
+  pavlov:       { skyTop:0x5b95c6, skyHorizon:0xe4e0c2, fog:0xc6c8ae, fogNear:52, fogFar:310, sun:0xfff0cc, sunIntensity:2.6,sunPos:[48,50,24],  hemiSky:0xc4d6e2, hemiGround:0x5c5340, hemiIntensity:1.0,  exposure:1.06, shadowExtent:58, dust:240, clouds:8 },
 }
 export function lookFor(theme: string): MissionLook {
   return MISSION_LOOKS[theme] ?? MISSION_LOOKS.streets
@@ -57,7 +57,7 @@ export function shadowExtentFor(quality:'low'|'medium'|'high',look:MissionLook){
 /** Phase24 ground/road tints: darker than Phase22 so texture contrast
  *  reads instead of a washed flat plane. */
 export function groundTint(theme:string){ return theme==='encirclement'?0xdde4e4:theme==='river'?0x8a7a60:0x8f7d64 }
-export function roadTint(){ return 0x8f8069 }
+export function roadTint(){ return 0x6e6252 }
 /** Phase24 window glass: blue-grey reflective, never pure black. */
 export const WINDOW_GLASS=0x35485a
 export const WINDOW_BROKEN=0x222a30
@@ -185,7 +185,7 @@ export function nightLook(look:MissionLook):MissionLook{
     skyTop:mixHex(look.skyTop,0x16263e,0.78), skyHorizon:mixHex(look.skyHorizon,0x3a4c60,0.62),
     fog:mixHex(look.fog,0x33455a,0.62), fogNear:Math.max(26,look.fogNear-8), fogFar:Math.round(look.fogFar*0.82),
     sun:0xbdd2ee, sunIntensity:1.2, hemiSky:0x7d97b8, hemiGround:0x3a362e, hemiIntensity:0.92,
-    exposure:1.17, dust:Math.round(look.dust*0.6), clouds:Math.max(3,Math.round(look.clouds*0.6)) }
+    exposure:1.06, dust:Math.round(look.dust*0.6), clouds:Math.max(3,Math.round(look.clouds*0.6)) }
 }
 export function lookForMode(theme:string,night:boolean){
   const look=lookFor(theme); return night?nightLook(look):look
@@ -813,7 +813,7 @@ export function phase52Profile(theme:string,quality:'low'|'medium'|'high'){
 export function phase53Profile(theme:string,quality:'low'|'medium'|'high'){
   const interior=theme==='house'
   return { fogBillboards:interior?0:quality==='low'?2:4,
-    fogOpacity:0.07, rainStreakLen:0.95, rainOpacity:0.6,
+    fogOpacity:0.035, rainStreakLen:0.95, rainOpacity:0.6,
     splashRings:interior||theme==='encirclement'?0:quality==='low'?24:60,
     splashSize:0.2, lampGlows:interior?0:6, lampGlowOpacity:0.3 }
 }
@@ -879,4 +879,12 @@ export function phase58Profile(quality:'low'|'medium'|'high'){
     streakOpacity:phase51Profile('streets',quality).streakOpacity,
     sheenOpacity:phase51Profile('streets',quality).sheenOpacity,
     fogOpacity:phase53Profile('streets',quality).fogOpacity }
+}
+
+/** Phase59 screenshot scale fix: puddles/smoke/fog were oversized
+ * in spawn view. Smaller puddles, thinner smoke, half height-fog,
+ * darker road, lower exposure for contrast. */
+export function phase59Profile(quality:'low'|'medium'|'high'){
+  return { puddleMaxWidth:1.9, smokeOpacity:0.09, heightFogScale:0.5,
+    fogOpacity:phase53Profile('streets',quality).fogOpacity, exposureCap:1.08 }
 }

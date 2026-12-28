@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -629,7 +629,7 @@ export class Game {
         envMapIntensity:prof.puddleEnv,transparent:true,opacity:phase58Profile(this.settings.quality).puddleOpacity,depthWrite:false}),prof.puddles)
     const spots:{x:number;z:number;w:number}[]=[]
     for(let i=0;i<prof.puddles;i++){
-      const x=(rnd()-0.5)*8.4, z=6-rnd()*88, w=1.1+rnd()*2.3
+      const x=(rnd()-0.5)*8.4, z=6-rnd()*88, w=0.7+rnd()*1.2 // Phase59 smaller puddles
       spots.push({x,z,w})
       pv.set(x,0.06,z); e.set(-Math.PI/2,0,rnd()*Math.PI); qt.setFromEuler(e); sc.set(w,w*(0.45+rnd()*0.4),1)
       m4.compose(pv,qt,sc); pud.setMatrixAt(i,m4) }
@@ -747,7 +747,7 @@ export class Game {
     const fp=fogProfile(this.mission.theme,this.settings.quality,this.night)
     for(let i=0;i<fp.layers;i++){
       const m=new THREE.Mesh(new THREE.PlaneGeometry(70,26),
-        new THREE.MeshBasicMaterial({color:look.fog,transparent:true,opacity:fp.opacity*(1-i*0.1),depthWrite:false,side:THREE.DoubleSide}))
+        new THREE.MeshBasicMaterial({color:look.fog,transparent:true,opacity:fp.opacity*phase59Profile(this.settings.quality).heightFogScale*(1-i*0.1),depthWrite:false,side:THREE.DoubleSide}))
       m.rotation.x=-Math.PI/2; m.position.set((rnd()-0.5)*14,0.5+i*(fp.height/fp.layers),-12-i*15)
       m.renderOrder=4; this.scene.add(m); this.fogLayers.push(m) } }
   // Phase43 weather: pooled rain streaks (LineSegments) + splash
@@ -1535,7 +1535,7 @@ export class Game {
     for(let i=0;i<22;i++){ const h=8+rnd()*22; this.box(-85+i*8,h/2,-122-rnd()*18,6+rnd()*5,h,6,0x6d6258,false) }
     this.box(58,0.1,-70,44,0.08,150,0x39566b,false)
     for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,34,8),
-      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.16,roughness:1}))
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:phase59Profile(this.settings.quality).smokeOpacity,roughness:1}))
       sm.position.set(-40+i*16,19,-104-rnd()*10); this.scene.add(sm); this.smokeCols.push(sm) }
     const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
     for(let i=0;i<q.rubble;i++){ V.set((rnd()-0.5)*24,0.3,-2-rnd()*86); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
@@ -1660,7 +1660,7 @@ export class Game {
     brk.receiveShadow=true; this.scene.add(brk)
     for(let i=0;i<18;i++){ const h=9+rnd()*20; this.box(-70+i*8.4,h/2,-112-rnd()*16,7,h,7,0x6d6a63,false) }
     for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,32,8),
-      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.16,roughness:1}))
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:phase59Profile(this.settings.quality).smokeOpacity,roughness:1}))
       sm.position.set(-44+i*19,18,-100-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
     ;[[-8,-4],[8,-16]].forEach(([x,z],idx)=>{
       const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
@@ -1739,7 +1739,7 @@ export class Game {
       this.colliders.push({min:new THREE.Vector3(x-0.2,0,z-0.2),max:new THREE.Vector3(x+0.2,5,z+0.2)}) }
     for(let i=0;i<18;i++){ const h=9+rnd()*20; this.box(-70+i*8.4,h/2,-112-rnd()*16,7,h,7,0x6d6a63,false) }
     for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,32,8),
-      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.16,roughness:1}))
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:phase59Profile(this.settings.quality).smokeOpacity,roughness:1}))
       sm.position.set(-44+i*17,18,-98-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
     ;[[-7,-34],[10.4,-52]].forEach(([x,z],idx)=>{
       const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
@@ -1824,7 +1824,7 @@ export class Game {
         this.box(x-side*5.57,1.9+f*3,z-3+wn*3,0.14,1.6,1.15,WINDOW_GLASS,false) }
     for(let i=0;i<18;i++){ const h=9+rnd()*20; this.box(-70+i*8.4,h/2,-112-rnd()*16,7,h,7,0x6d6a63,false) } // skyline
     for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,32,8),
-      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.16,roughness:1}))
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:phase59Profile(this.settings.quality).smokeOpacity,roughness:1}))
       sm.position.set(-44+i*17,18,-98-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
     ;[[-8,-26],[8,-58]].forEach(([x,z],idx)=>{
       const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
@@ -1920,7 +1920,7 @@ export class Game {
     this.scene.add(wire)
     // smoke columns (animated in loop) + burning barrels with flicker lights
     for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.4,3,30,8),
-      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.16,roughness:1}))
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:phase59Profile(this.settings.quality).smokeOpacity,roughness:1}))
       sm.position.set(-42+i*18,17,-96-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
     ;[[-7,-20],[8,-60]].forEach(([x,z],idx)=>{
       const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
