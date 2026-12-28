@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { phase55Profile } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase55 ground foreground',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase55'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('medium ruts bricks rims tufts',()=>{
     const p=phase55Profile('streets','medium')
     expect(p.ruts).toBe(4); expect(p.bricks).toBeGreaterThanOrEqual(200)

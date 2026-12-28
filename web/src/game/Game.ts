@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -712,6 +712,13 @@ export class Game {
     grad.addColorStop(0,hex(look.skyTop)); grad.addColorStop(0.52,hex(look.skyHorizon))
     grad.addColorStop(0.58,hex(look.hemiGround)); grad.addColorStop(1,hex(look.hemiGround))
     g.fillStyle=grad; g.fillRect(0,0,c.width,c.height)
+    if(phase56Profile(this.settings.quality).envSilhouettes){
+      // Phase56 city silhouettes + warm bounce in env reflections
+      let sd=4242; const sr=()=>{ sd=(sd*16807)%2147483647; return sd/2147483647 }
+      for(let x=0;x<c.width;){ const bw=8+sr()*26, bh=c.height*(0.08+sr()*0.2)
+        g.fillStyle=sr()<0.5?'rgba(52,46,42,0.85)':'rgba(74,60,50,0.8)'
+        g.fillRect(x,c.height*0.58-bh,bw,bh); x+=bw+2 }
+      g.fillStyle='rgba(255,170,100,0.20)'; g.fillRect(0,c.height*0.58,c.width,c.height*0.1) }
     const sunX=c.width*(0.5+look.sunPos[0]/160), sunY=c.height*(0.5-look.sunPos[1]/160)
     const rg=g.createRadialGradient(sunX,sunY,2,sunX,sunY,c.width*0.16)
     rg.addColorStop(0,hex(look.sun)); rg.addColorStop(1,'rgba(255,240,208,0)')
@@ -1948,8 +1955,10 @@ export class Game {
       gltf.scene.traverse(o=>{ const mm=o as THREE.Mesh; if(mm.isMesh){ mm.castShadow=true; mm.receiveShadow=true
         const mats=Array.isArray(mm.material)?mm.material:[mm.material]
         for(const mt of mats){ const std=mt as THREE.MeshStandardMaterial; if(std.isMeshStandardMaterial){ // Phase43 PBR: env response by surface roughness, no plastic paint / chrome armor
-          const kind=std.roughness<0.2?'glass':std.roughness>0.85?'rubber':std.metalness>0.4?'armor':'paint'
+          const kind=pbrKindForName(std.name||mm.name||'',std.roughness,std.metalness) // Phase56 name-aware PBR
           const pp=pbrProfile(kind); std.envMapIntensity=pp.envMapIntensity
+          if(kind==='glass'){ std.roughness=Math.min(std.roughness,0.1) }
+          if(kind==='rubber'){ std.roughness=Math.max(std.roughness,0.9); std.metalness=0 }
           if(kind==='paint'){ std.roughness=Math.max(std.roughness,0.38); std.metalness=Math.min(std.metalness,0.35) }
           if(kind==='armor'){ std.roughness=Math.max(std.roughness,0.5) } } } } })
       this.templates.set(key,gltf.scene as THREE.Group)

@@ -469,21 +469,21 @@ export const WINDOW_FRAME=0x8a7a62
 export type PbrKind='paint'|'armor'|'glass'|'rubber'|'metal'|'concrete'|'brick'|'wood'|'wet'
 export function pbrProfile(kind:PbrKind){
   const P:Record<PbrKind,{roughness:number;metalness:number;envMapIntensity:number}>={
-    paint:{roughness:0.42,metalness:0.25,envMapIntensity:1.15},
-    armor:{roughness:0.58,metalness:0.55,envMapIntensity:0.85},
-    glass:{roughness:0.08,metalness:0.1,envMapIntensity:1.6},
+    paint:{roughness:0.4,metalness:0.25,envMapIntensity:1.7},
+    armor:{roughness:0.55,metalness:0.55,envMapIntensity:1.15},
+    glass:{roughness:0.06,metalness:0.1,envMapIntensity:2.6},
     rubber:{roughness:0.94,metalness:0,envMapIntensity:0.25},
     metal:{roughness:0.38,metalness:0.8,envMapIntensity:1.2},
     concrete:{roughness:0.95,metalness:0,envMapIntensity:0.35},
     brick:{roughness:0.92,metalness:0,envMapIntensity:0.35},
     wood:{roughness:0.85,metalness:0,envMapIntensity:0.4},
-    wet:{roughness:0.16,metalness:0.05,envMapIntensity:1.5},
+    wet:{roughness:0.12,metalness:0.05,envMapIntensity:2.2},
   }
   return P[kind]
 }
 export function envProfile(quality:'low'|'medium'|'high',night:boolean){
   return { resolution:quality==='high'?512:quality==='medium'?256:128,
-    intensity:night?0.45:quality==='low'?0.45:0.65 } // Phase47 night env lift
+    intensity:night?0.5:quality==='low'?0.5:quality==='medium'?0.9:1.0 } // Phase47 night env lift
 }
 export function reflectionProfile(quality:'low'|'medium'|'high'){
   // Planar camera only justified on high; medium/low use the
@@ -706,7 +706,7 @@ export function visualConsistencyAudit():string[]{
         if(theme==='house'&&p.weather.rain>0) issues.push(`${at} interior rain`)
         if(theme==='house'&&p.fog.opacity>0.06) issues.push(`${at} interior fog ${p.fog.opacity}`)
         if(theme==='encirclement'&&p.weather.rain>0) issues.push(`${at} snow theme rain`)
-        if(p.env.intensity<0.4||p.env.intensity>0.75) issues.push(`${at} env intensity ${p.env.intensity}`)
+        if(p.env.intensity<0.4||p.env.intensity>1.05) issues.push(`${at} env intensity ${p.env.intensity}`)
         if(p.reflection.puddleEnv<=0) issues.push(`${at} puddle reflection dead`)
       }
   // PBR sanity: rubber/concrete/brick non-metal, glass/wet reflective,
@@ -838,4 +838,24 @@ export function phase55Profile(theme:string,quality:'low'|'medium'|'high'){
   return { ruts:interior?0:4, bricks:quality==='low'?90:quality==='medium'?220:340,
     craterRims:interior?0:quality==='low'?5:10,
     tufts:interior?0:quality==='low'?40:110, drawCalls:5 }
+}
+
+/** Phase56 HDRI/PBR visibility: env canvas gains building
+ * silhouettes + warm bounce so paint/glass reflect a city, not a
+ * plain gradient; asset materials classified by name keywords. */
+export function phase56Profile(quality:'low'|'medium'|'high'){
+  return { envIntensity:envProfile(quality,false).intensity,
+    envSilhouettes:quality!=='low', envResolution:envProfile(quality,false).resolution,
+    paintEnv:pbrProfile('paint').envMapIntensity, glassEnv:pbrProfile('glass').envMapIntensity }
+}
+export function pbrKindForName(name:string,roughness:number,metalness:number):PbrKind{
+  const n=name.toLowerCase()
+  if(/glass|window|windshield|lens/.test(n)) return 'glass'
+  if(/tyre|tire|rubber|track/.test(n)) return 'rubber'
+  if(/armor|armour|hull|turret|steel/.test(n)) return 'armor'
+  if(/paint|body|cab|door|fender/.test(n)) return 'paint'
+  if(/wood|plank|crate/.test(n)) return 'wood'
+  if(/brick/.test(n)) return 'brick'
+  if(/concrete|stone/.test(n)) return 'concrete'
+  return roughness<0.2?'glass':roughness>0.85?'rubber':metalness>0.4?'armor':'paint'
 }
