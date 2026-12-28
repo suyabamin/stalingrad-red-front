@@ -111,6 +111,9 @@ export default function App(){
       <label>Color grade
         <select value={settings.grade??'cinematic'} onChange={e=>{const s={...settings,grade:e.target.value as Settings['grade']};setSettings(s);persist({...saveRef.current,settings:s})}}>
           <option value="cinematic">Cinematic teal-orange</option><option value="neutral">Neutral</option></select></label>
+      <label>Adaptive quality (manual override wins)
+        <select value={settings.adaptive??'auto'} onChange={e=>{const s={...settings,adaptive:e.target.value as Settings['adaptive']};setSettings(s);persist({...saveRef.current,settings:s})}}>
+          <option value="auto">Auto (frame-time)</option><option value="full">Full quality locked</option><option value="balanced">Balanced locked</option><option value="performance">Performance locked</option></select></label>
       <label>Difficulty
         <select value={settings.difficulty??'soldier'} onChange={e=>{const s={...settings,difficulty:e.target.value as Difficulty};setSettings(s);persist({...saveRef.current,settings:s})}}>
           <option value="recruit">Recruit — forgiving</option><option value="soldier">Soldier — intended fight</option><option value="veteran">Veteran — punishing</option></select></label>

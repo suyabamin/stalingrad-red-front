@@ -2,7 +2,7 @@
 // Game.ts and App.tsx call these helpers so tests cover real behaviour,
 // not a copy of it.
 
-import { benchBudgetVerdict } from './graphics'
+import { benchBudgetVerdict, benchReliability } from './graphics'
 import { benchVerdict, RC_VERSION } from './rc'
 export type Route =
   | { kind: 'map' }
@@ -97,6 +97,8 @@ export class FrameStats {
   renderer = ''
   adaptiveLevel = 0 // Phase45 adaptive state at bench end
   adaptiveChanges = 0
+  adaptiveReversals = 0 // Phase46 oscillation evidence
+  adaptiveManual = false
   push(dtMs: number) { if (dtMs > 0 && dtMs < 5000) this.samples.push(dtMs) }
   get frames() { return this.samples.length }
   summary() {
@@ -120,6 +122,8 @@ export class FrameStats {
       loadMs: Math.round(this.loadMs), heapMB: +this.heapMB.toFixed(1),
       renderer: this.renderer,
       adaptiveLevel: this.adaptiveLevel, adaptiveChanges: this.adaptiveChanges,
+      adaptiveReversals: this.adaptiveReversals, adaptiveManual: this.adaptiveManual,
+      reliability: benchReliability({frames:s.length,avgMs:avg,p95Ms:p95,p99Ms:p99,drawCalls:this.drawCalls}),
       ...benchBudgetVerdict(this.mission,{drawCalls:this.drawCalls,triangles:this.triangles,avgMs:+avg.toFixed(2),p95Ms:+p95.toFixed(2)}),
       // acceptance gate: real frames captured + merge lost no geometry
       acceptanceReady: s.length > 0 && this.mergeOk && this.drawCalls > 0,

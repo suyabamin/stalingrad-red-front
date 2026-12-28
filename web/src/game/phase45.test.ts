@@ -5,7 +5,7 @@ const feed=(c:AdaptiveController,ms:number,sec:number)=>{
   let out=null; const steps=Math.round(sec*60)
   for(let i=0;i<steps;i++){ const r=c.update(ms,1/60); if(r!==null) out=r } return out }
 describe('phase45 adaptive rendering intelligence',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase45'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase46'))
   it('sustained slow frames downgrade, hysteresis prevents flap',()=>{
     const c=new AdaptiveController()
     expect(feed(c,40,1.2)).toBeNull() // one slow window not enough
@@ -15,7 +15,8 @@ describe('phase45 adaptive rendering intelligence',()=>{
   it('fast frames upgrade only after longer proof',()=>{
     const c=new AdaptiveController(); feed(c,40,3); expect(c.level).toBeGreaterThan(0)
     const before=c.level; feed(c,12,3); expect(c.level).toBe(before) // cooldown+proof
-    feed(c,12,6); expect(c.level).toBeLessThan(before) })
+    feed(c,12,6); expect(c.level).toBe(before) // Phase46 reversal settle
+    feed(c,12,20); expect(c.level).toBeLessThan(before) })
   it('mid band holds level (hysteresis)',()=>{
     const c=new AdaptiveController(); feed(c,24,6); expect(c.level).toBe(0); expect(c.changes).toBe(0) })
   it('profile monotonic cheaper per level, floor bounded',()=>{

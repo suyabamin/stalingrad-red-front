@@ -550,30 +550,86 @@ export function adaptiveProfile(quality:'low'|'medium'|'high',level:AdaptiveLeve
 export class AdaptiveController{
   level:AdaptiveLevel=0
   changes=0
+  reversals=0
+  manual:AdaptiveLevel|null=null // Phase46 manual override wins over auto
   private emaMs=0; private slowWindows=0; private fastWindows=0
   private windowT=0; private cooldown=0; private frames=0
+  private elapsed=0; private lastDir=0; private lastChangeAt=-999
+  private changeTimes:number[]=[]
+  /** Manual override priority: owner choice locks level until cleared. */
+  setManual(level:AdaptiveLevel|null):AdaptiveLevel|null{
+    this.manual=level
+    if(level!==null&&level!==this.level){ this.level=level; this.changes++
+      this.slowWindows=0; this.fastWindows=0; return level }
+    return null }
+  /** Oscillation damping widens the hysteresis band after reversals. */
+  thresholds(){ const d=Math.min(3,this.reversals)
+    return { slow:30+d*2, fast:19-d*1.5 } }
   /** Feed real frame ms; returns new level when it changes. */
   update(dtMs:number,dtSec:number):AdaptiveLevel|null{
-    if(!(dtMs>0)||dtMs>1000) return null
+    if(!(dtMs>0)||dtMs>1000||!(dtSec>0)) return null
+    this.elapsed+=dtSec
+    if(this.manual!==null) return null // manual override priority
     this.emaMs=this.emaMs===0?dtMs:this.emaMs*0.92+dtMs*0.08
     this.windowT+=dtSec; this.frames++
     if(this.cooldown>0) this.cooldown-=dtSec
     if(this.windowT<1||this.frames<10) return null
     this.windowT=0; this.frames=0
-    // Hysteresis band: slow >30ms (~33fps floor), fast <19ms.
-    if(this.emaMs>30){ this.slowWindows++; this.fastWindows=0 }
-    else if(this.emaMs<19){ this.fastWindows++; this.slowWindows=0 }
+    const th=this.thresholds()
+    if(this.emaMs>th.slow){ this.slowWindows++; this.fastWindows=0 }
+    else if(this.emaMs<th.fast){ this.fastWindows++; this.slowWindows=0 }
     else { this.slowWindows=0; this.fastWindows=0 }
     if(this.cooldown>0) return null
-    if(this.slowWindows>=2&&this.level<3){
-      this.level=(this.level+1) as AdaptiveLevel; this.changes++
-      this.slowWindows=0; this.cooldown=4; return this.level }
-    if(this.fastWindows>=5&&this.level>0){
-      this.level=(this.level-1) as AdaptiveLevel; this.changes++
-      this.fastWindows=0; this.cooldown=6; return this.level }
+    // Long-session rate cap: max 4 changes per rolling 180s.
+    this.changeTimes=this.changeTimes.filter(t=>this.elapsed-t<180)
+    if(this.changeTimes.length>=4) return null
+    const tryChange=(dir:1|-1):AdaptiveLevel|null=>{
+      // Oscillation prevention: reversing direction needs a settle
+      // period (20s after downgrade, 12s after upgrade).
+      const settle=this.lastDir===1?20:12
+      if(this.lastDir!==0&&dir!==this.lastDir&&this.elapsed-this.lastChangeAt<settle) return null
+      if(this.lastDir!==0&&dir!==this.lastDir) this.reversals++
+      this.level=(this.level+dir) as AdaptiveLevel; this.changes++
+      this.lastDir=dir; this.lastChangeAt=this.elapsed
+      this.changeTimes.push(this.elapsed)
+      this.slowWindows=0; this.fastWindows=0
+      this.cooldown=dir===1?4:6; return this.level }
+    if(this.slowWindows>=2&&this.level<3) return tryChange(1)
+    if(this.fastWindows>=5&&this.level>0) return tryChange(-1)
     return null
   }
   get ema(){ return Math.round(this.emaMs*10)/10 }
+}
+/** Phase46 visual floor: adaptive scaling may never go below this,
+ * whatever the frame time — sharpness/identity preserved. */
+export function visualFloor(quality:'low'|'medium'|'high'){
+  const q=qualityProfile(quality)
+  return { minPixelRatioCap:Math.round(q.pixelRatioCap*0.7*100)/100,
+    minFogLayers:1, minRainScale:0.25, minEnvScale:0.6,
+    minShadowMap:quality==='low'?0:512 }
+}
+export function respectsVisualFloor(quality:'low'|'medium'|'high',level:AdaptiveLevel){
+  const ap=adaptiveProfile(quality,level), f=visualFloor(quality)
+  return ap.pixelRatioCap>=f.minPixelRatioCap&&ap.fogLayerCap>=f.minFogLayers
+    &&ap.rainScale>=f.minRainScale&&ap.envScale>=f.minEnvScale
+    &&ap.shadowMap>=f.minShadowMap
+}
+/** Phase46 bench reliability: a bench run is only evidence when it
+ * captured enough real frames with sane spread; otherwise say why. */
+export function benchReliability(s:{frames:number;avgMs:number;p95Ms:number;p99Ms:number;drawCalls:number}){
+  const reasons:string[]=[]
+  if(s.frames<60) reasons.push(`frames ${s.frames}<60`)
+  if(!(s.avgMs>0)) reasons.push('no frame time')
+  if(s.avgMs>0&&s.p95Ms>s.avgMs*3) reasons.push('p95 spread >3x avg (unstable run)')
+  if(s.avgMs>0&&s.p99Ms>s.avgMs*5) reasons.push('p99 spike >5x avg (hitch/tab switch)')
+  if(!(s.drawCalls>0)) reasons.push('no draw calls captured')
+  return { reliable:reasons.length===0, reasons }
+}
+/** Long-session campaign check: adaptive state stays bounded. */
+export function adaptiveLongSession(c:AdaptiveController,elapsedSec:number){
+  return { changes:c.changes, reversals:c.reversals, level:c.level,
+    changesPerHour:elapsedSec>0?Math.round(c.changes/(elapsedSec/3600)*10)/10:0,
+    bounded:c.level>=0&&c.level<=3 }
 }
 /** Phase45 benchmark readiness: per-mission budgets the owner
  * bench JSON is judged against (draw calls from Phase32-40

@@ -6,7 +6,7 @@ import { nextUnlock, objectiveReady } from './qa'
 import { difficultyFor, type Difficulty } from './gameplay'
 
 export interface SaveSettings { quality: 'low' | 'medium' | 'high'; sensitivity: number; volume: number;
-  fov: number; invertY: boolean; showFps: boolean; hudScale: number; difficulty: Difficulty; night: boolean; grade?: 'neutral'|'cinematic' }
+  fov: number; invertY: boolean; showFps: boolean; hudScale: number; difficulty: Difficulty; night: boolean; grade?: 'neutral'|'cinematic'; adaptive?: 'auto'|'full'|'balanced'|'performance' }
 export interface SaveState { unlocked: number; campaignDone: boolean; settings: SaveSettings }
 /** Owner request 2026-12-28: every mission playable for testing.
  * Save progression/completion tracking is unchanged underneath. */
@@ -16,7 +16,7 @@ export const isMissionPlayable = (missionId: number, unlocked: number): boolean 
 
 export const SAVE_KEY = 'srf-web-save'
 export const LEGACY_DONE_KEY = 'srf-web-campaign-done'
-export const DEFAULT_SETTINGS: SaveSettings = { quality: 'medium', sensitivity: 1, volume: 0.8, fov: 75, invertY: false, showFps: true, hudScale: 1, difficulty: 'soldier', night: false, grade: 'cinematic' }
+export const DEFAULT_SETTINGS: SaveSettings = { quality: 'medium', sensitivity: 1, volume: 0.8, fov: 75, invertY: false, showFps: true, hudScale: 1, difficulty: 'soldier', night: false, grade: 'cinematic', adaptive: 'auto' }
 
 const clampNum = (v: unknown, a: number, b: number, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : fallback
@@ -43,6 +43,7 @@ export function parseSave(raw: string | null, legacyDone: string | null = null):
       difficulty: difficultyFor(s.difficulty),
       night: s.night === true,
       grade: s.grade === 'neutral' ? 'neutral' : 'cinematic',
+      adaptive: s.adaptive==='full'||s.adaptive==='balanced'||s.adaptive==='performance' ? s.adaptive : 'auto',
     },
   }
 }
