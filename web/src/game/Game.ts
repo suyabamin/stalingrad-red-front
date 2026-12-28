@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean }
@@ -211,7 +211,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,18,22,gp.baseTint,gp.normalScale,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',1,20,roadTint()))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -453,10 +453,10 @@ export class Game {
   private addSkyDetail(rnd:()=>number,cloudCount:number){
     const q=detailCounts(this.settings.quality)
     const cloud=new THREE.InstancedMesh(new THREE.SphereGeometry(1,10,7),
-      new THREE.MeshStandardMaterial({color:0xf2f5f6,emissive:0x9db2c0,emissiveIntensity:0.45,transparent:true,opacity:0.3,roughness:1,depthWrite:false}),cloudCount*3)
+      new THREE.MeshStandardMaterial({color:0xf2f5f6,emissive:0x9db2c0,emissiveIntensity:0.45,transparent:true,opacity:0.16,roughness:1,depthWrite:false}),cloudCount*3)
     const m4=new THREE.Matrix4(), qt=new THREE.Quaternion(), sc=new THREE.Vector3(), pv=new THREE.Vector3()
     let ci=0
-    for(let i=0;i<cloudCount;i++){ const cx=-130+rnd()*260, cy=52+rnd()*30, cz=-70-rnd()*110
+    for(let i=0;i<cloudCount;i++){ const cx=-150+rnd()*300, cy=74+rnd()*36, cz=-90-rnd()*130
       for(let j=0;j<3;j++){ pv.set(cx+(j-1)*9+rnd()*4,cy+rnd()*2.5,cz+rnd()*5)
         sc.set(11+rnd()*9,2.2+rnd()*1.4,5+rnd()*3); m4.compose(pv,qt,sc); cloud.setMatrixAt(ci++,m4) } }
     cloud.instanceMatrix.needsUpdate=true; this.scene.add(cloud)
@@ -780,6 +780,76 @@ export class Game {
   // viewmodel exist, so nothing animated can be captured. Colliders
   // are data (unchanged); merged batches replace members in solids.
   private mergeStats={ok:true,meshesBefore:0,meshesAfter:0,meshReduction:0,triangleDelta:0}
+
+  // Phase39 big visual pass: dense eye-level ruin layer. Broken
+  // facade walls with real window holes close to the street,
+  // sandbag lines, big rubble mounds, leaning burnt beams, hanging
+  // banners/posters in the mission accent colour, sagging wires
+  // across the street. All standard-material boxes/primitives built
+  // before mergeStaticScene, so they batch into few draw calls.
+  // Edges only (|x|>=6.2): route centre and objectives stay clear.
+  private addBigVisualPass(rnd:()=>number){
+    const prof=bigVisualProfile(this.mission.theme,this.settings.quality)
+    const brick=this.texMat('broken_brick_wall',2,2,prof.wallTint)
+    const plaster=this.texMat('damaged_plaster',2,2,prof.wallTint)
+    const rubble=this.texMat('rubble',2,1,0xb8a48c,1.35,0.97)
+    const sand=this.mat(0x8a7a58,1), sand2=this.mat(0x7d6e50,1)
+    const beamM=this.mat(0x3a3128,1), accentM=this.mat(prof.accent,0.9)
+    const darkM=this.mat(0x22282e,0.6)
+    const put=(geo:THREE.BufferGeometry,mat:THREE.Material,x:number,y:number,z:number,
+      rx=0,ry=0,rz=0,sx=1,sy=1,sz=1)=>{
+      const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.rotation.set(rx,ry,rz)
+      m.scale.set(sx,sy,sz); m.castShadow=true; m.receiveShadow=true
+      this.scene.add(m); this.solids.push(m); return m }
+    // broken facades with window holes, both sides, eye-level close
+    for(let i=0;i<prof.facades;i++){
+      const side=i%2?1:-1, z=-6-Math.floor(i/2)*13-rnd()*5, x=side*(10.7+rnd()*1.2)
+      const h=4.2+rnd()*3.2, w=7+rnd()*3, mat=i%3?brick:plaster, th=0.45
+      // wall segments around two window holes (sill, lintel, pillars)
+      put(new THREE.BoxGeometry(th,1.1,w),mat,x,0.55,z)                    // sill band
+      put(new THREE.BoxGeometry(th,h-3.1,w),mat,x,(h+3.1)/2,z)             // lintel band
+      for(const f of[-0.5,-0.12,0.26,0.5])
+        put(new THREE.BoxGeometry(th,2.0,w*0.16),mat,x,2.1,z+f*w)          // pillars
+      put(new THREE.BoxGeometry(th*0.8,1.9,w*0.2),darkM,x-side*0.1,2.1,z-w*0.31) // dark room
+      // jagged broken top + leaning slab
+      put(new THREE.BoxGeometry(th,0.9,w*0.4),mat,x,h+0.3,z-w*0.22,0,0,side*0.06)
+      put(new THREE.BoxGeometry(0.3,3.4,2.2),plaster,x-side*1.5,1.4,z+w*0.3,0.5,0.3,side*0.35)
+      // poster / banner in accent colour on the street face
+      if(i<prof.banners)
+        put(new THREE.BoxGeometry(0.08,2.4,1.5),accentM,x-side*(th/2+0.06),2.5,z+w*0.18,0,0,side*0.03)
+    }
+    // sandbag lines: stacked rounded rows at street edges
+    for(let i=0;i<prof.sandbagLines;i++){
+      const side=i%2?1:-1, x=side*(6.4+rnd()*1.6), z=-10-i*8.5-rnd()*4, len=5+Math.floor(rnd()*3)
+      for(let row=0;row<3;row++) for(let k=0;k<len-row;k++)
+        put(new THREE.SphereGeometry(0.27,9,7),(k+row)%2?sand:sand2,
+          x+(rnd()-0.5)*0.15,0.2+row*0.34,z+(k-(len-row)/2)*0.52,0,rnd()*0.6,0,1,0.72,1.35)
+    }
+    // big rubble mounds + broken chunks spilling toward the street
+    for(let i=0;i<prof.mounds;i++){
+      const side=i%2?1:-1, x=side*(8.2+rnd()*2.6), z=-4-i*5.6-rnd()*4
+      put(new THREE.ConeGeometry(1.7+rnd()*1.1,1.5+rnd()*1.2,9),rubble,x,0.65,z,0,rnd()*3,0)
+      for(let k=0;k<4;k++)
+        put(new THREE.DodecahedronGeometry(0.34+rnd()*0.4),rubble,
+          x-side*(1.2+rnd()*1.8),0.3,z+(rnd()-0.5)*3.4,rnd(),rnd()*3,rnd())
+    }
+    // leaning burnt beams / poles
+    for(let i=0;i<prof.beams;i++){
+      const side=i%2?1:-1, x=side*(7+rnd()*3.4), z=-6-i*5-rnd()*4
+      put(new THREE.CylinderGeometry(0.09,0.13,5.4+rnd()*2,7),beamM,x,2.1,z,
+        (rnd()-0.5)*0.7,0,side*(0.35+rnd()*0.4))
+    }
+    // sagging wires across the street between facade tops
+    for(let i=0;i<prof.wires;i++){
+      const z=-14-i*11-rnd()*5, y=6.4+rnd()*1.6
+      for(let k=0;k<7;k++){ const t0=k/7, t1=(k+1)/7
+        const x0=-11.6+t0*23.2, x1=-11.6+t1*23.2
+        const y0=y-Math.sin(t0*Math.PI)*1.5, y1=y-Math.sin(t1*Math.PI)*1.5
+        const len=Math.hypot(x1-x0,y1-y0)
+        put(new THREE.CylinderGeometry(0.022,0.022,len,5),darkM,(x0+x1)/2,(y0+y1)/2,z,
+          0,0,Math.PI/2+Math.atan2(y1-y0,x1-x0)) }
+    }
+  }
   private mergeStaticScene(){
     this.scene.updateMatrixWorld(true)
     const triOf=(g:THREE.BufferGeometry)=>g.index?g.index.count/3:(g.getAttribute('position')?.count??0)/3
@@ -1027,7 +1097,7 @@ export class Game {
     for(let i=0;i<9;i++){ const hill=new THREE.Mesh(new THREE.SphereGeometry(26+rnd()*18,12,8),this.mat(0xb9c2c2))
       hill.scale.y=0.16; hill.position.set(-110+i*28,0,-135-rnd()*25); this.scene.add(hill) }
     for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,32,8),
-      new THREE.MeshStandardMaterial({color:0x44484a,transparent:true,opacity:0.3,roughness:1}))
+      new THREE.MeshStandardMaterial({color:0x44484a,transparent:true,opacity:0.16,roughness:1}))
       sm.position.set(-42+i*17,18,-102-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
     // instanced snow rubble + dry grass tufts (quality-scaled)
     const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xcac0ae),q.rubble)
@@ -1103,7 +1173,7 @@ export class Game {
     for(let i=0;i<22;i++){ const h=8+rnd()*22; this.box(-85+i*8,h/2,-122-rnd()*18,6+rnd()*5,h,6,0x6d6258,false) }
     this.box(58,0.1,-70,44,0.08,150,0x39566b,false)
     for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,34,8),
-      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.3,roughness:1}))
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.16,roughness:1}))
       sm.position.set(-40+i*16,19,-104-rnd()*10); this.scene.add(sm); this.smokeCols.push(sm) }
     const rub=new THREE.InstancedMesh(new THREE.BoxGeometry(0.55,0.4,0.55),this.texMat('rubble',1,1,0xb8aa98),q.rubble)
     for(let i=0;i<q.rubble;i++){ V.set((rnd()-0.5)*24,0.3,-2-rnd()*86); E.set(rnd()*0.7,rnd()*Math.PI,rnd()*0.7); Q.setFromEuler(E)
@@ -1228,7 +1298,7 @@ export class Game {
     brk.receiveShadow=true; this.scene.add(brk)
     for(let i=0;i<18;i++){ const h=9+rnd()*20; this.box(-70+i*8.4,h/2,-112-rnd()*16,7,h,7,0x6d6a63,false) }
     for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,32,8),
-      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.3,roughness:1}))
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.16,roughness:1}))
       sm.position.set(-44+i*19,18,-100-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
     ;[[-8,-4],[8,-16]].forEach(([x,z],idx)=>{
       const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
@@ -1307,7 +1377,7 @@ export class Game {
       this.colliders.push({min:new THREE.Vector3(x-0.2,0,z-0.2),max:new THREE.Vector3(x+0.2,5,z+0.2)}) }
     for(let i=0;i<18;i++){ const h=9+rnd()*20; this.box(-70+i*8.4,h/2,-112-rnd()*16,7,h,7,0x6d6a63,false) }
     for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,32,8),
-      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.3,roughness:1}))
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.16,roughness:1}))
       sm.position.set(-44+i*17,18,-98-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
     ;[[-7,-34],[10.4,-52]].forEach(([x,z],idx)=>{
       const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
@@ -1392,7 +1462,7 @@ export class Game {
         this.box(x-side*5.57,1.9+f*3,z-3+wn*3,0.14,1.6,1.15,WINDOW_GLASS,false) }
     for(let i=0;i<18;i++){ const h=9+rnd()*20; this.box(-70+i*8.4,h/2,-112-rnd()*16,7,h,7,0x6d6a63,false) } // skyline
     for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.5,3.1,32,8),
-      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.3,roughness:1}))
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.16,roughness:1}))
       sm.position.set(-44+i*17,18,-98-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
     ;[[-8,-26],[8,-58]].forEach(([x,z],idx)=>{
       const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
@@ -1488,7 +1558,7 @@ export class Game {
     this.scene.add(wire)
     // smoke columns (animated in loop) + burning barrels with flicker lights
     for(let i=0;i<q.smoke;i++){ const sm=new THREE.Mesh(new THREE.CylinderGeometry(1.4,3,30,8),
-      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.3,roughness:1}))
+      new THREE.MeshStandardMaterial({color:0x3c3c3c,transparent:true,opacity:0.16,roughness:1}))
       sm.position.set(-42+i*18,17,-96-rnd()*12); this.scene.add(sm); this.smokeCols.push(sm) }
     ;[[-7,-20],[8,-60]].forEach(([x,z],idx)=>{
       const b=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,10),this.mat(0x4c4238))
@@ -1697,6 +1767,31 @@ export class Game {
       if(gun){ e.group.userData.mauser=true; e.rifle.visible=false
         gun.position.set(0.2,1.28,0.36); e.group.add(gun) } }
   }
+
+  // Phase39: real hands gripping the gun — palm, curled fingers,
+  // thumb, forearm + sleeve coming from the bottom corners.
+  private addHands(parent:THREE.Group,foreZ:number,gripZ:number){
+    const skin=this.mat(0xc9a17c,0.75), sleeve=this.mat(0x5c6248,0.95), cuff=this.mat(0x474d38,0.95)
+    const hand=(x:number,y:number,z:number,tilt:number)=>{
+      const h=new THREE.Group(); h.position.set(x,y,z); h.rotation.x=tilt
+      const palm=new THREE.Mesh(new THREE.SphereGeometry(0.058,12,10),skin)
+      palm.scale.set(0.85,0.62,1.25); h.add(palm)
+      for(let i=0;i<4;i++){ const f=new THREE.Mesh(new THREE.CylinderGeometry(0.014,0.016,0.09,8),skin)
+        f.position.set(-0.04+i*0.026,-0.036,-0.014); f.rotation.x=1.15; f.rotation.z=0.25; h.add(f) }
+      const thumb=new THREE.Mesh(new THREE.CylinderGeometry(0.013,0.015,0.07,8),skin)
+      thumb.position.set(x<0?0.045:-0.045,-0.01,-0.03); thumb.rotation.z=x<0?-0.9:0.9; thumb.rotation.x=0.5; h.add(thumb)
+      parent.add(h); return h }
+    const arm=(x:number,y:number,z:number,rz:number,rx:number)=>{
+      const a=new THREE.Group(); a.position.set(x,y,z); a.rotation.set(rx,0,rz)
+      const fore=new THREE.Mesh(new THREE.CylinderGeometry(0.042,0.055,0.42,10),sleeve)
+      fore.position.y=-0.2; a.add(fore)
+      const cf=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.052,0.07,10),cuff)
+      cf.position.y=-0.045; a.add(cf); parent.add(a) }
+    hand(-0.015,-0.075,foreZ,0.35)                 // left hand under forestock
+    arm(-0.035,-0.15,foreZ+0.14,0.3,0.38)
+    hand(0.025,-0.085,gripZ,0.55)                  // right hand on grip
+    arm(0.05,-0.16,gripZ+0.13,-0.26,0.42)
+  }
   private buildViewmodel(){
     const wood=this.mat(0x6e4a2e,0.8), steel=this.mat(0x2e3236,0.45), skin=this.mat(0xc9a17c,0.8), sleeve=this.mat(0x5c6248)
     const mk=(parent:THREE.Group,x:number,y:number,z:number,w:number,h:number,d:number,m:THREE.Material)=>{
@@ -1706,33 +1801,45 @@ export class Game {
     mk(mosin,0,0,-0.25,0.055,0.09,0.95,wood); mk(mosin,0,0.045,-0.72,0.03,0.03,0.5,steel)
     mk(mosin,0,-0.07,0.18,0.05,0.14,0.3,wood); mk(mosin,0.05,0.02,-0.05,0.1,0.025,0.025,steel)
     mk(mosin,0,0.09,-0.88,0.012,0.07,0.012,steel)
-    mk(mosin,-0.02,-0.1,-0.55,0.07,0.07,0.16,skin); mk(mosin,0.03,-0.11,0.12,0.07,0.07,0.15,skin)
-    mk(mosin,-0.05,-0.2,-0.35,0.09,0.09,0.4,sleeve)
+    this.addHands(mosin,-0.55,0.14); mk(mosin,0.03,-0.11,0.12,0.07,0.07,0.15,skin)
     // PPSh
     const ppsh=new THREE.Group(); ppsh.name='ppsh'
     mk(ppsh,0,0,-0.2,0.06,0.1,0.8,wood); mk(ppsh,0,0.04,-0.62,0.045,0.06,0.34,steel)
     const drum=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,0.055,18),steel)
     drum.rotation.z=Math.PI/2; drum.position.set(0,-0.14,-0.18); ppsh.add(drum)
     mk(ppsh,0,-0.09,0.22,0.05,0.15,0.26,wood); mk(ppsh,0,0.1,-0.72,0.012,0.06,0.012,steel)
-    mk(ppsh,-0.02,-0.1,-0.45,0.07,0.07,0.15,skin); mk(ppsh,0.03,-0.11,0.1,0.07,0.07,0.15,skin)
-    mk(ppsh,-0.05,-0.2,-0.3,0.09,0.09,0.38,sleeve)
+    this.addHands(ppsh,-0.42,0.12); mk(ppsh,0.03,-0.11,0.1,0.07,0.07,0.15,skin)
     ppsh.visible=false
     const mp40=new THREE.Group(); mp40.name='mp40'
     mk(mp40,0,0,-0.18,0.05,0.09,0.72,steel); mk(mp40,0,-0.16,-0.3,0.04,0.24,0.07,steel)
     mk(mp40,0,-0.08,0.2,0.045,0.13,0.22,wood); mk(mp40,0,0.08,-0.52,0.012,0.06,0.012,steel)
-    mk(mp40,-0.02,-0.1,-0.32,0.07,0.07,0.14,skin); mk(mp40,0.03,-0.11,0.1,0.07,0.07,0.15,skin)
+    this.addHands(mp40,-0.3,0.12); mk(mp40,0.03,-0.11,0.1,0.07,0.07,0.15,skin)
     mp40.visible=false
     const tt33=new THREE.Group(); tt33.name='tt33'
     mk(tt33,0,0,-0.12,0.04,0.06,0.34,steel); mk(tt33,0,-0.09,0.03,0.04,0.14,0.07,wood)
     mk(tt33,0,0.05,-0.26,0.01,0.045,0.01,steel)
-    mk(tt33,0.02,-0.1,0.05,0.07,0.07,0.13,skin); mk(tt33,-0.03,-0.12,0.08,0.07,0.07,0.12,skin)
+    this.addHands(tt33,0.02,0.05); mk(tt33,-0.03,-0.12,0.08,0.07,0.07,0.12,skin)
     tt33.visible=false
     const c96=new THREE.Group(); c96.name='c96'
     mk(c96,0,0,-0.14,0.04,0.055,0.38,steel); mk(c96,0,-0.1,0.05,0.04,0.16,0.07,wood)
     mk(c96,0,0.05,-0.3,0.01,0.045,0.01,steel)
-    mk(c96,0.02,-0.11,0.06,0.07,0.07,0.13,skin); mk(c96,-0.03,-0.13,0.09,0.07,0.07,0.12,skin)
+    this.addHands(c96,0.03,0.06); mk(c96,-0.03,-0.13,0.09,0.07,0.07,0.12,skin)
     c96.visible=false
-    this.viewmodel.add(mosin,ppsh,mp40,tt33,c96); this.viewmodel.scale.setScalar(0.72); this.viewmodel.position.set(0.2,-0.2,-0.5)
+
+    // Phase39 procedural detail so fallback guns read as guns:
+    // round barrels, bolt handles, curved mags, trigger guards, sights.
+    const cyl=(parent:THREE.Group,x:number,y:number,z:number,r:number,len:number,m:THREE.Material,rx=Math.PI/2)=>{
+      const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,12),m); c.position.set(x,y,z); c.rotation.x=rx; parent.add(c); return c }
+    cyl(mosin,0,0.055,-0.78,0.016,0.62,steel); cyl(mosin,0.055,0.03,-0.02,0.013,0.09,steel,0)
+    mk(mosin,0,-0.075,-0.12,0.045,0.09,0.16,steel) // magazine
+    const tg1=new THREE.Mesh(new THREE.TorusGeometry(0.035,0.008,8,16,Math.PI),steel)
+    tg1.position.set(0,-0.06,0.05); tg1.rotation.z=Math.PI; mosin.add(tg1)
+    cyl(ppsh,0,0.05,-0.66,0.02,0.4,steel)
+    for(let i=0;i<5;i++) mk(ppsh,0,0.075,-0.52-i*0.07,0.05,0.03,0.03,steel) // shroud slots
+    cyl(mp40,0,0.03,-0.55,0.017,0.3,steel); mk(mp40,0,-0.2,-0.3,0.045,0.1,0.08,steel)
+    cyl(tt33,0,0.01,-0.14,0.02,0.36,steel); mk(tt33,0,-0.02,-0.05,0.045,0.05,0.2,steel)
+    cyl(c96,0,0.01,-0.16,0.018,0.4,steel); mk(c96,0,-0.05,-0.12,0.04,0.09,0.12,steel)
+    this.viewmodel.add(mosin,ppsh,mp40,tt33,c96); this.viewmodel.scale.setScalar(viewmodelScale()); this.viewmodel.position.set(0.2,-0.2,-0.5)
     this.camera.add(this.viewmodel); this.scene.add(this.camera)
     this.muzzle.position.set(0.24,-0.16,-1.5); this.camera.add(this.muzzle)
     const vl=viewmodelLights(); const fill=new THREE.PointLight(0xffe8d0,vl.fill,2.6); fill.position.set(-0.3,0.3,-0.2); this.camera.add(fill) // Phase24 viewmodel fill
@@ -1893,7 +2000,7 @@ export class Game {
     this.viewmodel.visible=!this.inAA
     const breath=this.ads?0:Math.sin(performance.now()*0.0016)*0.004 // Phase24 idle breathing
     this.viewmodel.position.set(base[0]+bobX-this.swayX*feel.sway,base[1]+bob+breath-sprintDip+poseY+this.swayY*feel.sway,base[2]+poseZ)
-    this.viewmodel.rotation.set(posePitch-(sprintDip?0.35:0),this.swayX*1.6*feel.sway,poseRoll)
+    this.viewmodel.rotation.set(posePitch-(sprintDip?0.35:0)+(this.ads?0:0.05),this.swayX*1.6*feel.sway+(this.ads?0:0.14),poseRoll+(this.ads?0:0.05)) // Phase39 hip angle shows gun side+hands
     this.muzzle.intensity=Math.max(0,this.muzzle.intensity-dt*260)
     this.fireCd-=dt
     if(this.reloadT>0){ this.reloadT-=dt
@@ -2118,9 +2225,12 @@ export class Game {
       const holder=new THREE.Group(); holder.name=old.name; holder.userData.realModel=true
       holder.visible=old.visible; holder.add(model)
       // hands stay visible under the real gun
-      const skin=this.mat(0xc9a17c,0.8)
-      for(const [x,y,z] of [[-0.02,-0.1,-0.4],[0.03,-0.11,0.08]] as const){
-        const hand=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.07,0.15),skin); hand.position.set(x,y,z); holder.add(hand) }
+      this.addHands(holder,idx>=3?0.0:-0.38,idx>=3?0.04:0.1) // Phase39 real hands
+      const steel=this.mat(0x23272c,0.4)
+      const sight=new THREE.Mesh(new THREE.BoxGeometry(0.012,0.06,0.012),steel)
+      sight.position.set(0,0.075,idx>=3?-0.16:-0.42); holder.add(sight)
+      const bolt=new THREE.Mesh(new THREE.SphereGeometry(0.022,10,8),steel)
+      bolt.position.set(0.055,0.01,0.02); holder.add(bolt)
       this.viewmodel.remove(old); this.viewmodel.add(holder)
       this.viewmodel.children.sort((a,b2)=>['mosin','ppsh','mp40','tt33','c96'].indexOf(a.name)-['mosin','ppsh','mp40','tt33','c96'].indexOf(b2.name))
     }

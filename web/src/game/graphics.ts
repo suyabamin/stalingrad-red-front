@@ -9,13 +9,13 @@ export interface MissionLook {
   exposure: number; shadowExtent: number; dust: number; clouds: number
 }
 export const MISSION_LOOKS: Record<string, MissionLook> = {
-  river:        { skyTop:0x7fb0cc, skyHorizon:0xcfe0dc, fog:0xaec6c4, fogNear:46, fogFar:240, sun:0xffe7c4, sunIntensity:2.9, sunPos:[55,38,-30], hemiSky:0xcfe0ec, hemiGround:0x57503e, hemiIntensity:0.95, exposure:1.16, shadowExtent:62, dust:140, clouds:10 },
-  streets:      { skyTop:0xa8b6bc, skyHorizon:0xd8cdb4, fog:0xc4bda6, fogNear:38, fogFar:215, sun:0xffebce, sunIntensity:2.6, sunPos:[42,58,28],  hemiSky:0xc2d2de, hemiGround:0x60543f, hemiIntensity:1.0,  exposure:1.14, shadowExtent:58, dust:220, clouds:8 },
-  house:        { skyTop:0x8aa39a, skyHorizon:0xb4beb0, fog:0x9aa894, fogNear:32, fogFar:195, sun:0xffe3bc, sunIntensity:2.35,sunPos:[35,52,20],  hemiSky:0xb4c8d4, hemiGround:0x554b39, hemiIntensity:1.1,  exposure:1.18, shadowExtent:52, dust:320, clouds:6 },
-  factory:      { skyTop:0x9aa4a8, skyHorizon:0xd8b490, fog:0xbe9c78, fogNear:36, fogFar:210, sun:0xffdfb2, sunIntensity:2.7, sunPos:[-48,44,-20],hemiSky:0xbecdd2, hemiGround:0x594d3c, hemiIntensity:0.95, exposure:1.15, shadowExtent:60, dust:300, clouds:7 },
-  encirclement: { skyTop:0xa9cbe8, skyHorizon:0xeaf2f4, fog:0xdce8ec, fogNear:48, fogFar:255, sun:0xfff3dc, sunIntensity:2.8, sunPos:[60,34,10],  hemiSky:0xdceaf4, hemiGround:0x969a90, hemiIntensity:1.1,  exposure:1.12, shadowExtent:66, dust:90,  clouds:12 },
-  final:        { skyTop:0xa8849a, skyHorizon:0xf2c184, fog:0xdca87e, fogNear:40, fogFar:230, sun:0xffd09a, sunIntensity:3.1, sunPos:[-58,26,-45],hemiSky:0xd4c2b2, hemiGround:0x60503e, hemiIntensity:0.9,  exposure:1.19, shadowExtent:62, dust:200, clouds:9 },
-  pavlov:       { skyTop:0x94b4c8, skyHorizon:0xd4d8bc, fog:0xb8c0a4, fogNear:38, fogFar:220, sun:0xffe6c0, sunIntensity:2.75,sunPos:[48,50,24],  hemiSky:0xc4d6e2, hemiGround:0x5c5340, hemiIntensity:1.0,  exposure:1.16, shadowExtent:58, dust:240, clouds:8 },
+  river:        { skyTop:0x4f8fc9, skyHorizon:0xd7e8e2, fog:0xb9cfd2, fogNear:58, fogFar:330, sun:0xfff0d0, sunIntensity:2.85, sunPos:[55,38,-30], hemiSky:0xcfe0ec, hemiGround:0x57503e, hemiIntensity:0.95, exposure:1.17, shadowExtent:62, dust:140, clouds:10 },
+  streets:      { skyTop:0x5d97c6, skyHorizon:0xe2dcc4, fog:0xc9c8b4, fogNear:52, fogFar:310, sun:0xfff0d2, sunIntensity:2.6, sunPos:[42,58,28],  hemiSky:0xc2d2de, hemiGround:0x60543f, hemiIntensity:1.0,  exposure:1.15, shadowExtent:58, dust:220, clouds:8 },
+  house:        { skyTop:0x6393b8, skyHorizon:0xcfd8c2, fog:0xb4bfae, fogNear:46, fogFar:290, sun:0xffecc8, sunIntensity:2.6,sunPos:[35,52,20],  hemiSky:0xb4c8d4, hemiGround:0x554b39, hemiIntensity:1.1,  exposure:1.19, shadowExtent:52, dust:320, clouds:6 },
+  factory:      { skyTop:0x548fc4, skyHorizon:0xe8d3ac, fog:0xcdbb9c, fogNear:52, fogFar:320, sun:0xffe9c0, sunIntensity:2.7, sunPos:[-48,44,-20],hemiSky:0xbecdd2, hemiGround:0x594d3c, hemiIntensity:0.95, exposure:1.16, shadowExtent:60, dust:300, clouds:7 },
+  encirclement: { skyTop:0x6fa8dc, skyHorizon:0xf0f6f6, fog:0xe2ecee, fogNear:60, fogFar:340, sun:0xfff6e0, sunIntensity:2.7, sunPos:[60,34,10],  hemiSky:0xdceaf4, hemiGround:0x969a90, hemiIntensity:1.1,  exposure:1.13, shadowExtent:66, dust:90,  clouds:12 },
+  final:        { skyTop:0x7a7fb8, skyHorizon:0xf6c88e, fog:0xe2bc92, fogNear:54, fogFar:320, sun:0xffd9a4, sunIntensity:2.855, sunPos:[-58,26,-45],hemiSky:0xd4c2b2, hemiGround:0x60503e, hemiIntensity:0.9,  exposure:1.19, shadowExtent:62, dust:200, clouds:9 },
+  pavlov:       { skyTop:0x5b95c6, skyHorizon:0xe4e0c2, fog:0xc6c8ae, fogNear:52, fogFar:310, sun:0xfff0cc, sunIntensity:2.6,sunPos:[48,50,24],  hemiSky:0xc4d6e2, hemiGround:0x5c5340, hemiIntensity:1.0,  exposure:1.17, shadowExtent:58, dust:240, clouds:8 },
 }
 export function lookFor(theme: string): MissionLook {
   return MISSION_LOOKS[theme] ?? MISSION_LOOKS.streets
@@ -57,7 +57,7 @@ export function shadowExtentFor(quality:'low'|'medium'|'high',look:MissionLook){
 /** Phase24 ground/road tints: darker than Phase22 so texture contrast
  *  reads instead of a washed flat plane. */
 export function groundTint(theme:string){ return theme==='encirclement'?0xdde4e4:theme==='river'?0x8a7a60:0x8f7d64 }
-export function roadTint(){ return 0xcabfa8 }
+export function roadTint(){ return 0x8f8069 }
 /** Phase24 window glass: blue-grey reflective, never pure black. */
 export const WINDOW_GLASS=0x35485a
 export const WINDOW_BROKEN=0x222a30
@@ -76,19 +76,19 @@ export interface GroundProfile{
 }
 export function groundProfile(theme:string):GroundProfile{
   const P:Record<string,GroundProfile>={
-    river:{base:'burned_ground_01',baseTint:0x8a7a60,normalScale:1.35,roughness:0.82,relief:0.55,
+    river:{base:'burned_ground_01',baseTint:0x4e4032,normalScale:1.35,roughness:0.82,relief:0.55,
       patches:[{kind:'mud',count:46},{kind:'rubble',count:34},{kind:'ash',count:18}]},
-    streets:{base:'rubble',baseTint:0xa89070,normalScale:1.3,roughness:0.95,relief:0.35,
+    streets:{base:'rubble',baseTint:0x5a4a38,normalScale:1.3,roughness:0.95,relief:0.35,
       patches:[{kind:'concrete',count:64},{kind:'rubble',count:44},{kind:'ash',count:22},{kind:'mud',count:14}]},
-    house:{base:'rubble',baseTint:0x85755e,normalScale:1.25,roughness:0.96,relief:0.18,
+    house:{base:'rubble',baseTint:0x4c3e2e,normalScale:1.25,roughness:0.96,relief:0.18,
       patches:[{kind:'concrete',count:36},{kind:'rubble',count:40},{kind:'ash',count:16}]},
-    factory:{base:'rubble',baseTint:0xa08a6c,normalScale:1.4,roughness:0.9,relief:0.3,
+    factory:{base:'rubble',baseTint:0x544434,normalScale:1.4,roughness:0.9,relief:0.3,
       patches:[{kind:'concrete',count:72},{kind:'ash',count:30},{kind:'rubble',count:36},{kind:'mud',count:16}]},
-    encirclement:{base:'rubble',baseTint:0xdde4e4,normalScale:0.7,roughness:0.92,relief:0.7,
+    encirclement:{base:'rubble',baseTint:0xaebebe,normalScale:0.7,roughness:0.92,relief:0.7,
       patches:[{kind:'snow',count:70},{kind:'mud',count:26},{kind:'rubble',count:20}]},
-    final:{base:'burned_ground_01',baseTint:0x8f7a5e,normalScale:1.45,roughness:0.94,relief:0.85,
+    final:{base:'burned_ground_01',baseTint:0x50402f,normalScale:1.45,roughness:0.94,relief:0.85,
       patches:[{kind:'ash',count:40},{kind:'rubble',count:48},{kind:'mud',count:18}]},
-    pavlov:{base:'rubble',baseTint:0xa89070,normalScale:1.3,roughness:0.95,relief:0.35,
+    pavlov:{base:'rubble',baseTint:0x5a4a38,normalScale:1.3,roughness:0.95,relief:0.35,
       patches:[{kind:'concrete',count:58},{kind:'rubble',count:42},{kind:'ash',count:20}]},
   }
   return P[theme]??P.streets
@@ -185,7 +185,7 @@ export function nightLook(look:MissionLook):MissionLook{
     skyTop:mixHex(look.skyTop,0x16263e,0.78), skyHorizon:mixHex(look.skyHorizon,0x3a4c60,0.62),
     fog:mixHex(look.fog,0x33455a,0.62), fogNear:Math.max(26,look.fogNear-8), fogFar:Math.round(look.fogFar*0.82),
     sun:0xbdd2ee, sunIntensity:1.2, hemiSky:0x7d97b8, hemiGround:0x3a362e, hemiIntensity:0.92,
-    exposure:1.16, dust:Math.round(look.dust*0.6), clouds:Math.max(3,Math.round(look.clouds*0.6)) }
+    exposure:1.17, dust:Math.round(look.dust*0.6), clouds:Math.max(3,Math.round(look.clouds*0.6)) }
 }
 export function lookForMode(theme:string,night:boolean){
   const look=lookFor(theme); return night?nightLook(look):look
@@ -200,13 +200,13 @@ export function nightLightBoost(night:boolean){ return night?1.7:1 }
  * Night grade cools shadows and lifts fire warmth via contrast. */
 export interface ColorGrade{ saturation:number; contrast:number; warmth:number; brightness:number }
 export const COLOR_GRADES:Record<string,ColorGrade>={
-  river:{saturation:1.14,contrast:1.07,warmth:0.06,brightness:1.02},
-  streets:{saturation:1.16,contrast:1.09,warmth:0.10,brightness:1.01},
-  house:{saturation:1.10,contrast:1.10,warmth:0.08,brightness:1.03},
-  factory:{saturation:1.20,contrast:1.11,warmth:0.14,brightness:1.01},
-  encirclement:{saturation:1.08,contrast:1.06,warmth:0.02,brightness:1.03},
-  final:{saturation:1.22,contrast:1.10,warmth:0.16,brightness:1.02},
-  pavlov:{saturation:1.15,contrast:1.08,warmth:0.09,brightness:1.02},
+  river:{saturation:1.20,contrast:1.07,warmth:0.06,brightness:1.02},
+  streets:{saturation:1.22,contrast:1.09,warmth:0.10,brightness:1.01},
+  house:{saturation:1.16,contrast:1.10,warmth:0.08,brightness:1.03},
+  factory:{saturation:1.26,contrast:1.11,warmth:0.14,brightness:1.01},
+  encirclement:{saturation:1.14,contrast:1.06,warmth:0.02,brightness:1.03},
+  final:{saturation:1.28,contrast:1.10,warmth:0.16,brightness:1.02},
+  pavlov:{saturation:1.21,contrast:1.08,warmth:0.09,brightness:1.02},
 }
 export function gradeFor(theme:string,night:boolean,quality:'low'|'medium'|'high'):ColorGrade{
   const g=COLOR_GRADES[theme]??COLOR_GRADES.streets
@@ -408,3 +408,21 @@ export function healthState(hp:number):'healthy'|'low'|'critical'|'dead'{
   if(hp<35) return 'low'
   return 'healthy'
 }
+
+/** Phase39 big visual pass (owner: "no change as it was"): dense
+ * street-level ruin layer close to the corridor — broken facade
+ * walls with window holes, sandbag lines, rubble mounds, leaning
+ * beams, hanging banners, sagging wires — big silhouettes at eye
+ * level, not small scatter. Counts quality-scaled; placement in
+ * Game keeps the route centre clear. Pure data, tested. */
+export function bigVisualProfile(theme:string,quality:'low'|'medium'|'high'){
+  const accent:Record<string,number>={river:0x7d94a4,streets:0x9a3324,house:0x8a9a7c,
+    factory:0xb05a2c,encirclement:0xbcd8e4,final:0x9a1f1f,pavlov:0x3f6d5a}
+  const scale=quality==='high'?1:quality==='medium'?0.75:0.45
+  const n=(v:number)=>Math.max(2,Math.round(v*scale))
+  return { facades:n(14), sandbagLines:n(10), mounds:n(16), beams:n(18),
+    banners:n(10), wires:n(8), accent:accent[theme]??0x9a3324,
+    wallTint:theme==='encirclement'?0xc8ceca:0xa89074 }
+}
+/** Phase39 viewmodel scale: gun reads big in frame (was a plank). */
+export function viewmodelScale(){ return 0.92 }
