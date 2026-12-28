@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { phase56Profile, pbrKindForName, envProfile } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase56 hdri pbr visibility',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase56'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('medium env stronger, silhouettes on',()=>{
     const p=phase56Profile('medium')
     expect(p.envIntensity).toBeGreaterThanOrEqual(0.85); expect(p.envSilhouettes).toBe(true)

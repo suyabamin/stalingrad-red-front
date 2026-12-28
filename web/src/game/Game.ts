@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -238,7 +238,9 @@ export class Game {
         float s=max(dot(normalize(vDir),sunDir),0.0); col+=sunCol*(pow(s,220.0)*0.9+pow(s,8.0)*0.16);
         gl_FragColor=vec4(col,1.0); }` }))
     skyDome.position.set(0,0,-45); this.scene.add(skyDome)
-    const sun=new THREE.DirectionalLight(look.sun,look.sunIntensity*phase49Profile(this.settings.quality).sunBoost); sun.position.set(...look.sunPos)
+    const cgWarm=cinematicGrade(this.settings.grade,this.night)
+    const sunColor=cgWarm.warmHighlight>0?new THREE.Color(look.sun).lerp(new THREE.Color(0xff9a4d),cgWarm.warmHighlight).getHex():look.sun
+    const sun=new THREE.DirectionalLight(sunColor,look.sunIntensity*phase49Profile(this.settings.quality).sunBoost); sun.position.set(...look.sunPos)
     sun.castShadow=this.settings.quality!=='low'
     const sm=shadowMapSize(this.settings.quality); sun.shadow.mapSize.set(sm,sm)
     const se=shadowExtentFor(this.settings.quality,look) // Phase24 sharper medium shadows
@@ -642,7 +644,7 @@ export class Game {
     // contact grounding under vehicle/prop footprints (soft shadow feel)
     const feet:[number,number,number][]=[[-9.5,-52,7],[9.5,-66,7],[-10,-30,4],[10,-24,5],[-10.5,-44,4],[10.5,-80,4],[-10.5,-18,3],[10.5,-34,3],[-8,-8,2],[8,-26,2]]
     const discs=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),
-      new THREE.MeshBasicMaterial({map:this.contactShadowTex(),transparent:true,opacity:0.9,depthWrite:false}),Math.min(prof.contactDiscs,feet.length))
+      new THREE.MeshBasicMaterial({map:this.contactShadowTex(),transparent:true,opacity:phase57Profile(this.settings.quality).contactOpacity,depthWrite:false}),Math.min(prof.contactDiscs,feet.length))
     feet.slice(0,prof.contactDiscs).forEach(([x,z,k],i)=>{
       pv.set(x,0.045,z); e.set(-Math.PI/2,0,0); qt.setFromEuler(e); sc.set(k,k*0.8,1)
       m4.compose(pv,qt,sc); discs.setMatrixAt(i,m4) })

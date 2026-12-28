@@ -283,8 +283,8 @@ export function lightRig(theme:string,night:boolean){
  * high (acne-free at 2048), tighter on medium. */
 export function shadowProfile(quality:'low'|'medium'|'high'){
   return quality==='high'
-    ? { radius:3, normalBias:0.035, bias:-0.00025 }
-    : { radius:2, normalBias:0.025, bias:-0.00035 }
+    ? { radius:6, normalBias:0.035, bias:-0.00025 }
+    : quality==='medium' ? { radius:4, normalBias:0.03, bias:-0.0003 } : { radius:2, normalBias:0.025, bias:-0.00035 }
 }
 
 /** Phase31 maximum detail + cinematic lighting (pure, tested).
@@ -512,8 +512,8 @@ export function weatherProfile(theme:string,quality:'low'|'medium'|'high'){
 export function cinematicGrade(mode:'neutral'|'cinematic'|undefined,night:boolean){
   if(mode==='neutral') return { tealShadow:0,warmHighlight:0,saturation:1,contrast:1 }
   return night
-    ? { tealShadow:0.22,warmHighlight:0.1,saturation:1.08,contrast:1.06 }
-    : { tealShadow:0.16,warmHighlight:0.14,saturation:1.12,contrast:1.05 }
+    ? { tealShadow:0.34,warmHighlight:0.16,saturation:1.12,contrast:1.08 }
+    : { tealShadow:0.3,warmHighlight:0.24,saturation:1.18,contrast:1.07 }
 }
 
 /** Phase44 integration validation + UHD budget: all seven visual
@@ -858,4 +858,14 @@ export function pbrKindForName(name:string,roughness:number,metalness:number):Pb
   if(/brick/.test(n)) return 'brick'
   if(/concrete|stone/.test(n)) return 'concrete'
   return roughness<0.2?'glass':roughness>0.85?'rubber':metalness>0.4?'armor':'paint'
+}
+
+/** Phase57 teal-orange + soft shadow visibility, no CSS filter
+ * cost on Medium: stronger teal hemisphere shadows, warm sun,
+ * PCFSoft radius 4 Medium, darker contact grounding. */
+export function phase57Profile(quality:'low'|'medium'|'high'){
+  const cg=cinematicGrade('cinematic',false)
+  return { tealShadow:cg.tealShadow, warmHighlight:cg.warmHighlight,
+    shadowRadius:shadowProfile(quality).radius, cssFilter:quality==='high',
+    contactOpacity:0.95 }
 }
