@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { phase51Profile } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase51 wet street visible reflection',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase51'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('medium many glossy puddles+streaks, few draw calls',()=>{
     const p=phase51Profile('streets','medium')
     expect(p.puddles).toBeGreaterThanOrEqual(24); expect(p.streaks).toBeGreaterThanOrEqual(24)

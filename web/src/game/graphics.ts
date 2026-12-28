@@ -793,3 +793,16 @@ export function phase51Profile(theme:string,quality:'low'|'medium'|'high'){
     sheenOpacity:snow?0.18:0.3, contactDiscs:interior?0:10,
     drawCalls:interior?0:5, planarCamera:false }
 }
+
+/** Phase52 dense street dressing every outdoor mission, spawn view:
+ * PBR trucks (paint clearcoat-look/glass/rubber), crate+barrel stacks,
+ * overhead cross wires, hanging signs, big posters. Static merged. */
+export function phase52Profile(theme:string,quality:'low'|'medium'|'high'){
+  const interior=theme==='house'
+  return { trucks:interior?0:quality==='low'?1:2,
+    stacks:interior?4:quality==='low'?6:12,
+    crossWires:interior?0:quality==='low'?3:6,
+    signs:interior?0:6, posters:interior?2:8,
+    paintRoughness:0.42, paintMetalness:0.25, paintEnv:1.6,
+    glassRoughness:0.08, glassEnv:2.6, rubberRoughness:0.96, rubberEnv:0.25 }
+}
