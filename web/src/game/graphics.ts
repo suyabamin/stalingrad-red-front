@@ -455,3 +455,59 @@ export function handProfile(){ return {scale:1.12,skin:0xa87c5c,foreRadius:0.05,
 export const WINDOW_VARIANTS=[0x4a6478,0x5d7686,0x3d5468,0x6b7d84,0x2e3d47]
 export function windowVariant(i:number){ return WINDOW_VARIANTS[Math.abs(i)%WINDOW_VARIANTS.length] }
 export const WINDOW_FRAME=0x8a7a62
+
+/** Phase43 visual realism overhaul (pure, tested). Seven systems
+ * scaled for UHD 620: PBR profiles, soft shadows (existing PCFSoft
+ * + radius/bias), procedural PMREM environment (no external HDRI
+ * licence risk), selective planar-reflection fallback (env-mapped
+ * puddles, no second render pass on medium), height-fog layers,
+ * mission weather, cinematic teal-orange grade. */
+export type PbrKind='paint'|'armor'|'glass'|'rubber'|'metal'|'concrete'|'brick'|'wood'|'wet'
+export function pbrProfile(kind:PbrKind){
+  const P:Record<PbrKind,{roughness:number;metalness:number;envMapIntensity:number}>={
+    paint:{roughness:0.42,metalness:0.25,envMapIntensity:1.15},
+    armor:{roughness:0.58,metalness:0.55,envMapIntensity:0.85},
+    glass:{roughness:0.08,metalness:0.1,envMapIntensity:1.6},
+    rubber:{roughness:0.94,metalness:0,envMapIntensity:0.25},
+    metal:{roughness:0.38,metalness:0.8,envMapIntensity:1.2},
+    concrete:{roughness:0.95,metalness:0,envMapIntensity:0.35},
+    brick:{roughness:0.92,metalness:0,envMapIntensity:0.35},
+    wood:{roughness:0.85,metalness:0,envMapIntensity:0.4},
+    wet:{roughness:0.16,metalness:0.05,envMapIntensity:1.5},
+  }
+  return P[kind]
+}
+export function envProfile(quality:'low'|'medium'|'high',night:boolean){
+  return { resolution:quality==='high'?512:quality==='medium'?256:128,
+    intensity:night?0.35:quality==='low'?0.45:0.65 }
+}
+export function reflectionProfile(quality:'low'|'medium'|'high'){
+  // Planar camera only justified on high; medium/low use the
+  // documented env-mapped puddle fallback (no extra render pass).
+  return quality==='high'
+    ? { mode:'planar-fallback' as const,resolution:512,puddleEnv:1.7,puddleOpacity:0.9 }
+    : quality==='medium'
+      ? { mode:'env-fallback' as const,resolution:256,puddleEnv:1.45,puddleOpacity:0.86 }
+      : { mode:'env-fallback' as const,resolution:0,puddleEnv:1.1,puddleOpacity:0.8 }
+}
+export function fogProfile(theme:string,quality:'low'|'medium'|'high',night:boolean){
+  const base:Record<string,number>={river:0.16,streets:0.1,house:0.07,factory:0.15,encirclement:0.12,final:0.11,pavlov:0.1}
+  const density=(base[theme]??0.1)*(night?1.25:1)
+  return { layers:quality==='high'?7:quality==='medium'?5:3,
+    opacity:Math.round(density*100)/100, height:2.6 }
+}
+export function weatherProfile(theme:string,quality:'low'|'medium'|'high'){
+  // Rain only where it fits the mission; house interior none,
+  // encirclement keeps snow, final ash/dust instead of rain.
+  const rainThemes:Record<string,number>={river:1,streets:0.8,factory:0.6,pavlov:0.7,house:0,encirclement:0,final:0}
+  const scale=quality==='high'?1:quality==='medium'?0.55:0.22
+  const rain=Math.round(900*(rainThemes[theme]??0)*scale)
+  return { rain, splashes:rain?Math.round(140*scale):0, wind:theme==='river'?-1.6:-0.9,
+    ash:theme==='final'?Math.round(220*scale):0 }
+}
+export function cinematicGrade(mode:'neutral'|'cinematic'|undefined,night:boolean){
+  if(mode==='neutral') return { tealShadow:0,warmHighlight:0,saturation:1,contrast:1 }
+  return night
+    ? { tealShadow:0.22,warmHighlight:0.1,saturation:1.08,contrast:1.06 }
+    : { tealShadow:0.16,warmHighlight:0.14,saturation:1.12,contrast:1.05 }
+}

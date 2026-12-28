@@ -10,10 +10,10 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
-export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean }
+export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic' }
 type Cb = { onHud:(h:HudState)=>void; onComplete:(kills:number)=>void; onDeath:()=>void; onPause:()=>void }
 
 interface Enemy { group:THREE.Group; hp:number; state:'patrol'|'combat'|'dead'; shootCd:number; strafeDir:number; strafeT:number; home:THREE.Vector3; walkPhase:number; rifle:THREE.Group; burst:BurstState; coverT:number; coverPos?:THREE.Vector3; flinch:number; variant:number; role:EnemyRole }
@@ -42,7 +42,7 @@ export class Game {
   private aaGunState:AAGun={state:'idle',ammo:AA_MAG,heat:0}; private aaReloadT=0; private leadMarker?:THREE.Mesh; private aaSeat=new THREE.Vector3()
   private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Group; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
   private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchStart=performance.now(); private benchLoadMs=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
-  private snowPts?:THREE.Points; private dustPts?:THREE.Points;
+  private snowPts?:THREE.Points; private dustPts?:THREE.Points; private rainLines?:THREE.LineSegments; private splashPts?:THREE.Points; private fogLayers:THREE.Mesh[]=[]; private envRT?:THREE.WebGLRenderTarget; private weatherT=0
   // Phase 18 combat overhaul state
   private allies:{group:THREE.Group;name:string;hp:number;shootCd:number;side:number;walkPhase:number;rifle:THREE.Group}[]=[]
   private squadHold=false
@@ -88,7 +88,7 @@ export class Game {
     this.renderer.shadowMap.type=THREE.PCFSoftShadowMap
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure=lookForMode(MISSIONS[missionId-1].theme,this.night).exposure // Phase22 per-mission exposure
     container.appendChild(this.renderer.domElement)
-    if(settings.quality==='high') this.renderer.domElement.style.filter=gradeFilter(MISSIONS[missionId-1].theme,this.night,settings.quality) // Phase42 full-screen CSS filter lags UHD 620; high only
+    if(settings.quality==='high'&&settings.grade!=='neutral') this.renderer.domElement.style.filter=gradeFilter(MISSIONS[missionId-1].theme,this.night,settings.quality) // Phase42/43 CSS grade high only (UHD 620), configurable
     this.camera=new THREE.PerspectiveCamera(settings.fov??75,innerWidth/innerHeight,0.08,400)
     this.audio.setVolume(settings.volume)
     this.buildWorld(); this.mergeStaticScene(); this.optimizeStaticScene() // Phase16/28 merge + shadow-caster policy
@@ -130,7 +130,7 @@ export class Game {
     this.scene.traverse(o=>{ const m=o as THREE.Mesh; m.geometry?.dispose?.()
       const mat=m.material as THREE.Material|THREE.Material[]|undefined
       if(Array.isArray(mat)) mat.forEach(x=>x.dispose()); else mat?.dispose?.() })
-    this.physics?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove() }
+    this.envRT?.dispose(); this.scene.environment=null; this.physics?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove() }
 
   // ---------- world building (original procedural geometry) ----------
   private matCache=new Map<string,THREE.MeshStandardMaterial>(); private grungeTex?:THREE.CanvasTexture
@@ -187,7 +187,7 @@ export class Game {
     sun.shadow.camera.left=-se; sun.shadow.camera.right=se; sun.shadow.camera.top=se; sun.shadow.camera.bottom=-se
     sun.shadow.camera.near=5; sun.shadow.camera.far=220; const sp=shadowProfile(this.settings.quality); sun.shadow.bias=sp.bias; sun.shadow.normalBias=sp.normalBias; sun.shadow.radius=sp.radius // Phase30 shadow tuning
     sun.target.position.set(0,0,-45); this.scene.add(sun.target)
-    this.scene.add(sun); const rig=lightRig(m.theme,this.night); this.scene.add(new THREE.HemisphereLight(look.hemiSky,look.hemiGround,look.hemiIntensity*rig.hemiScale))
+    this.scene.add(sun); const rig=lightRig(m.theme,this.night); const cg=cinematicGrade(this.settings.grade,this.night); const hemiSky=cg.tealShadow>0?new THREE.Color(look.hemiSky).lerp(new THREE.Color(0x2e6d72),cg.tealShadow).getHex():look.hemiSky; this.scene.add(new THREE.HemisphereLight(hemiSky,look.hemiGround,look.hemiIntensity*rig.hemiScale)) // Phase43 teal shadows, warm sun = teal-orange
     // Phase29 bounce fill: shadow sides read as brick/concrete, not black
     const bounceFill=new THREE.DirectionalLight(look.hemiSky,rig.bounce) // Phase30 per-theme bounce
     bounceFill.position.set(-look.sunPos[0],30,-look.sunPos[2]+40); this.scene.add(bounceFill)
@@ -197,7 +197,7 @@ export class Game {
     if(rim.intensity>0){ const rl=new THREE.DirectionalLight(rim.color,rim.intensity)
       rl.position.set(-look.sunPos[0]*0.8,26,-120); rl.target.position.set(0,2,-40)
       this.scene.add(rl); this.scene.add(rl.target) }
-    this.addSkyDetail(rnd,look.clouds); this.addDetailScatter(rnd)
+    this.setupEnvironment(look); this.addHeightFog(rnd,look); this.addWeather(rnd); this.addSkyDetail(rnd,look.clouds); this.addDetailScatter(rnd)
     // Phase25: ground surface recipe per theme + gentle relief
     // undulation outside the play corridor (flat where gameplay is,
     // so colliders/props never float) for terrain depth at low angle.
@@ -453,6 +453,64 @@ export class Game {
         curb.position.set(side*5.25,groundedY(0.17,0.15),-45); curb.receiveShadow=true; curb.castShadow=true; this.scene.add(curb) } }
   }
 
+
+  // Phase43 HDRI-style environment: procedural equirect gradient
+  // (sky/horizon/ground + sun blob) -> PMREM. No external HDRI
+  // file, no licence risk, resolution/intensity quality-scaled.
+  private setupEnvironment(look:ReturnType<typeof lookForMode>){
+    const ep=envProfile(this.settings.quality,this.night)
+    const c=document.createElement('canvas'); c.width=ep.resolution; c.height=ep.resolution/2
+    const g=c.getContext('2d')!; const hex=(n:number)=>'#'+n.toString(16).padStart(6,'0')
+    const grad=g.createLinearGradient(0,0,0,c.height)
+    grad.addColorStop(0,hex(look.skyTop)); grad.addColorStop(0.52,hex(look.skyHorizon))
+    grad.addColorStop(0.58,hex(look.hemiGround)); grad.addColorStop(1,hex(look.hemiGround))
+    g.fillStyle=grad; g.fillRect(0,0,c.width,c.height)
+    const sunX=c.width*(0.5+look.sunPos[0]/160), sunY=c.height*(0.5-look.sunPos[1]/160)
+    const rg=g.createRadialGradient(sunX,sunY,2,sunX,sunY,c.width*0.16)
+    rg.addColorStop(0,hex(look.sun)); rg.addColorStop(1,'rgba(255,240,208,0)')
+    g.fillStyle=rg; g.fillRect(0,0,c.width,c.height)
+    const tex=new THREE.CanvasTexture(c); tex.mapping=THREE.EquirectangularReflectionMapping; tex.colorSpace=THREE.SRGBColorSpace
+    const pmrem=new THREE.PMREMGenerator(this.renderer)
+    this.envRT=pmrem.fromEquirectangular(tex); this.scene.environment=this.envRT.texture
+    ;(this.scene as unknown as {environmentIntensity:number}).environmentIntensity=ep.intensity
+    tex.dispose(); pmrem.dispose() }
+  // Phase43 height fog: translucent ground-haze layers (scaled,
+  // depthWrite off) over linear distance fog — documented
+  // approximation, not ray-marched volumetrics.
+  private addHeightFog(rnd:()=>number,look:ReturnType<typeof lookForMode>){
+    const fp=fogProfile(this.mission.theme,this.settings.quality,this.night)
+    for(let i=0;i<fp.layers;i++){
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(70,26),
+        new THREE.MeshBasicMaterial({color:look.fog,transparent:true,opacity:fp.opacity*(1-i*0.1),depthWrite:false,side:THREE.DoubleSide}))
+      m.rotation.x=-Math.PI/2; m.position.set((rnd()-0.5)*14,0.5+i*(fp.height/fp.layers),-12-i*15)
+      m.renderOrder=4; this.scene.add(m); this.fogLayers.push(m) } }
+  // Phase43 weather: pooled rain streaks (LineSegments) + splash
+  // points, mission-appropriate counts; ash reuses splash points.
+  private addWeather(rnd:()=>number){
+    const wp=weatherProfile(this.mission.theme,this.settings.quality)
+    const count=wp.rain||wp.ash; if(!count) return
+    const pos=new Float32Array(count*6)
+    for(let i=0;i<count;i++){ const x=(rnd()-0.5)*44,y=rnd()*18,z=10-rnd()*80
+      pos.set([x,y,z,x+wp.wind*0.04,y-0.55,z],i*6) }
+    const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3))
+    this.rainLines=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({
+      color:wp.ash?0xcac2b4:0xbcd2e2,transparent:true,opacity:wp.ash?0.5:0.42,depthWrite:false}))
+    this.rainLines.frustumCulled=false; this.scene.add(this.rainLines)
+    if(wp.splashes){ const sp=new Float32Array(wp.splashes*3)
+      for(let i=0;i<wp.splashes;i++) sp.set([(rnd()-0.5)*26,0.06,6-rnd()*70],i*3)
+      const sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.BufferAttribute(sp,3))
+      this.splashPts=new THREE.Points(sg,new THREE.PointsMaterial({color:0xd6e6f0,size:0.14,transparent:true,opacity:0.65,depthWrite:false}))
+      this.splashPts.frustumCulled=false; this.scene.add(this.splashPts) } }
+  private updateWeather(dt:number){
+    if(this.rainLines){ const arr=this.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute
+      const wp=weatherProfile(this.mission.theme,this.settings.quality); const fall=wp.ash?2.2:13
+      for(let i=0;i<arr.count;i+=2){ let y=arr.getY(i)-fall*dt; const x=arr.getX(i)+wp.wind*dt
+        if(y<0){ y=17+Math.random()*2 }
+        const dy=arr.getY(i+1)-arr.getY(i); arr.setY(i,y); arr.setY(i+1,y+dy); arr.setX(i,x); arr.setX(i+1,x+wp.wind*0.04) }
+      arr.needsUpdate=true }
+    if(this.splashPts){ this.weatherT+=dt; const m=this.splashPts.material as THREE.PointsMaterial
+      m.opacity=0.4+0.3*Math.abs(Math.sin(this.weatherT*7)); m.size=0.11+0.05*Math.sin(this.weatherT*9) }
+    this.fogLayers.forEach((f,i)=>{ f.position.x=Math.sin(performance.now()*0.00005*(i+1)+i)*3 }) }
   // Phase 22: clouds, barrage balloons, drifting dust — all instanced /
   // single-draw, quality-scaled, no colliders, outside the play corridor.
   private addSkyDetail(rnd:()=>number,cloudCount:number){
@@ -1626,7 +1684,13 @@ export class Game {
     const filtered=filterAssetDefs(defs,RELEASE_SAFE); this.assetsTotal=filtered.length; this.assetsLoaded=0
     await Promise.all(filtered.map(async([key,file])=>{ try{
       const gltf=await loader.loadAsync(`assets/models/${file}.glb`)
-      gltf.scene.traverse(o=>{ const mm=o as THREE.Mesh; if(mm.isMesh){ mm.castShadow=true; mm.receiveShadow=true } })
+      gltf.scene.traverse(o=>{ const mm=o as THREE.Mesh; if(mm.isMesh){ mm.castShadow=true; mm.receiveShadow=true
+        const mats=Array.isArray(mm.material)?mm.material:[mm.material]
+        for(const mt of mats){ const std=mt as THREE.MeshStandardMaterial; if(std.isMeshStandardMaterial){ // Phase43 PBR: env response by surface roughness, no plastic paint / chrome armor
+          const kind=std.roughness<0.2?'glass':std.roughness>0.85?'rubber':std.metalness>0.4?'armor':'paint'
+          const pp=pbrProfile(kind); std.envMapIntensity=pp.envMapIntensity
+          if(kind==='paint'){ std.roughness=Math.max(std.roughness,0.38); std.metalness=Math.min(std.metalness,0.35) }
+          if(kind==='armor'){ std.roughness=Math.max(std.roughness,0.5) } } } } })
       this.templates.set(key,gltf.scene as THREE.Group)
     }catch(e){ console.warn('asset failed',file,e) } finally{ this.assetsLoaded++ } }))
     if(this.disposed) return
@@ -2522,7 +2586,7 @@ export class Game {
           this.audio.objective(); this.burst(pk.mesh.position.clone().add(new THREE.Vector3(0,0.7,0)),0xffd34d,14,1.8,0.7) } }
       if(this.snowPts){ const arr=this.snowPts.geometry.getAttribute('position') as THREE.BufferAttribute
         for(let i=0;i<arr.count;i++){ let y=arr.getY(i)-dt*1.6; if(y<0.1)y=16; arr.setY(i,y); arr.setX(i,arr.getX(i)+Math.sin(performance.now()*0.001+i)*dt*0.5) } arr.needsUpdate=true }
-      if(this.dustPts){ this.dustPts.rotation.y+=dt*0.004; this.dustPts.position.y=Math.sin(performance.now()*0.0004)*0.25 }
+      this.updateWeather(dt); if(this.dustPts){ this.dustPts.rotation.y+=dt*0.004; this.dustPts.position.y=Math.sin(performance.now()*0.0004)*0.25 }
       this.smokeCols.forEach((sm,i)=>{ sm.rotation.y+=dt*(0.05+i*0.02); const sc=1+Math.sin(performance.now()*0.003+i*1.7)*0.06; sm.scale.set(sc,1,sc) })
       this.searchlights.forEach((g,i)=>{ g.rotation.y=Math.sin(performance.now()*0.00022+i*2.1)*0.55 }) // Phase28 sweep
       this.fireLights.forEach((fl,i)=>{ fl.intensity=(12+Math.sin(performance.now()*0.02+i*3)*4+Math.random()*2)*nightLightBoost(this.night) })

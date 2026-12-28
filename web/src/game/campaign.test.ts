@@ -38,7 +38,7 @@ describe('phase15 full campaign simulated playthrough M1-6', () => {
 describe('phase15 save persistence', () => {
   it('round-trips through storage incl. campaign ending + settings', () => {
     const storage = memStorage()
-    const save = { ...simulateCampaign().save, settings: { quality: 'low' as const, sensitivity: 1.4, volume: 0.5, fov: 75, invertY: false, showFps: true, hudScale: 1, difficulty: 'soldier' as const, night: false } }
+    const save = { ...simulateCampaign().save, settings: { quality: 'low' as const, sensitivity: 1.4, volume: 0.5, fov: 75, invertY: false, showFps: true, hudScale: 1, difficulty: 'soldier' as const, night: false, grade: 'cinematic' as const } }
     persistSaveTo(storage, save)
     expect(storage.map.get(LEGACY_DONE_KEY)).toBe('1')
     expect(loadSaveFrom(storage)).toEqual(save)
@@ -53,7 +53,7 @@ describe('phase15 save persistence', () => {
   it('corrupt / out-of-range saves fall back safely', () => {
     expect(parseSave('not json')).toMatchObject({ unlocked: 1, campaignDone: false })
     expect(parseSave(JSON.stringify({ unlocked: 99, settings: { quality: 'ultra', sensitivity: 99, volume: -1 } })))
-      .toEqual({ unlocked: 6, campaignDone: false, settings: { quality: 'medium', sensitivity: 2, volume: 0, fov: 75, invertY: false, showFps: true, hudScale: 1, difficulty: 'soldier' as const, night: false } })
+      .toEqual({ unlocked: 6, campaignDone: false, settings: { quality: 'medium', sensitivity: 2, volume: 0, fov: 75, invertY: false, showFps: true, hudScale: 1, difficulty: 'soldier' as const, night: false, grade: 'cinematic' as const } })
     expect(parseSave(JSON.stringify({ unlocked: 'x' })).unlocked).toBe(1)
   })
 })

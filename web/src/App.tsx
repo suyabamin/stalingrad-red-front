@@ -108,6 +108,9 @@ export default function App(){
       <label>Graphics quality
         <select value={settings.quality} onChange={e=>{const s={...settings,quality:e.target.value as Settings['quality']};setSettings(s);persist({...saveRef.current,settings:s})}}>
           <option value="low">Low (UHD 620 safe)</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <label>Color grade
+        <select value={settings.grade??'cinematic'} onChange={e=>{const s={...settings,grade:e.target.value as Settings['grade']};setSettings(s);persist({...saveRef.current,settings:s})}}>
+          <option value="cinematic">Cinematic teal-orange</option><option value="neutral">Neutral</option></select></label>
       <label>Difficulty
         <select value={settings.difficulty??'soldier'} onChange={e=>{const s={...settings,difficulty:e.target.value as Difficulty};setSettings(s);persist({...saveRef.current,settings:s})}}>
           <option value="recruit">Recruit — forgiving</option><option value="soldier">Soldier — intended fight</option><option value="veteran">Veteran — punishing</option></select></label>

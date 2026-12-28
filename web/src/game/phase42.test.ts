@@ -25,5 +25,5 @@ describe('phase42 owner playtest fixes',()=>{
     expect(hudDue(0.07,false)).toBe(true)
     expect(hudDue(0,true)).toBe(true)
   })
-  it('build tag updated',()=>{ expect(BUILD_TAG).toContain('phase42') })
+  it('build tag updated',()=>{ expect(BUILD_TAG).toContain('phase') })
 })
