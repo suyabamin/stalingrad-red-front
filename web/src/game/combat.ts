@@ -238,6 +238,23 @@ export const WEAPON_AUDIO:Record<string,{fire:string;gain:number;rate:number;rel
   c96:{fire:'german_rifle_fire',gain:0.52,rate:1.25,reload:'ppsh_reload'},
 }
 export function weaponAudio(id:string){ return WEAPON_AUDIO[id] ?? WEAPON_AUDIO.mosin }
+/** Phase42: pack models lie along +X; yaw so muzzle points forward (-Z).
+ * MP40 was 0 and pointed sideways in owner playtest. */
+export const VIEWMODEL_YAW:Record<string,number>={mosin:0,ppsh:Math.PI/2,mp40:Math.PI/2,tt33:Math.PI/2,c96:Math.PI/2}
+export function viewmodelYaw(id:string){ return VIEWMODEL_YAW[id]??0 }
+/** Recorded reload is the original sound: never layer synth stage
+ * tones over it. Synth stages only when no recording loaded. */
+export function reloadStageAudible(recorded:boolean){ return !recorded }
+/** Phase42 aircraft circuit: ~26 m/s (was ~8, looked like floating),
+ * bank into the turn, gentle altitude. Pure for tests. */
+export function planeCircuit(t:number){
+  const a=t*0.45, r=58
+  return { x:Math.sin(a)*r, y:32+Math.sin(t*0.5)*3, z:-48+Math.cos(a)*r,
+    speed:r*0.45, bank:0.5, propSpeed:70 }
+}
+/** HUD React state at ~15Hz, not every frame (lag on UHD 620);
+ * urgent flashes still go through immediately. */
+export function hudDue(acc:number,urgent:boolean){ return urgent||acc>=1/15 }
 /** Voice cap: repeated sounds (auto fire, many enemies) never stack
  * unbounded WebAudio sources. */
 export function canStartVoice(activeForId:number,activeTotal:number){

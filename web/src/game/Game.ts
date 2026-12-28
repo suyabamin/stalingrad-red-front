@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RELEASE_SAFE, filterAssetDefs } from './release'
 import { MISSIONS, WEAPONS, SPEEDS, PAVLOV_SLICE, MISSION01, MISSION02, MISSION03, MISSION04, MISSION05, MISSION06, clamp, damageFalloff, type MissionDef } from './data'
 import { GameAudio } from './audio'
-import { SQUAD, allyFollowTarget, allyStep, aircraftDamage, aaHit, aircraftInMission, losClear, nearestVisible, pickCover, steerWaypoint, WEAPON_FEEL, stepRecoil, reloadStage, reloadPose, switchPose, burstStep, spreadFactor, dryFireAction, hitmarkDuration, aaStep, aaReloadDone, AA_MAG, relativeBearing, panForBearing, type AircraftState, type BurstState, type AAGun } from './combat'
+import { SQUAD, allyFollowTarget, allyStep, aircraftDamage, aaHit, aircraftInMission, losClear, nearestVisible, pickCover, steerWaypoint, WEAPON_FEEL, stepRecoil, reloadStage, reloadPose, switchPose, burstStep, spreadFactor, dryFireAction, hitmarkDuration, aaStep, aaReloadDone, AA_MAG, relativeBearing, panForBearing, viewmodelYaw, reloadStageAudible, planeCircuit, hudDue, type AircraftState, type BurstState, type AAGun } from './combat'
 import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
@@ -38,7 +38,7 @@ export class Game {
   private audio=new GameAudio(); private physics!: Physics; physicsReady=false; private settings: Settings; private cb: Cb
   private hitmark=0; private damageFlash=0; private stepT=0; private fps=60; private fpsT=0; private frames=0
   private recoilVel=0; private recoilSide=0; private swayX=0; private swayY=0; private bobPhase=0
-  private switchT=0; private switchFrom=0; private switchTo=-1; private reloadStageSeen=''
+  private switchT=0; private switchFrom=0; private switchTo=-1; private reloadStageSeen=''; private reloadRecorded=false; private hudAcc=1; private boxesCache:{minX:number;maxX:number;minZ:number;maxZ:number;maxY:number;minY:number}[]|null=null; private prevPhysPos:THREE.Vector3|null=null
   private aaGunState:AAGun={state:'idle',ammo:AA_MAG,heat:0}; private aaReloadT=0; private leadMarker?:THREE.Mesh; private aaSeat=new THREE.Vector3()
   private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Group; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
   private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchStart=performance.now(); private benchLoadMs=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
@@ -88,7 +88,7 @@ export class Game {
     this.renderer.shadowMap.type=THREE.PCFSoftShadowMap
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure=lookForMode(MISSIONS[missionId-1].theme,this.night).exposure // Phase22 per-mission exposure
     container.appendChild(this.renderer.domElement)
-    this.renderer.domElement.style.filter=gradeFilter(MISSIONS[missionId-1].theme,this.night,settings.quality) // Phase29 colour grade
+    if(settings.quality==='high') this.renderer.domElement.style.filter=gradeFilter(MISSIONS[missionId-1].theme,this.night,settings.quality) // Phase42 full-screen CSS filter lags UHD 620; high only
     this.camera=new THREE.PerspectiveCamera(settings.fov??75,innerWidth/innerHeight,0.08,400)
     this.audio.setVolume(settings.volume)
     this.buildWorld(); this.mergeStaticScene(); this.optimizeStaticScene() // Phase16/28 merge + shadow-caster policy
@@ -112,7 +112,7 @@ export class Game {
     this.renderer.domElement.addEventListener('webglcontextrestored',this.onContextRestored)
     this.loop()
   }
-  start(){ this.audio.init(); if(!this.bench) this.renderer.domElement.requestPointerLock() }
+  start(){ this.audio.init(); if(!this.bench){ const el=this.renderer.domElement as HTMLCanvasElement&{requestPointerLock(o?:object):Promise<void>|undefined}; try{ void el.requestPointerLock({unadjustedMovement:true})?.catch?.(()=>el.requestPointerLock()) }catch{ el.requestPointerLock() } } } // Phase42 raw mouse, no OS accel
   setPaused(p:boolean){ this.paused=p; if(p){ this.mouseDown=false; document.exitPointerLock() } else { this.clock.getDelta(); this.renderer.domElement.requestPointerLock() } }
   dispose(){ if(this.disposed) return; this.disposed=true; cancelAnimationFrame(this.raf)
     if(document.pointerLockElement===this.renderer.domElement) document.exitPointerLock()
@@ -1877,7 +1877,7 @@ export class Game {
     this.viewmodel.children.forEach((c,idx)=>c.visible=idx===this.weaponIdx); this.fireCd=Math.max(this.fireCd,0.18) }
   private startReload(){ const w=WEAPONS[this.weaponIdx]
     if(!canStartReload(this.reloadT>0,this.ammo[this.weaponIdx],w.mag,this.reserve[this.weaponIdx])) return
-    this.reloadT=w.reloadTime; this.reloadStageSeen='start'; if(!this.audio.weaponReload(w.id)) this.audio.reload() }
+    this.reloadT=w.reloadTime; this.reloadStageSeen='start'; this.reloadRecorded=this.audio.weaponReload(w.id); if(!this.reloadRecorded) this.audio.reload() }
 
   private makeSoldier():Enemy{
     const g=new THREE.Group(); const uni=this.mat(0x4e5548), dark=this.mat(0x39402f), skin=this.mat(0xc9a17c,0.8)
@@ -1971,7 +1971,7 @@ export class Game {
     e.group.rotation.x=-Math.PI/2; e.group.position.y=e.home.y+0.25
     this.burst(e.group.position.clone().add(new THREE.Vector3(0,0.6,0)),0x9a8a70,16,2.2,0.8) }
 
-  private colliderBoxes(){ return this.colliders.filter(c=>c.rx===undefined).map(c=>({minX:c.min.x,maxX:c.max.x,minZ:c.min.z,maxZ:c.max.z,maxY:c.max.y,minY:c.min.y})) }
+  private colliderBoxes(){ if(!this.boxesCache) this.boxesCache=this.colliders.filter(c=>c.rx===undefined).map(c=>({minX:c.min.x,maxX:c.max.x,minZ:c.min.z,maxZ:c.max.z,maxY:c.max.y,minY:c.min.y})); return this.boxesCache } // Phase42 cached, was allocating per enemy per frame
   private collide(p:THREE.Vector3,r=0.45){
     for(const c of this.colliders){
       if(p.x>c.min.x-r&&p.x<c.max.x+r&&p.z>c.min.z-r&&p.z<c.max.z+r&&p.y-1.6<c.max.y&&p.y>c.min.y){
@@ -1999,11 +1999,16 @@ export class Game {
     const moving=move.lengthSq()>0
     if(moving) move.normalize().multiplyScalar(speed)
     let jumped=false; const jumpPressed=this.jumpEdge.update(this.keys.has('Space'))
-    this.physics.advance(dt,()=>{
+    const before=this.physics.pos(); const prev=new THREE.Vector3(before.x,before.y,before.z)
+    const steps=this.physics.advance(dt,()=>{
       this.physics.setMoveVelocity(move.x,move.z)
       if(jumpPressed&&!jumped){ jumped=this.physics.jump() } })
     const pp=this.physics.pos(); const eyeH=this.crouch?1.45:1.62
-    this.pos.set(pp.x,pp.y+(eyeH-(this.crouch?0.8:0.9)),pp.z)
+    // Phase42: interpolate between fixed physics steps so movement is
+    // smooth at 30fps instead of juddering in 60Hz steps.
+    const alpha=steps>0?Math.min(1,dt/(steps*this.physics.step)):1
+    const ix=prev.x+(pp.x-prev.x)*alpha, iy=prev.y+(pp.y-prev.y)*alpha, iz=prev.z+(pp.z-prev.z)*alpha
+    this.pos.set(ix,iy+(eyeH-(this.crouch?0.8:0.9)),iz)
     this.grounded=this.physics.grounded()
     if(moving&&this.grounded){ this.stepT-=dt*(sprint?1.6:1); if(this.stepT<=0){ this.audio.step(sprint); this.stepT=0.42 } }
     const rs=stepRecoil(this.recoil,this.recoilVel,dt,WEAPON_FEEL[WEAPONS[this.weaponIdx].id].recover); this.recoil=rs.offset; this.recoilVel=rs.vel; this.recoilSide*=Math.max(0,1-dt*7)
@@ -2029,13 +2034,13 @@ export class Game {
     this.viewmodel.visible=!this.inAA
     const breath=this.ads?0:Math.sin(performance.now()*0.0016)*0.004 // Phase24 idle breathing
     this.viewmodel.position.set(base[0]+bobX-this.swayX*feel.sway,base[1]+bob+breath-sprintDip+poseY+this.swayY*feel.sway,base[2]+poseZ)
-    this.viewmodel.rotation.set(posePitch-(sprintDip?0.35:0)+(this.ads?0:0.05),this.swayX*1.6*feel.sway+(this.ads?0:0.14),poseRoll+(this.ads?0:0.05)) // Phase39 hip angle shows gun side+hands
+    this.viewmodel.rotation.set(posePitch-(sprintDip?0.35:0)+(this.ads?0:0.05),this.swayX*1.6*feel.sway+(this.ads?0:0.07),poseRoll+(this.ads?0:0.05)) // Phase39 hip angle shows gun side+hands
     this.muzzle.intensity=Math.max(0,this.muzzle.intensity-dt*260)
     { const dia=this.marker?.getObjectByName('markerDiamond'); if(dia){ const t=performance.now()*0.002; dia.position.y=markerProfile().diamondY+Math.sin(t)*0.18; dia.rotation.y=t*1.4 } }
     this.fireCd-=dt
     if(this.reloadT>0){ this.reloadT-=dt
       const stage=reloadStage(1-Math.max(0,this.reloadT)/WEAPONS[this.weaponIdx].reloadTime)
-      if(stage!==this.reloadStageSeen){ this.reloadStageSeen=stage; this.audio.reloadStage(stage) }
+      if(stage!==this.reloadStageSeen){ this.reloadStageSeen=stage; if(reloadStageAudible(this.reloadRecorded)) this.audio.reloadStage(stage) } // Phase42 no synth over recorded reload
       if(this.reloadT<=0){ const w=WEAPONS[this.weaponIdx]
         const take=reloadTake(this.ammo[this.weaponIdx],w.mag,this.reserve[this.weaponIdx])
         this.ammo[this.weaponIdx]+=take; this.reserve[this.weaponIdx]-=take } }
@@ -2264,11 +2269,11 @@ export class Game {
       this.viewmodel.remove(old); this.viewmodel.add(holder)
       this.viewmodel.children.sort((a,b2)=>['mosin','ppsh','mp40','tt33','c96'].indexOf(a.name)-['mosin','ppsh','mp40','tt33','c96'].indexOf(b2.name))
     }
-    swap(0,'mosinview',0.95,0)
-    swap(1,'ppshview',0.84,Math.PI/2) // pack gun lies along +X, muzzle forward
-    swap(2,'mp40',0.66,0)
-    swap(3,'tt33view',0.34,Math.PI/2)
-    swap(4,'mauser',0.38,Math.PI/2) // Phase23 captured C96, key 5
+    swap(0,'mosinview',0.95,viewmodelYaw('mosin'))
+    swap(1,'ppshview',0.84,viewmodelYaw('ppsh'))
+    swap(2,'mp40',0.66,viewmodelYaw('mp40')) // Phase42 was sideways
+    swap(3,'tt33view',0.34,viewmodelYaw('tt33'))
+    swap(4,'mauser',0.38,viewmodelYaw('c96'))
   }
 
   // ---------- Phase 20: environmental interactables ----------
@@ -2375,6 +2380,13 @@ export class Game {
       nose.rotation.x=Math.PI/2; nose.position.z=-4.3; g.add(nose)
       const prop=new THREE.Mesh(new THREE.BoxGeometry(0.12,3,0.06),this.mat(0x222222,0.4)); prop.position.z=-4.75; prop.name='prop'; g.add(prop)
     }
+    // Phase42: real Bf109 model has no prop node, so propeller never
+    // spun. Add visible 3-blade prop + translucent blur disc at nose.
+    const propG=new THREE.Group(); propG.name='prop'; propG.position.z=-4.9
+    for(let i=0;i<3;i++){ const blade=new THREE.Mesh(new THREE.BoxGeometry(0.16,1.55,0.05),this.mat(0x1c1c1c,0.4))
+      blade.position.y=0.78; const pivot=new THREE.Group(); pivot.rotation.z=i*Math.PI*2/3; pivot.add(blade); propG.add(pivot) }
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(1.6,24),new THREE.MeshBasicMaterial({color:0x222222,transparent:true,opacity:0.18,side:THREE.DoubleSide,depthWrite:false}))
+    propG.add(disc); g.add(propG)
     g.position.set(-70,34,-95); this.scene.add(g); this.plane=g
   }
   private updateAircraft(dt:number){
@@ -2428,12 +2440,12 @@ export class Game {
     }
     // banking circuit over the battlefield, strafing passes
     this.planeT+=dt
-    const t=this.planeT*0.16, cx=Math.sin(t)*52, cz=-48+Math.cos(t)*46
-    const prev=p.clone(); p.set(cx,30+Math.sin(this.planeT*0.7)*4,cz)
+    const c=planeCircuit(this.planeT)
+    const prev=p.clone(); p.set(c.x,c.y,c.z)
     this.planeVel.copy(p).sub(prev)
     if(this.planeVel.lengthSq()>0){ const look=p.clone().add(this.planeVel)
-      this.plane.lookAt(look); this.plane.rotateZ(0.55) }
-    const prop=this.plane.getObjectByName('prop'); if(prop) prop.rotation.z+=dt*55
+      this.plane.lookAt(look); this.plane.rotateZ(c.bank) }
+    const prop=this.plane.getObjectByName('prop'); if(prop) prop.rotation.z+=dt*c.propSpeed
     if(this.planeState.state==='smoking'&&Math.random()<0.55) this.smokeSprite(p.clone(),2.2)
     // strafing: brief tracer bursts toward player area, light damage
     if(Math.sin(this.planeT*0.9)>0.93&&Math.random()<dt*7){
@@ -2525,7 +2537,7 @@ export class Game {
         if(t.life<=0){ this.scene.remove(t.line); t.line.geometry.dispose(); (t.line.material as THREE.Material).dispose(); this.tracers.splice(i,1) } }
       this.noticeT=Math.max(0,this.noticeT-dt); this.hitmark=Math.max(0,this.hitmark-dt); this.damageFlash=Math.max(0,this.damageFlash-dt)
       const o=this.mission.objectives[this.objectiveIdx]
-      this.cb.onHud({ health:Math.ceil(this.health), ammo:this.ammo[this.weaponIdx], reserve:this.reserve[this.weaponIdx],
+      this.hudAcc+=dt; if(hudDue(this.hudAcc,this.hitmark>0||this.damageFlash>0)){ this.hudAcc=0; this.cb.onHud({ health:Math.ceil(this.health), ammo:this.ammo[this.weaponIdx], reserve:this.reserve[this.weaponIdx],
         weapon:WEAPONS[this.weaponIdx].name, objective:o?o.text:'Mission complete',
         enemiesLeft:this.enemies.filter(e=>e.state!=='dead').length, kills:this.kills, fps:this.fps,
         hitmark:this.hitmark, damageFlash:this.damageFlash, reloading:this.reloadT>0,
@@ -2545,7 +2557,7 @@ export class Game {
         planeHp:Math.max(0,Math.ceil(this.planeState.hp)),
         encounter:encounterFor(this.mission.id,Math.min(this.objectiveIdx,this.mission.objectives.length-1)).label,
         checkpoint:checkpointLabel(Math.min(this.objectiveIdx,this.mission.objectives.length-1),this.mission.objectives.length),
-        difficulty:DIFFICULTIES[this.difficulty].label })
+        difficulty:DIFFICULTIES[this.difficulty].label }) }
     }
     this.renderer.render(this.scene,this.camera) }
 }

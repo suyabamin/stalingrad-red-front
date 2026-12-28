@@ -13,7 +13,7 @@ export class GameAudio {
     const AC = window.AudioContext || (window as unknown as {webkitAudioContext:typeof AudioContext}).webkitAudioContext
     this.ctx=new AC(); this.master=this.ctx.createGain(); this.master.gain.value=this.volume; this.master.connect(this.ctx.destination); this.wind(); void this.loadRecorded() }
   private async loadRecorded(){ if(RELEASE_SAFE||!this.ctx) return
-    for(const a of AUDIO_REGISTRY){ try{ const r=await fetch(`assets/audio/${a.file}`)
+    for(const a of [...AUDIO_REGISTRY].sort((x,y)=>Number(y.id.includes('reload'))-Number(x.id.includes('reload')))){ try{ const r=await fetch(`assets/audio/${a.file}`)
       if(r.ok) this.buffers.set(a.id,await this.ctx.decodeAudioData(await r.arrayBuffer())) }catch{ /* synth fallback */ } }
     /* Phase20: distant artillery is scheduled ticks, not a loop */ }
   private loopSample(id:string,gain:number){ if(!this.ctx||!this.master) return
@@ -30,7 +30,7 @@ export class GameAudio {
     const src=this.ctx.createBufferSource(); src.buffer=buf; src.playbackRate.value=rate*(0.96+Math.random()*0.08)
     const g=this.ctx.createGain(); g.gain.value=Math.max(0,Math.min(1.2,gain)); src.connect(g); if(pan&&this.ctx.createStereoPanner){ const pn=this.ctx.createStereoPanner(); pn.pan.value=pan; g.connect(pn); pn.connect(this.master) } else g.connect(this.master); src.onended=()=>this.voices.set(id,Math.max(0,(this.voices.get(id)??1)-1)); src.start(); return true }
   weaponShot(id:string){ const a=weaponAudio(id); return this.sample(a.fire,a.gain,a.rate) }
-  weaponReload(id:string){ return this.sample(weaponAudio(id).reload,0.7) }
+  weaponReload(id:string){ return this.sample(weaponAudio(id).reload,0.95) } // Phase42 original recorded reload, full level
   switchWeapon(){ this.tone(640,0.04,0.1,'square'); this.later(()=>this.tone(920,0.05,0.12,'square'),70) }
   killConfirm(){ this.tone(980,0.07,0.16,'sine'); this.later(()=>this.tone(1320,0.09,0.14,'sine'),60) }
   dispose(){ window.clearTimeout(this.artilleryTimer); this.timers.forEach(t=>clearTimeout(t)); this.timers=[]; this.stopEngine(); try{this.windSrc?.stop()}catch{} this.windSrc=null; this.buffers.clear(); this.lastPlay.clear(); this.voices.clear(); if(this.ctx){ void this.ctx.close().catch(()=>{}); this.ctx=null; this.master=null } }

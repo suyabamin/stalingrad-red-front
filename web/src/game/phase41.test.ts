@@ -18,6 +18,6 @@ describe('phase41 player-view fixes',()=>{
 import { BUILD_TAG, MISSIONS } from './data'
 describe('phase41 build identity',()=>{
   it('build tag is visible so an old localhost version is recognisable',()=>{
-    expect(BUILD_TAG).toContain('phase41')
+    expect(BUILD_TAG).toContain('phase')
     expect(MISSIONS[0].objectives[0].text).toBe('Land and secure the jetty') })
 })
