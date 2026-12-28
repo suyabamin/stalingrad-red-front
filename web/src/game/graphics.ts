@@ -160,10 +160,10 @@ export function architectureFor(theme:string){ return ARCHITECTURE[theme]??ARCHI
  * readable moonlit derivation of each mission look, not black. */
 export function qualityProfile(quality:'low'|'medium'|'high'){
   return quality==='high'
-    ? { pixelRatioCap:1.5, shadowMap:2048, particleScale:1, anisotropy:8, mergeBand:64, searchlights:2 }
+    ? { pixelRatioCap:1.25, shadowMap:2048, particleScale:1, anisotropy:8, mergeBand:96, searchlights:2 }
     : quality==='medium'
-      ? { pixelRatioCap:1.15, shadowMap:1024, particleScale:0.65, anisotropy:8, mergeBand:72, searchlights:2 }
-      : { pixelRatioCap:1, shadowMap:0, particleScale:0.35, anisotropy:4, mergeBand:64, searchlights:0 }
+      ? { pixelRatioCap:1, shadowMap:1024, particleScale:0.5, anisotropy:4, mergeBand:128, searchlights:1 }
+      : { pixelRatioCap:0.85, shadowMap:0, particleScale:0.3, anisotropy:2, mergeBand:128, searchlights:0 }
 }
 /** Small/distant decor should not pay shadow-map cost. Large
  * structures, vehicles and characters keep casting. */
@@ -497,14 +497,14 @@ export function reflectionProfile(quality:'low'|'medium'|'high'){
 export function fogProfile(theme:string,quality:'low'|'medium'|'high',night:boolean){
   const base:Record<string,number>={river:0.16,streets:0.1,house:0.04,factory:0.15,encirclement:0.12,final:0.11,pavlov:0.1}
   const density=(base[theme]??0.1)*(night?1.25:1)
-  return { layers:quality==='high'?7:quality==='medium'?3:2,
+  return { layers:quality==='high'?5:quality==='medium'?2:1,
     opacity:Math.round(density*100)/100, height:2.6 }
 }
 export function weatherProfile(theme:string,quality:'low'|'medium'|'high'){
   // Rain only where it fits the mission; house interior none,
   // encirclement keeps snow, final ash/dust instead of rain.
   const rainThemes:Record<string,number>={river:1,streets:0.8,factory:0.6,pavlov:0.7,house:0,encirclement:0,final:0}
-  const scale=quality==='high'?1:quality==='medium'?0.4:0.15
+  const scale=quality==='high'?1:quality==='medium'?0.3:0.12
   const rain=Math.round(900*(rainThemes[theme]??0)*scale)
   return { rain, splashes:rain?Math.round(140*scale):0, wind:theme==='river'?-1.6:-0.9,
     ash:theme==='final'?Math.round(220*scale):0 }
@@ -739,4 +739,22 @@ export function benchRegression(
   if(d.p95MsPct>10) flags.push(`p95Ms +${d.p95MsPct}%`)
   if(d.drawCallsPct>5) flags.push(`drawCalls +${d.drawCallsPct}%`)
   return { ...d, adaptiveLevel:after.adaptiveLevel, regressed:flags.length>0, flags }
+}
+
+/** Phase49 owner verdict: lagging + blocky, no visible upgrade.
+ * Smoothness first on Medium (UHD 620): native pixel ratio (was
+ * 1.15 = 32% extra pixels), shadow map every 2nd frame, extra
+ * directional/point lights pruned, fog/rain overdraw cut, wider
+ * static merge band. Visible: real stacked sandbag walls instead
+ * of tan boxes, stronger sun/shadow contrast, larger ground
+ * texture features. Pure profile, tested. */
+export function phase49Profile(quality:'low'|'medium'|'high'){
+  const q=qualityProfile(quality)
+  return { pixelRatioCap:q.pixelRatioCap, mergeBand:q.mergeBand,
+    shadowEveryNFrames:quality==='high'?1:quality==='medium'?2:0,
+    maxDirectionalLights:quality==='high'?4:1,
+    maxPointLights:quality==='high'?6:quality==='medium'?2:1,
+    fogLayers:fogProfile('streets',quality,false).layers,
+    rainMax:weatherProfile('river',quality).rain,
+    sunBoost:1.12, hemiScale:0.86, sandbagWall:true }
 }

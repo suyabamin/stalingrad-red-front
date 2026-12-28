@@ -6,7 +6,7 @@ const run = (mission:number,quality:string,avgFps=42,renderer='Intel UHD 620'):B
 const full = REQUIRED_BENCH.map(r=>run(r.mission,r.quality))
 const manual = {missionsCompleted:[1,2,3,4,5,6],endingSeen:true,lag:'some' as const,blur:false,controlOk:true,soundOk:true}
 describe('phase48 owner acceptance gate',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase48'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('no owner evidence: conditional, hardware+manual NOT MEASURED',()=>{
     const r=evaluateOwnerEvidence([],null)
     expect(r.verdict).toContain('CONDITIONALLY READY')

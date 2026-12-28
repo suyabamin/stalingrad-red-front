@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -36,7 +36,7 @@ export class Game {
   private particles: {p:THREE.Points; v:Float32Array; life:number}[]=[]
   private tracers: {line:THREE.Line; life:number}[]=[]
   private audio=new GameAudio(); private physics!: Physics; physicsReady=false; private settings: Settings; private cb: Cb
-  private hitmark=0; private damageFlash=0; private stepT=0; private fps=60; private fpsT=0; private frames=0
+  private hitmark=0; private damageFlash=0; private stepT=0; private fps=60; private fpsT=0; private frames=0; private shadowFrame=0
   private recoilVel=0; private recoilSide=0; private swayX=0; private swayY=0; private bobPhase=0
   private switchT=0; private switchFrom=0; private switchTo=-1; private reloadStageSeen=''; private reloadRecorded=false; private hudAcc=1; private boxesCache:{minX:number;maxX:number;minZ:number;maxZ:number;maxY:number;minY:number}[]|null=null; private prevPhysPos:THREE.Vector3|null=null
   private aaGunState:AAGun={state:'idle',ammo:AA_MAG,heat:0}; private aaReloadT=0; private leadMarker?:THREE.Mesh; private aaSeat=new THREE.Vector3()
@@ -91,7 +91,7 @@ export class Game {
     if(settings.quality==='high'&&settings.grade!=='neutral') this.renderer.domElement.style.filter=gradeFilter(MISSIONS[missionId-1].theme,this.night,settings.quality) // Phase42/43 CSS grade high only (UHD 620), configurable
     this.camera=new THREE.PerspectiveCamera(settings.fov??75,innerWidth/innerHeight,0.08,400)
     this.audio.setVolume(settings.volume)
-    this.buildWorld(); this.mergeStaticScene();
+    this.buildWorld(); this.pruneLights(); this.mergeStaticScene(); this.optimizeStaticScene(); if(settings.quality==='medium') this.renderer.shadowMap.autoUpdate=false // Phase49 shadow every 2nd frame
     { const man=adaptiveModeLevel(settings.adaptive) // Phase47 matrix
       if(man!==null){ this.adaptive.setManual(man as AdaptiveLevel); this.applyAdaptive(man as AdaptiveLevel) } } // Phase46 manual override priority this.optimizeStaticScene() // Phase16/28 merge + shadow-caster policy
     if(this.mission.theme!=='house'){ // owner-uploaded asset footprints (models load async)
@@ -162,10 +162,48 @@ export class Game {
     const m=new THREE.MeshStandardMaterial({map:load('diff',true),normalMap:load('nor_gl',false),normalScale:new THREE.Vector2(normalScale,normalScale),color:tint,roughness,metalness:0.0,envMapIntensity:materialProfile(roughness).envMapIntensity})
     this.texCache.set(key,m); return m }
   private box(x:number,y:number,z:number,w:number,h:number,d:number,color:number,collide=true,ry=0,matOverride?:THREE.Material){
+    if(color===0x8a7a58&&ry===0&&!matOverride&&w>=2.6&&h>=0.9&&h<=1.25&&d>=0.9&&d<=1.7)
+      return this.sandbagWall(x,y,z,w,h,d) as unknown as THREE.Mesh // Phase49 detailed wall, same collider
+    if(color===0x7d6e50&&ry===0&&!matOverride&&w>=2.2&&h<=0.4&&d>=0.8&&d<=1.3){
+      const m=new THREE.Mesh(new THREE.BoxGeometry(0.01,0.01,0.01),this.mat(color)); m.visible=false; this.scene.add(m); return m } // old flat cap replaced by plank
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matOverride??this.mat(color))
     m.position.set(x,y,z); m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true; this.scene.add(m); this.solids.push(m); this.staticBoxes.push(m)
     if(collide&&ry===0) this.colliders.push({min:new THREE.Vector3(x-w/2,y-h/2,z-d/2),max:new THREE.Vector3(x+w/2,y+h/2,z+d/2)})
     return m }
+
+  // Phase49: every extra light taxes every standard material on
+  // UHD 620. Medium keeps sun+hemi+2 fire points; high keeps more.
+  private pruneLights(){
+    const prof=phase49Profile(this.settings.quality)
+    let dirs=0, points=0; const kill:THREE.Object3D[]=[]
+    this.scene.traverse(o=>{
+      const l=o as THREE.Light
+      if((l as THREE.DirectionalLight).isDirectionalLight){ dirs++; if(dirs>prof.maxDirectionalLights) kill.push(o) }
+      else if((l as THREE.PointLight).isPointLight){ points++; if(points>prof.maxPointLights) kill.push(o) } })
+    for(const o of kill) o.parent?.remove(o)
+    this.fireLights=this.fireLights.filter(f=>f.parent!==null)
+    console.log('PHASE49_LIGHTS',JSON.stringify({dirs,points,keptDirs:Math.min(dirs,prof.maxDirectionalLights),keptPoints:Math.min(points,prof.maxPointLights)})) }
+  // Phase49: stacked sandbag wall (rounded bags, plank cap, stakes)
+  // instead of the flat tan box the owner called blocky/Roblox-like.
+  private sandbagWall(x:number,y:number,z:number,w:number,h:number,d:number){
+    const cols=Math.max(3,Math.round(w/0.62)), rows=Math.max(2,Math.round(h/0.34))
+    const mats=[this.mat(0x8a7a58,1),this.mat(0x7d6e50,1),this.mat(0x96865f,1)]
+    let seed=Math.abs(Math.round(x*13+z*7))+3; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647 }
+    for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+      const bx=x-w/2+(c+0.5)*(w/cols)+(r%2?0.14:-0.05)+(rnd()-0.5)*0.06
+      const m=new THREE.Mesh(new THREE.SphereGeometry(0.34,9,7),mats[(r+c)%3])
+      m.position.set(bx,0.2+r*0.32,z+(rnd()-0.5)*0.08)
+      m.scale.set(1.05,0.62,Math.max(1,d/0.68)); m.rotation.y=(rnd()-0.5)*0.25
+      m.castShadow=true; m.receiveShadow=true; this.scene.add(m); this.solids.push(m) }
+    const plank=new THREE.Mesh(new THREE.BoxGeometry(w*0.96,0.09,d*0.8),this.mat(0x5e4c34,0.95))
+    plank.position.set(x,0.24+rows*0.32,z); plank.rotation.z=0.02; plank.castShadow=true
+    this.scene.add(plank); this.solids.push(plank)
+    for(const sx of[-w/2+0.3,w/2-0.3]){
+      const stake=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.06,1.5,7),this.mat(0x4a3a28,0.95))
+      stake.position.set(x+sx,0.7,z+d/2+0.12); stake.rotation.x=0.28; stake.castShadow=true
+      this.scene.add(stake); this.solids.push(stake) }
+    this.colliders.push({min:new THREE.Vector3(x-w/2,0,z-d/2),max:new THREE.Vector3(x+w/2,y+h/2,z+d/2)})
+    return plank }
   private buildWorld(){
     const m=this.mission, rnd=seeded(m.id)
     // Phase 22: per-mission sky gradient dome, fog, sun + hemisphere
@@ -182,14 +220,14 @@ export class Game {
         float s=max(dot(normalize(vDir),sunDir),0.0); col+=sunCol*(pow(s,220.0)*0.9+pow(s,8.0)*0.16);
         gl_FragColor=vec4(col,1.0); }` }))
     skyDome.position.set(0,0,-45); this.scene.add(skyDome)
-    const sun=new THREE.DirectionalLight(look.sun,look.sunIntensity); sun.position.set(...look.sunPos)
+    const sun=new THREE.DirectionalLight(look.sun,look.sunIntensity*phase49Profile(this.settings.quality).sunBoost); sun.position.set(...look.sunPos)
     sun.castShadow=this.settings.quality!=='low'
     const sm=shadowMapSize(this.settings.quality); sun.shadow.mapSize.set(sm,sm)
     const se=shadowExtentFor(this.settings.quality,look) // Phase24 sharper medium shadows
     sun.shadow.camera.left=-se; sun.shadow.camera.right=se; sun.shadow.camera.top=se; sun.shadow.camera.bottom=-se
     sun.shadow.camera.near=5; sun.shadow.camera.far=Math.round(se*2.4); const sp=shadowProfile(this.settings.quality); sun.shadow.bias=sp.bias; sun.shadow.normalBias=sp.normalBias; sun.shadow.radius=sp.radius // Phase30 shadow tuning
     sun.target.position.set(0,0,-45); this.scene.add(sun.target)
-    this.sunLight=sun; this.scene.add(sun); const rig=lightRig(m.theme,this.night); const cg=cinematicGrade(this.settings.grade,this.night); const hemiSky=cg.tealShadow>0?new THREE.Color(look.hemiSky).lerp(new THREE.Color(0x2e6d72),cg.tealShadow).getHex():look.hemiSky; this.scene.add(new THREE.HemisphereLight(hemiSky,look.hemiGround,look.hemiIntensity*rig.hemiScale)) // Phase43 teal shadows, warm sun = teal-orange
+    this.sunLight=sun; this.scene.add(sun); const rig=lightRig(m.theme,this.night); const cg=cinematicGrade(this.settings.grade,this.night); const hemiSky=cg.tealShadow>0?new THREE.Color(look.hemiSky).lerp(new THREE.Color(0x2e6d72),cg.tealShadow).getHex():look.hemiSky; this.scene.add(new THREE.HemisphereLight(hemiSky,look.hemiGround,look.hemiIntensity*rig.hemiScale*phase49Profile(this.settings.quality).hemiScale)) // Phase43 teal shadows, warm sun = teal-orange
     // Phase29 bounce fill: shadow sides read as brick/concrete, not black
     const bounceFill=new THREE.DirectionalLight(look.hemiSky,rig.bounce) // Phase30 per-theme bounce
     bounceFill.position.set(-look.sunPos[0],30,-look.sunPos[2]+40); this.scene.add(bounceFill)
@@ -211,11 +249,11 @@ export class Game {
         const h=(Math.sin(gx*0.16+gy*0.11)+Math.sin(gx*0.05-gy*0.23+1.7)*1.6+Math.sin((gx+gy)*0.31)*0.5)
         pa.setZ(i,h*gp.relief*edge) }
       gGeo.computeVertexNormals() }
-    const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,36,44,gp.baseTint,gp.normalScale,gp.roughness))
+    const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,20,24,gp.baseTint,gp.normalScale*1.25,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
     this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd)
     // street / path
-    if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',2,46,roadTint()))
+    if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',3,64,roadTint(),1.5,0.9))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
       this.marker=this.makeMarker()
       this.scene.add(this.marker); this.updateMarker(); return }
@@ -519,7 +557,7 @@ export class Game {
   private updateWeather(dt:number){
     if(this.rainLines){ const arr=this.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute
       const wp=this.weatherCache??weatherProfile(this.mission.theme,this.settings.quality); const fall=wp.ash?2.2:13
-      for(let i=0;i<arr.count;i+=2){ let y=arr.getY(i)-fall*dt; const x=arr.getX(i)+wp.wind*dt
+      const drawn=Math.min(arr.count,this.rainLines.geometry.drawRange.count); for(let i=0;i<drawn;i+=2){ let y=arr.getY(i)-fall*dt; const x=arr.getX(i)+wp.wind*dt
         if(y<0){ y=17+Math.random()*2 }
         const dy=arr.getY(i+1)-arr.getY(i); arr.setY(i,y); arr.setY(i+1,y+dy); arr.setX(i,x); arr.setX(i+1,x+wp.wind*0.04) }
       arr.needsUpdate=true }
@@ -2639,5 +2677,5 @@ export class Game {
         checkpoint:checkpointLabel(Math.min(this.objectiveIdx,this.mission.objectives.length-1),this.mission.objectives.length),
         difficulty:DIFFICULTIES[this.difficulty].label }) }
     }
-    this.renderer.render(this.scene,this.camera) }
+    if(this.settings.quality==='medium'&&this.renderer.shadowMap.enabled){ this.shadowFrame++; this.renderer.shadowMap.needsUpdate=this.shadowFrame%2===0 } this.renderer.render(this.scene,this.camera) }
 }
