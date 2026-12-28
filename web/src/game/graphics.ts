@@ -30,7 +30,7 @@ export function detailCounts(quality: 'low' | 'medium' | 'high') {
 }
 /** Shadow map size per quality (0 = shadows off on low). */
 export function shadowMapSize(quality: 'low' | 'medium' | 'high') {
-  return quality === 'high' ? 2048 : quality === 'medium' ? 1536 : 0
+  return quality === 'high' ? 2048 : quality === 'medium' ? 1024 : 0
 }
 
 /** Phase23 per-theme battlefield detail: instanced prop kinds + counts.
@@ -162,7 +162,7 @@ export function qualityProfile(quality:'low'|'medium'|'high'){
   return quality==='high'
     ? { pixelRatioCap:1.5, shadowMap:2048, particleScale:1, anisotropy:8, mergeBand:64, searchlights:2 }
     : quality==='medium'
-      ? { pixelRatioCap:1.25, shadowMap:1536, particleScale:0.65, anisotropy:8, mergeBand:72, searchlights:2 }
+      ? { pixelRatioCap:1.15, shadowMap:1024, particleScale:0.65, anisotropy:8, mergeBand:72, searchlights:2 }
       : { pixelRatioCap:1, shadowMap:0, particleScale:0.35, anisotropy:4, mergeBand:64, searchlights:0 }
 }
 /** Small/distant decor should not pay shadow-map cost. Large
@@ -493,14 +493,14 @@ export function reflectionProfile(quality:'low'|'medium'|'high'){
 export function fogProfile(theme:string,quality:'low'|'medium'|'high',night:boolean){
   const base:Record<string,number>={river:0.16,streets:0.1,house:0.07,factory:0.15,encirclement:0.12,final:0.11,pavlov:0.1}
   const density=(base[theme]??0.1)*(night?1.25:1)
-  return { layers:quality==='high'?7:quality==='medium'?5:3,
+  return { layers:quality==='high'?7:quality==='medium'?3:2,
     opacity:Math.round(density*100)/100, height:2.6 }
 }
 export function weatherProfile(theme:string,quality:'low'|'medium'|'high'){
   // Rain only where it fits the mission; house interior none,
   // encirclement keeps snow, final ash/dust instead of rain.
   const rainThemes:Record<string,number>={river:1,streets:0.8,factory:0.6,pavlov:0.7,house:0,encirclement:0,final:0}
-  const scale=quality==='high'?1:quality==='medium'?0.55:0.22
+  const scale=quality==='high'?1:quality==='medium'?0.4:0.15
   const rain=Math.round(900*(rainThemes[theme]??0)*scale)
   return { rain, splashes:rain?Math.round(140*scale):0, wind:theme==='river'?-1.6:-0.9,
     ash:theme==='final'?Math.round(220*scale):0 }
@@ -510,4 +510,19 @@ export function cinematicGrade(mode:'neutral'|'cinematic'|undefined,night:boolea
   return night
     ? { tealShadow:0.22,warmHighlight:0.1,saturation:1.08,contrast:1.06 }
     : { tealShadow:0.16,warmHighlight:0.14,saturation:1.12,contrast:1.05 }
+}
+
+/** Phase44 integration validation + UHD budget: all seven visual
+ * systems together must stay inside one cost envelope. Medium is
+ * the owner UHD 620 tier (32 FPS measured Phase41): shadow map
+ * 1536->1024, pixel ratio 1.25->1.15, fog layers 5->3, rain
+ * 0.55->0.4 — same look, less fill/overdraw. Pure, tested. */
+export function visualBudget(quality:'low'|'medium'|'high'){
+  const q=qualityProfile(quality)
+  return { pixelRatioCap:q.pixelRatioCap, shadowMap:q.shadowMap,
+    fogLayers:fogProfile('streets',quality,false).layers,
+    rainMax:weatherProfile('river',quality).rain,
+    envResolution:envProfile(quality,false).resolution,
+    reflectionMode:reflectionProfile(quality).mode,
+    gradeCost:quality==='high'?'css-filter':'lighting-only' }
 }

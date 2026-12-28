@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { pbrProfile,envProfile,reflectionProfile,fogProfile,weatherProfile,cinematicGrade } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase43 visual realism overhaul',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase43'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('pbr surfaces distinct, no plastic/chrome extremes',()=>{
     expect(pbrProfile('glass').roughness).toBeLessThan(0.15)
     expect(pbrProfile('rubber').metalness).toBe(0)

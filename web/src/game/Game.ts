@@ -42,7 +42,7 @@ export class Game {
   private aaGunState:AAGun={state:'idle',ammo:AA_MAG,heat:0}; private aaReloadT=0; private leadMarker?:THREE.Mesh; private aaSeat=new THREE.Vector3()
   private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Group; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
   private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchStart=performance.now(); private benchLoadMs=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
-  private snowPts?:THREE.Points; private dustPts?:THREE.Points; private rainLines?:THREE.LineSegments; private splashPts?:THREE.Points; private fogLayers:THREE.Mesh[]=[]; private envRT?:THREE.WebGLRenderTarget; private weatherT=0
+  private snowPts?:THREE.Points; private dustPts?:THREE.Points; private rainLines?:THREE.LineSegments; private splashPts?:THREE.Points; private fogLayers:THREE.Mesh[]=[]; private envRT?:THREE.WebGLRenderTarget; private weatherT=0; private weatherCache?:ReturnType<typeof weatherProfile>; private fogT=0
   // Phase 18 combat overhaul state
   private allies:{group:THREE.Group;name:string;hp:number;shootCd:number;side:number;walkPhase:number;rifle:THREE.Group}[]=[]
   private squadHold=false
@@ -185,7 +185,7 @@ export class Game {
     const sm=shadowMapSize(this.settings.quality); sun.shadow.mapSize.set(sm,sm)
     const se=shadowExtentFor(this.settings.quality,look) // Phase24 sharper medium shadows
     sun.shadow.camera.left=-se; sun.shadow.camera.right=se; sun.shadow.camera.top=se; sun.shadow.camera.bottom=-se
-    sun.shadow.camera.near=5; sun.shadow.camera.far=220; const sp=shadowProfile(this.settings.quality); sun.shadow.bias=sp.bias; sun.shadow.normalBias=sp.normalBias; sun.shadow.radius=sp.radius // Phase30 shadow tuning
+    sun.shadow.camera.near=5; sun.shadow.camera.far=Math.round(se*2.4); const sp=shadowProfile(this.settings.quality); sun.shadow.bias=sp.bias; sun.shadow.normalBias=sp.normalBias; sun.shadow.radius=sp.radius // Phase30 shadow tuning
     sun.target.position.set(0,0,-45); this.scene.add(sun.target)
     this.scene.add(sun); const rig=lightRig(m.theme,this.night); const cg=cinematicGrade(this.settings.grade,this.night); const hemiSky=cg.tealShadow>0?new THREE.Color(look.hemiSky).lerp(new THREE.Color(0x2e6d72),cg.tealShadow).getHex():look.hemiSky; this.scene.add(new THREE.HemisphereLight(hemiSky,look.hemiGround,look.hemiIntensity*rig.hemiScale)) // Phase43 teal shadows, warm sun = teal-orange
     // Phase29 bounce fill: shadow sides read as brick/concrete, not black
@@ -487,7 +487,7 @@ export class Game {
   // Phase43 weather: pooled rain streaks (LineSegments) + splash
   // points, mission-appropriate counts; ash reuses splash points.
   private addWeather(rnd:()=>number){
-    const wp=weatherProfile(this.mission.theme,this.settings.quality)
+    const wp=this.weatherCache??=weatherProfile(this.mission.theme,this.settings.quality)
     const count=wp.rain||wp.ash; if(!count) return
     const pos=new Float32Array(count*6)
     for(let i=0;i<count;i++){ const x=(rnd()-0.5)*44,y=rnd()*18,z=10-rnd()*80
@@ -503,14 +503,14 @@ export class Game {
       this.splashPts.frustumCulled=false; this.scene.add(this.splashPts) } }
   private updateWeather(dt:number){
     if(this.rainLines){ const arr=this.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute
-      const wp=weatherProfile(this.mission.theme,this.settings.quality); const fall=wp.ash?2.2:13
+      const wp=this.weatherCache??weatherProfile(this.mission.theme,this.settings.quality); const fall=wp.ash?2.2:13
       for(let i=0;i<arr.count;i+=2){ let y=arr.getY(i)-fall*dt; const x=arr.getX(i)+wp.wind*dt
         if(y<0){ y=17+Math.random()*2 }
         const dy=arr.getY(i+1)-arr.getY(i); arr.setY(i,y); arr.setY(i+1,y+dy); arr.setX(i,x); arr.setX(i+1,x+wp.wind*0.04) }
       arr.needsUpdate=true }
     if(this.splashPts){ this.weatherT+=dt; const m=this.splashPts.material as THREE.PointsMaterial
       m.opacity=0.4+0.3*Math.abs(Math.sin(this.weatherT*7)); m.size=0.11+0.05*Math.sin(this.weatherT*9) }
-    this.fogLayers.forEach((f,i)=>{ f.position.x=Math.sin(performance.now()*0.00005*(i+1)+i)*3 }) }
+    this.fogT+=dt; for(let i=0;i<this.fogLayers.length;i++) this.fogLayers[i].position.x=Math.sin(this.fogT*0.05*(i+1)+i)*3 }
   // Phase 22: clouds, barrage balloons, drifting dust — all instanced /
   // single-draw, quality-scaled, no colliders, outside the play corridor.
   private addSkyDetail(rnd:()=>number,cloudCount:number){
@@ -752,7 +752,7 @@ export class Game {
       switch(kind){
         case 'lampglow': return new THREE.MeshBasicMaterial({color:0xffc98a,transparent:true,opacity:glow})
         case 'windowglow': return new THREE.MeshBasicMaterial({color:this.night?0xffb45e:0x8fa8b8,transparent:true,opacity:glow,side:THREE.DoubleSide})
-        case 'puddle': return new THREE.MeshStandardMaterial({color:this.mission.theme==='encirclement'?0xcfe2ea:0x46525c,roughness:0.12,metalness:0.05,envMapIntensity:1.4,transparent:true,opacity:0.88})
+        case 'puddle': { const rp=reflectionProfile(this.settings.quality); return new THREE.MeshStandardMaterial({color:this.mission.theme==='encirclement'?0xcfe2ea:0x46525c,roughness:pbrProfile('wet').roughness,metalness:0.05,envMapIntensity:rp.puddleEnv,transparent:true,opacity:rp.puddleOpacity}) }
         case 'smokepuff': return new THREE.MeshBasicMaterial({color:0x3c4046,transparent:true,opacity:0.13,depthWrite:false})
         case 'sandbag': return this.mat(0x8a7a58)
         case 'haystack': return this.mat(0xa8905c)
