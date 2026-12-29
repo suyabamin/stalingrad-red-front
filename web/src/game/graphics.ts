@@ -919,3 +919,15 @@ export function phase62Profile(theme:string,quality:'low'|'medium'|'high'){
     chromeRoughness:0.22, chromeEnv:2.2, treadRings:quality==='low'?0:6,
     headlightGlow:!interior, contactDiscs:interior?0:4 }
 }
+
+/** Phase63 facade realism: balconies with rails, drainpipes,
+ * shutters, reflective broken-glass shards, scorch/bullet decals
+ * and doorway depth along both street walls. Instanced. */
+export function phase63Profile(theme:string,quality:'low'|'medium'|'high'){
+  const interior=theme==='house', snow=theme==='encirclement'
+  const base=quality==='low'?8:quality==='medium'?16:24
+  return { balconies:interior||snow?0:base, drainpipes:interior?0:base,
+    shutters:interior?6:base*2, glassShards:quality==='low'?40:120,
+    scorchDecals:quality==='low'?30:90, doorways:interior?0:8,
+    glassEnv:3.0, drawCalls:6 }
+}
