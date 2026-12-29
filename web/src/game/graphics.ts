@@ -867,7 +867,7 @@ export function phase57Profile(quality:'low'|'medium'|'high'){
   const cg=cinematicGrade('cinematic',false)
   return { tealShadow:cg.tealShadow, warmHighlight:cg.warmHighlight,
     shadowRadius:shadowProfile(quality).radius, cssFilter:quality==='high',
-    contactOpacity:0.95 }
+    contactOpacity:0.6 }
 }
 
 /** Phase58 screenshot correction: SwiftShader spawn shot showed
@@ -928,7 +928,7 @@ export function phase63Profile(theme:string,quality:'low'|'medium'|'high'){
   const base=quality==='low'?8:quality==='medium'?16:24
   return { balconies:interior||snow?0:base, drainpipes:interior?0:base,
     shutters:interior?6:base*2, glassShards:quality==='low'?40:120,
-    scorchDecals:quality==='low'?30:90, doorways:interior?0:8,
+    scorchDecals:quality==='low'?20:54, doorways:interior?0:8,
     glassEnv:3.0, drawCalls:6 }
 }
 
@@ -948,7 +948,7 @@ export function phase64Profile(theme:string,quality:'low'|'medium'|'high'){
  * counts bounded, Medium-safe. Fog is documented approximation. */
 export function phase65Profile(theme:string,quality:'low'|'medium'|'high',night:boolean){
   const interior=theme==='house'
-  return { fogBanks:interior?0:quality==='low'?4:9, fogBankOpacity:night?0.16:0.11,
+  return { fogBanks:interior?0:quality==='low'?4:9, fogBankOpacity:night?0.13:0.07,
     driftSpeed:0.35, searchlights:interior?0:night?2:1,
     beamOpacity:night?0.2:0.07, embers:interior?0:quality==='low'?60:160,
     emberSize:0.07 }
@@ -966,4 +966,13 @@ export function phase66Profile(theme:string,quality:'low'|'medium'|'high'){
     shadowEveryNFrames:phase49Profile(quality).shadowEveryNFrames,
     tealShadow:cg.tealShadow, warmHighlight:cg.warmHighlight,
     cssFilter:quality==='high', adaptiveDegradesDetailFirst:true }
+}
+
+/** Phase67 screenshot correction: bench shot showed floating dark
+ * scorch discs, over-black contact discs, heavy fog banks.
+ * Smaller/lower/fainter decals, softer contact, thinner fog. */
+export function phase67Profile(quality:'low'|'medium'|'high'){
+  return { scorchMaxY:3.2, scorchOpacity:0.34, scorchMaxScale:1.1,
+    contactOpacity:phase57Profile(quality).contactOpacity,
+    fogBankOpacity:phase65Profile('streets',quality,false).fogBankOpacity }
 }
