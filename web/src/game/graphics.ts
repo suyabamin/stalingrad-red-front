@@ -942,3 +942,14 @@ export function phase64Profile(theme:string,quality:'low'|'medium'|'high'){
     maximNest:!interior, lampPosts:interior?0:8, manholes:interior?0:10,
     railEnv:2.4, railRoughness:0.18, drawCalls:7 }
 }
+
+/** Phase65 living atmosphere: drifting fog banks (soft sprites),
+ * searchlight beams, ember/dust motes. Animated in weather tick,
+ * counts bounded, Medium-safe. Fog is documented approximation. */
+export function phase65Profile(theme:string,quality:'low'|'medium'|'high',night:boolean){
+  const interior=theme==='house'
+  return { fogBanks:interior?0:quality==='low'?4:9, fogBankOpacity:night?0.16:0.11,
+    driftSpeed:0.35, searchlights:interior?0:night?2:1,
+    beamOpacity:night?0.2:0.07, embers:interior?0:quality==='low'?60:160,
+    emberSize:0.07 }
+}

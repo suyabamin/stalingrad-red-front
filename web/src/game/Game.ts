@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -42,7 +42,7 @@ export class Game {
   private aaGunState:AAGun={state:'idle',ammo:AA_MAG,heat:0}; private aaReloadT=0; private leadMarker?:THREE.Mesh; private aaSeat=new THREE.Vector3()
   private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Group; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
   private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchStart=performance.now(); private benchLoadMs=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
-  private splashRings?:THREE.InstancedMesh; private snowPts?:THREE.Points; private dustPts?:THREE.Points; private rainLines?:THREE.LineSegments; private splashPts?:THREE.Points; private fogLayers:THREE.Mesh[]=[]; private envRT?:THREE.WebGLRenderTarget; private weatherT=0; private weatherCache?:ReturnType<typeof weatherProfile>; private fogT=0; private adaptive=new AdaptiveController(); private sunLight?:THREE.DirectionalLight; private envBaseIntensity=0.65
+  private splashRings?:THREE.InstancedMesh; private fogBanks:THREE.Sprite[]=[]; private emberPts?:THREE.Points; private snowPts?:THREE.Points; private dustPts?:THREE.Points; private rainLines?:THREE.LineSegments; private splashPts?:THREE.Points; private fogLayers:THREE.Mesh[]=[]; private envRT?:THREE.WebGLRenderTarget; private weatherT=0; private weatherCache?:ReturnType<typeof weatherProfile>; private fogT=0; private adaptive=new AdaptiveController(); private sunLight?:THREE.DirectionalLight; private envBaseIntensity=0.65
   // Phase 18 combat overhaul state
   private allies:{group:THREE.Group;name:string;hp:number;shootCd:number;side:number;walkPhase:number;rifle:THREE.Group}[]=[]
   private squadHold=false
@@ -271,7 +271,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,20,24,gp.baseTint,gp.normalScale*1.25,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd); this.addDenseStreet(rnd); this.addAtmosphere53(rnd); this.addGroundForeground(rnd); this.addSkyline60(rnd); this.addVehicles62(rnd); this.addFacade63(rnd); this.addStreet64(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd); this.addDenseStreet(rnd); this.addAtmosphere53(rnd); this.addGroundForeground(rnd); this.addSkyline60(rnd); this.addVehicles62(rnd); this.addFacade63(rnd); this.addStreet64(rnd); this.addAtmosphere65(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',3,64,roadTint(),1.5,0.9))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -651,6 +651,41 @@ export class Game {
       for(let i=0;i<prof.manholes;i++){ pv.set((rnd()-0.5)*7,0.07,2-i*9-rnd()*4); m4.compose(pv,qt,sc); mh.setMatrixAt(i,m4) }
       mh.instanceMatrix.needsUpdate=true; mh.receiveShadow=true; this.scene.add(mh) }
     console.log('PHASE64_STREET',JSON.stringify(prof)) }
+
+  // Phase65 living atmosphere: drifting fog banks, searchlights, embers
+  private addAtmosphere65(rnd:()=>number){
+    const prof=phase65Profile(this.mission.theme,this.settings.quality,this.night)
+    const look=lookForMode(this.mission.theme,this.night)
+    if(prof.fogBanks>0){
+      const c=document.createElement('canvas'); c.width=c.height=128
+      const g=c.getContext('2d')!; const rg=g.createRadialGradient(64,64,4,64,64,62)
+      rg.addColorStop(0,'rgba(255,255,255,0.85)'); rg.addColorStop(0.6,'rgba(255,255,255,0.35)'); rg.addColorStop(1,'rgba(255,255,255,0)')
+      g.fillStyle=rg; g.fillRect(0,0,128,128)
+      const tex=new THREE.CanvasTexture(c)
+      for(let i=0;i<prof.fogBanks;i++){
+        const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,color:look.fog,transparent:true,
+          opacity:prof.fogBankOpacity,depthWrite:false}))
+        sp.position.set((rnd()-0.5)*24,1.1+rnd()*2.2,-10-i*9-rnd()*5)
+        sp.scale.set(17+rnd()*13,4.5+rnd()*2.5,1); sp.renderOrder=6
+        this.scene.add(sp); this.fogBanks.push(sp) } }
+    // searchlight beams: additive cones sweeping from rooftops
+    for(let i=0;i<prof.searchlights;i++){
+      const beam=new THREE.Mesh(new THREE.ConeGeometry(3.2,42,14,1,true),
+        new THREE.MeshBasicMaterial({color:0xfff2cf,transparent:true,opacity:prof.beamOpacity,
+          blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}))
+      beam.position.set(i?13:-13,19,-46-i*22); beam.rotation.z=i?-0.5:0.5; beam.rotation.x=0.18
+      beam.renderOrder=7; this.scene.add(beam)
+      const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.32,12,9),
+        new THREE.MeshStandardMaterial({color:0xfff6da,emissive:0xffe9b0,emissiveIntensity:2.4,roughness:0.3}))
+      lamp.position.set(i?13:-13,0.4+7,-46-i*22); this.scene.add(lamp) }
+    if(prof.embers>0){
+      const pos=new Float32Array(prof.embers*3)
+      for(let i=0;i<prof.embers;i++) pos.set([(rnd()-0.5)*22,0.2+rnd()*6.5,6-rnd()*84],i*3)
+      const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3))
+      this.emberPts=new THREE.Points(geo,new THREE.PointsMaterial({color:0xffb36b,size:prof.emberSize,
+        transparent:true,opacity:0.75,depthWrite:false,blending:THREE.AdditiveBlending}))
+      this.emberPts.frustumCulled=false; this.scene.add(this.emberPts) }
+    console.log('PHASE65_ATMOS',JSON.stringify(prof)) }
   private addGroundForeground(rnd:()=>number){
     const prof=phase55Profile(this.mission.theme,this.settings.quality)
     const m4=new THREE.Matrix4(), e=new THREE.Euler(), qt=new THREE.Quaternion(), pv=new THREE.Vector3(), sc=new THREE.Vector3()
@@ -962,7 +997,14 @@ export class Game {
     if(this.splashRings){ const k=1+0.18*Math.sin(this.weatherT*9); this.splashRings.scale.set(k,1,k) }
     if(this.splashPts){ this.weatherT+=dt; const m=this.splashPts.material as THREE.PointsMaterial
       m.opacity=0.4+0.3*Math.abs(Math.sin(this.weatherT*7)); m.size=0.11+0.05*Math.sin(this.weatherT*9) }
-    this.fogT+=dt; for(let i=0;i<this.fogLayers.length;i++) this.fogLayers[i].position.x=Math.sin(this.fogT*0.05*(i+1)+i)*3 }
+    this.fogT+=dt; for(let i=0;i<this.fogLayers.length;i++) this.fogLayers[i].position.x=Math.sin(this.fogT*0.05*(i+1)+i)*3
+    const drift=phase65Profile(this.mission.theme,this.settings.quality,this.night).driftSpeed
+    this.fogBanks.forEach((b,i)=>{ b.position.x+=Math.sin(this.fogT*0.07+i*1.7)*drift*dt
+      if(b.position.x>16) b.position.x=-16; if(b.position.x<-16) b.position.x=16 })
+    if(this.emberPts){ const arr=this.emberPts.geometry.getAttribute('position') as THREE.BufferAttribute
+      for(let i=0;i<arr.count;i++){ let y=arr.getY(i)+dt*(0.35+(i%5)*0.09)
+        if(y>7) y=0.2; arr.setY(i,y); arr.setX(i,arr.getX(i)+Math.sin(this.fogT*2+i)*dt*0.25) }
+      arr.needsUpdate=true } }
   // Phase 22: clouds, barrage balloons, drifting dust — all instanced /
   // single-draw, quality-scaled, no colliders, outside the play corridor.
   private addSkyDetail(rnd:()=>number,cloudCount:number){
