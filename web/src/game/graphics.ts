@@ -976,3 +976,13 @@ export function phase67Profile(quality:'low'|'medium'|'high'){
     contactOpacity:phase57Profile(quality).contactOpacity,
     fogBankOpacity:phase65Profile('streets',quality,false).fogBankOpacity }
 }
+
+/** Phase68 destroyed tram in spawn view: big PBR paint/glass/
+ * steel/rubber silhouette on the rails, broken windows, roof
+ * pantograph, contact grounding. One group, merged statics. */
+export function phase68Profile(theme:string,quality:'low'|'medium'|'high'){
+  const interior=theme==='house', snow=theme==='encirclement'
+  return { tram:!interior&&!snow, windows:quality==='low'?6:10,
+    paintRoughness:0.34, paintEnv:2.0, glassRoughness:0.05, glassEnv:3.2,
+    steelRoughness:0.38, steelEnv:1.6, contactOpacity:0.5, drawCalls:9 }
+}

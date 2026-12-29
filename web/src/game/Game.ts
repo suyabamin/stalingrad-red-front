@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -271,7 +271,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,20,24,gp.baseTint,gp.normalScale*1.25,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd); this.addDenseStreet(rnd); this.addAtmosphere53(rnd); this.addGroundForeground(rnd); this.addSkyline60(rnd); this.addVehicles62(rnd); this.addFacade63(rnd); this.addStreet64(rnd); this.addAtmosphere65(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd); this.addDenseStreet(rnd); this.addAtmosphere53(rnd); this.addGroundForeground(rnd); this.addSkyline60(rnd); this.addVehicles62(rnd); this.addFacade63(rnd); this.addStreet64(rnd); this.addAtmosphere65(rnd); this.addTram68(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',3,64,roadTint(),1.5,0.9))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -686,6 +686,41 @@ export class Game {
         transparent:true,opacity:0.75,depthWrite:false,blending:THREE.AdditiveBlending}))
       this.emberPts.frustumCulled=false; this.scene.add(this.emberPts) }
     console.log('PHASE65_ATMOS',JSON.stringify(prof)) }
+
+  // Phase68 destroyed tram car on the rails, spawn-view landmark
+  private addTram68(rnd:()=>number){
+    const prof=phase68Profile(this.mission.theme,this.settings.quality)
+    if(!prof.tram) return
+    const paint=new THREE.MeshStandardMaterial({color:0x7a3b2e,map:this.grunge(),roughness:prof.paintRoughness,metalness:0.32,envMapIntensity:prof.paintEnv})
+    const cream=new THREE.MeshStandardMaterial({color:0xcbb894,map:this.grunge(),roughness:0.42,metalness:0.25,envMapIntensity:1.7})
+    const glass=new THREE.MeshStandardMaterial({color:0x9fc4d4,roughness:prof.glassRoughness,metalness:0.1,envMapIntensity:prof.glassEnv,transparent:true,opacity:0.62})
+    const dark=new THREE.MeshStandardMaterial({color:0x1e2124,roughness:0.6,metalness:0.4,envMapIntensity:0.7})
+    const steel=new THREE.MeshStandardMaterial({color:0x565a5e,roughness:prof.steelRoughness,metalness:0.88,envMapIntensity:prof.steelEnv,map:this.grunge()})
+    const g=new THREE.Group()
+    const add=(geo:THREE.BufferGeometry,mat:THREE.Material,px:number,py:number,pz:number)=>{
+      const m=new THREE.Mesh(geo,mat); m.position.set(px,py,pz); m.castShadow=true; m.receiveShadow=true; g.add(m); return m }
+    add(new THREE.BoxGeometry(2.5,1.15,10.5),paint,0,1.05,0) // lower body
+    add(new THREE.BoxGeometry(2.44,1.25,10.3),cream,0,2.25,0) // window band
+    add(new THREE.BoxGeometry(2.3,0.28,10.7),dark,0,3.02,0) // roof
+    add(new THREE.BoxGeometry(2.54,0.16,10.54),steel,0,1.66,0) // waist trim
+    for(const sx of[-1.24,1.24]) for(let i=0;i<prof.windows;i++){
+      const broken=rnd()<0.35
+      add(new THREE.BoxGeometry(0.06,0.92,0.78),broken?dark:glass,sx,2.3,-4.4+i*(8.8/Math.max(1,prof.windows-1))) }
+    for(const ez of[-5.28,5.28]){ add(new THREE.BoxGeometry(1.9,1.0,0.08),glass,0,2.32,ez)
+      add(new THREE.BoxGeometry(0.5,0.5,0.1),dark,-0.7,1.15,ez) } // cab glass + route box
+    for(const bz of[-3.6,3.6]){ add(new THREE.BoxGeometry(2.0,0.4,2.2),dark,0,0.42,bz) // bogie
+      for(const wx of[-0.72,0.72]) for(const wz of[-0.75,0.75]){
+        const w=add(new THREE.CylinderGeometry(0.42,0.42,0.16,18),steel,wx,0.42,bz+wz); w.rotation.z=Math.PI/2 } }
+    // pantograph: crossed arms + contact bar on roof
+    for(const sgn of[-1,1]){ const arm=add(new THREE.CylinderGeometry(0.035,0.035,2.2,7),steel,0,3.75,sgn*0.55)
+      arm.rotation.x=sgn*0.62 }
+    add(new THREE.BoxGeometry(1.7,0.07,0.3),steel,0,4.32,0)
+    const hl=add(new THREE.SphereGeometry(0.17,12,9),new THREE.MeshStandardMaterial({color:0xf6e8c0,emissive:0xffd98a,emissiveIntensity:this.night?1.6:0.35,roughness:0.2,envMapIntensity:2.4}),0,1.5,-5.36)
+    g.position.set(-1.45,0,-24); g.rotation.y=0.035; g.rotation.z=0.012
+    this.scene.add(g); this.solids.push(g)
+    this.colliders.push({min:new THREE.Vector3(-2.9,0,-29.6),max:new THREE.Vector3(0,3.2,-18.4)})
+    console.log('PHASE68_TRAM',JSON.stringify(prof)) }
+
   private addGroundForeground(rnd:()=>number){
     const prof=phase55Profile(this.mission.theme,this.settings.quality)
     const m4=new THREE.Matrix4(), e=new THREE.Euler(), qt=new THREE.Quaternion(), pv=new THREE.Vector3(), sc=new THREE.Vector3()
