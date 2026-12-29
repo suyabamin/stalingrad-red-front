@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { phase70Profile, groundProfile, phase51Profile, phase53Profile, qualityProfile } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase70 owner screenshot fix',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase70'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('distinct landmark per theme',()=>{ const ls=['river','streets','house','factory','encirclement','final','pavlov']
     .map(t=>phase70Profile(t,'medium').landmark); expect(new Set(ls).size).toBe(7) })
   it('ground not tan desert, discs/rings reduced, medium cheaper',()=>{

@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -271,7 +271,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,20,24,gp.baseTint,gp.normalScale*1.25,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd); this.addDenseStreet(rnd); this.addAtmosphere53(rnd); this.addGroundForeground(rnd); this.addSkyline60(rnd); this.addVehicles62(rnd); this.addFacade63(rnd); this.addStreet64(rnd); this.addAtmosphere65(rnd); this.addTram68(rnd); this.addGun69(rnd); this.addLandmark70(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd); this.addDenseStreet(rnd); this.addAtmosphere53(rnd); this.addGroundForeground(rnd); this.addSkyline60(rnd); this.addVehicles62(rnd); this.addFacade63(rnd); this.addStreet64(rnd); this.addAtmosphere65(rnd); this.addTram68(rnd); this.addGun69(rnd); this.addLandmark70(rnd); this.addStreet71(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',3,64,roadTint(),1.5,0.9))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -808,6 +808,35 @@ export class Game {
       this.box(9.5,6,-30,0.18,12,0.18,0x4a4238,false)
       this.box(8.2,10.6,-30,2.6,1.5,0.08,0x9a1f1f,false) } // red flag
     console.log('PHASE70_LANDMARK',JSON.stringify(prof)) }
+
+
+  // Phase71 sidewalks/curbs/drains/cobble strips
+  private addStreet71(rnd:()=>number){
+    const prof=phase71Profile(this.mission.theme,this.settings.quality)
+    if(prof.sidewalks){
+      const slabM=this.texMat('cracked_concrete_wall',1,1,0x7d766a,1.25,0.94)
+      const m4=new THREE.Matrix4(),e=new THREE.Euler(),qt=new THREE.Quaternion(),pv=new THREE.Vector3(),sc=new THREE.Vector3(1,1,1)
+      const slabs=new THREE.InstancedMesh(new THREE.BoxGeometry(3.4,0.22,2.9),slabM,prof.slabs)
+      for(let i=0;i<prof.slabs;i++){ const side=i%2?1:-1
+        pv.set(side*6.9,0.11,6-Math.floor(i/2)*3.05); e.set(0,(rnd()-0.5)*0.02,0); qt.setFromEuler(e)
+        m4.compose(pv,qt,sc); slabs.setMatrixAt(i,m4) }
+      slabs.instanceMatrix.needsUpdate=true; slabs.receiveShadow=true; this.scene.add(slabs)
+      for(const side of[-1,1]){ // curb stones
+        const curb=new THREE.Mesh(new THREE.BoxGeometry(0.32,0.3,170),this.mat(0x6b655c,0.95))
+        curb.position.set(side*5.05,0.15,-42); curb.receiveShadow=true; this.scene.add(curb); this.staticBoxes.push(curb) } }
+    if(prof.cobble) for(const side of[-1,1]){ // cobble gutter strips, wet sheen
+      const gut=new THREE.Mesh(new THREE.PlaneGeometry(1.1,170),
+        new THREE.MeshStandardMaterial({color:0x3c4148,roughness:0.3,metalness:0.08,envMapIntensity:1.4,transparent:true,opacity:0.5,depthWrite:false}))
+      gut.rotation.x=-Math.PI/2; gut.position.set(side*4.35,0.055,-42); gut.renderOrder=1
+      gut.receiveShadow=true; this.scene.add(gut) }
+    if(prof.drains>0){ // drain grates: dark slatted boxes at curb
+      const m4=new THREE.Matrix4(),e=new THREE.Euler(),qt=new THREE.Quaternion(),pv=new THREE.Vector3(),sc=new THREE.Vector3(1,1,1)
+      const dr=new THREE.InstancedMesh(new THREE.BoxGeometry(0.7,0.06,1.1),this.mat(0x2c2e30,0.45),prof.drains)
+      for(let i=0;i<prof.drains;i++){ const side=i%2?1:-1
+        pv.set(side*4.7,0.08,2-Math.floor(i/2)*14); e.set(0,0,0); qt.setFromEuler(e)
+        m4.compose(pv,qt,sc); dr.setMatrixAt(i,m4) }
+      dr.instanceMatrix.needsUpdate=true; dr.receiveShadow=true; this.scene.add(dr) }
+    console.log('PHASE71_STREET',JSON.stringify(prof)) }
 
   private addGroundForeground(rnd:()=>number){
     const prof=phase55Profile(this.mission.theme,this.settings.quality)

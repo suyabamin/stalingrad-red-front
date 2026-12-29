@@ -1009,3 +1009,13 @@ export function phase70Profile(theme:string,quality:'low'|'medium'|'high'){
     splashOpacity:0.16, contactScale:0.55, shadowMap:qualityProfile(quality).shadowMap,
     distinctGround:true, drawCalls:10 }
 }
+
+/** Phase71 street structure: raised sidewalks, curbs, drain
+ * grates, cobble strips so ground reads as a city street,
+ * not flat desert. Instanced, bounded. */
+export function phase71Profile(theme:string,quality:'low'|'medium'|'high'){
+  const interior=theme==='house', snow=theme==='encirclement'
+  return { sidewalks:!interior&&!snow, slabs:quality==='low'?28:56,
+    curbs:!interior, drains:interior?0:quality==='low'?6:12,
+    cobble:!interior&&!snow, drawCalls:5 }
+}
