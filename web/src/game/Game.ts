@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -271,7 +271,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,20,24,gp.baseTint,gp.normalScale*1.25,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd); this.addDenseStreet(rnd); this.addAtmosphere53(rnd); this.addGroundForeground(rnd); this.addSkyline60(rnd); this.addVehicles62(rnd); this.addFacade63(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd); this.addDenseStreet(rnd); this.addAtmosphere53(rnd); this.addGroundForeground(rnd); this.addSkyline60(rnd); this.addVehicles62(rnd); this.addFacade63(rnd); this.addStreet64(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',3,64,roadTint(),1.5,0.9))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -593,6 +593,64 @@ export class Game {
       this.box(side*12.55,3.15,z,0.5,0.35,2.1,0x8a7a62,false)
       this.box(side*12.2,0.12,z,0.9,0.24,2.0,0x9a8a72,false) }
     console.log('PHASE63_FACADE',JSON.stringify(prof)) }
+
+  // Phase64 street/trench realism
+  private addStreet64(rnd:()=>number){
+    const prof=phase64Profile(this.mission.theme,this.settings.quality)
+    const steel=new THREE.MeshStandardMaterial({color:0x4a4d4f,roughness:0.42,metalness:0.85,envMapIntensity:1.3,map:this.grunge()})
+    if(prof.tramRails){ // shiny rails catch sky/env = wet street read
+      const railMat=new THREE.MeshStandardMaterial({color:0x9aa2a8,roughness:prof.railRoughness,metalness:0.95,envMapIntensity:prof.railEnv})
+      for(const rx of[-2.15,-0.75,2.15,0.75]){
+        const rail=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.07,170),railMat)
+        rail.position.set(rx,0.09,-42); rail.receiveShadow=true; this.scene.add(rail) }
+      const m4=new THREE.Matrix4(),e=new THREE.Euler(),qt=new THREE.Quaternion(),pv=new THREE.Vector3(),sc=new THREE.Vector3(1,1,1)
+      const sleepers=new THREE.InstancedMesh(new THREE.BoxGeometry(2.1,0.09,0.34),this.mat(0x4e3f2e,0.97),prof.sleepers)
+      for(let i=0;i<prof.sleepers;i++){ const side=i%2?1:-1
+        pv.set(side*1.45,0.045,4-Math.floor(i/2)*2.9); e.set(0,(rnd()-0.5)*0.03,0); qt.setFromEuler(e)
+        m4.compose(pv,qt,sc); sleepers.setMatrixAt(i,m4) }
+      sleepers.instanceMatrix.needsUpdate=true; sleepers.receiveShadow=true; this.scene.add(sleepers) }
+    // steel hedgehogs: 3 crossed beams each
+    for(let i=0;i<prof.hedgehogs;i++){
+      const side=i%2?1:-1, x=side*(4.6+rnd()*3.6), z=-8-i*9.5-rnd()*3, g=new THREE.Group()
+      for(const [rx,rz] of [[0.7,0],[-0.7,0],[0,0.7]] as const){
+        const beam=new THREE.Mesh(new THREE.BoxGeometry(0.18,2.3,0.18),steel)
+        beam.rotation.set(rx,0,rz); beam.position.y=0.75; beam.castShadow=true; g.add(beam) }
+      g.position.set(x,0,z); g.rotation.y=rnd()*Math.PI; this.scene.add(g); this.solids.push(g)
+      this.colliders.push({min:new THREE.Vector3(x-0.9,0,z-0.9),max:new THREE.Vector3(x+0.9,1.5,z+0.9)}) }
+    // barbed wire coils: stacked torus rings on stakes
+    for(let i=0;i<prof.wireCoils;i++){
+      const side=i%2?1:-1, x=side*(5.8+rnd()*4.2), z=-4-i*6.5-rnd()*3
+      for(let r=0;r<3;r++){ const coil=new THREE.Mesh(new THREE.TorusGeometry(0.55,0.035,6,22),steel)
+        coil.position.set(x,0.45+r*0.32,z); coil.rotation.y=rnd()*0.6; coil.castShadow=true
+        this.scene.add(coil); this.solids.push(coil) } }
+    // Maxim nest: shield + barrel + wheels behind sandbags near spawn
+    if(prof.maximNest){ const g=new THREE.Group()
+      const shield=new THREE.Mesh(new THREE.BoxGeometry(1.15,0.85,0.08),new THREE.MeshStandardMaterial({color:0x4c5544,roughness:0.5,metalness:0.6,envMapIntensity:1.1,map:this.grunge()}))
+      shield.position.y=0.72; shield.castShadow=true; g.add(shield)
+      const barrel=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.07,1.15,10),steel)
+      barrel.rotation.x=Math.PI/2; barrel.position.set(0,0.82,0.45); g.add(barrel)
+      const jacket=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.13,0.62,12),steel)
+      jacket.rotation.x=Math.PI/2; jacket.position.set(0,0.82,0.05); g.add(jacket)
+      for(const wx of[-0.62,0.62]){ const w=new THREE.Mesh(new THREE.TorusGeometry(0.3,0.055,8,18),this.mat(0x5a4a34,0.9))
+        w.position.set(wx,0.32,-0.15); w.rotation.y=Math.PI/2; w.castShadow=true; g.add(w) }
+      g.position.set(-4.9,0,-14); g.rotation.y=0.5; this.scene.add(g); this.solids.push(g)
+      this.colliders.push({min:new THREE.Vector3(-5.7,0,-14.8),max:new THREE.Vector3(-4.1,1.2,-13.2)}) }
+    // bent lamp posts with warm heads
+    for(let i=0;i<prof.lampPosts;i++){ const side=i%2?1:-1, x=side*6.1, z=-6-i*12
+      const post=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.1,5.6,9),steel)
+      post.position.set(x,2.8,z); post.rotation.z=side*(i%3===0?0.14:0.03); post.castShadow=true
+      this.scene.add(post); this.solids.push(post)
+      const arm=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.09,0.09),steel)
+      arm.position.set(x-side*0.7,5.55,z); this.scene.add(arm); this.solids.push(arm)
+      const head=new THREE.Mesh(new THREE.SphereGeometry(0.19,12,9),
+        new THREE.MeshStandardMaterial({color:0xffe2b0,emissive:0xffc978,emissiveIntensity:this.night?2.2:0.55,roughness:0.25,envMapIntensity:2}))
+      head.position.set(x-side*1.4,5.42,z); this.scene.add(head) }
+    // manhole covers: dark metal discs with rim
+    const m4=new THREE.Matrix4(),e=new THREE.Euler(-Math.PI/2,0,0),qt=new THREE.Quaternion().setFromEuler(e),pv=new THREE.Vector3(),sc=new THREE.Vector3(1,1,1)
+    if(prof.manholes>0){ const mh=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.55,0.55,0.05,20),steel,prof.manholes)
+      for(let i=0;i<prof.manholes;i++){ pv.set((rnd()-0.5)*7,0.07,2-i*9-rnd()*4); m4.compose(pv,qt,sc); mh.setMatrixAt(i,m4) }
+      mh.instanceMatrix.needsUpdate=true; mh.receiveShadow=true; this.scene.add(mh) }
+    console.log('PHASE64_STREET',JSON.stringify(prof)) }
   private addGroundForeground(rnd:()=>number){
     const prof=phase55Profile(this.mission.theme,this.settings.quality)
     const m4=new THREE.Matrix4(), e=new THREE.Euler(), qt=new THREE.Quaternion(), pv=new THREE.Vector3(), sc=new THREE.Vector3()

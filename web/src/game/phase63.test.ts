@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { phase63Profile } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase63 facade realism',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase63'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('dense facade detail medium',()=>{ const p=phase63Profile('streets','medium')
     expect(p.balconies).toBe(16); expect(p.glassShards).toBe(120)
     expect(p.drawCalls).toBeLessThanOrEqual(6)

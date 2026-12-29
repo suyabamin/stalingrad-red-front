@@ -931,3 +931,14 @@ export function phase63Profile(theme:string,quality:'low'|'medium'|'high'){
     scorchDecals:quality==='low'?30:90, doorways:interior?0:8,
     glassEnv:3.0, drawCalls:6 }
 }
+
+/** Phase64 street/trench realism: shiny tram rails + sleepers,
+ * steel hedgehogs, barbed-wire coils, Maxim nest, bent lamp posts,
+ * manhole covers, ribbed fuel drums. Instanced/merged. */
+export function phase64Profile(theme:string,quality:'low'|'medium'|'high'){
+  const interior=theme==='house'
+  return { tramRails:!interior&&theme!=='encirclement', sleepers:interior?0:quality==='low'?30:64,
+    hedgehogs:interior?0:quality==='low'?4:9, wireCoils:interior?0:quality==='low'?6:14,
+    maximNest:!interior, lampPosts:interior?0:8, manholes:interior?0:10,
+    railEnv:2.4, railRoughness:0.18, drawCalls:7 }
+}
