@@ -513,7 +513,7 @@ export function cinematicGrade(mode:'neutral'|'cinematic'|undefined,night:boolea
   if(mode==='neutral') return { tealShadow:0,warmHighlight:0,saturation:1,contrast:1 }
   return night
     ? { tealShadow:0.34,warmHighlight:0.16,saturation:1.12,contrast:1.08 }
-    : { tealShadow:0.22,warmHighlight:0.2,saturation:1.18,contrast:1.07 }
+    : { tealShadow:0.3,warmHighlight:0.27,saturation:1.22,contrast:1.09 }
 }
 
 /** Phase44 integration validation + UHD budget: all seven visual
@@ -952,4 +952,18 @@ export function phase65Profile(theme:string,quality:'low'|'medium'|'high',night:
     driftSpeed:0.35, searchlights:interior?0:night?2:1,
     beamOpacity:night?0.2:0.07, embers:interior?0:quality==='low'?60:160,
     emberSize:0.07 }
+}
+
+/** Phase66 overnight budget + grade: phases62-65 detail bounded,
+ * Medium native pixel/shadow1024 alternate-frame kept, teal-orange
+ * stronger via lighting only (no CSS filter cost on Medium). */
+export function phase66Profile(theme:string,quality:'low'|'medium'|'high'){
+  const added=phase63Profile(theme,quality).drawCalls+phase64Profile(theme,quality).drawCalls
+    +phase65Profile(theme,quality,false).fogBanks+8
+  const cg=cinematicGrade('cinematic',false)
+  return { addedDrawCalls:added, pixelRatioCap:qualityProfile(quality).pixelRatioCap,
+    shadowMap:qualityProfile(quality).shadowMap,
+    shadowEveryNFrames:phase49Profile(quality).shadowEveryNFrames,
+    tealShadow:cg.tealShadow, warmHighlight:cg.warmHighlight,
+    cssFilter:quality==='high', adaptiveDegradesDetailFirst:true }
 }
