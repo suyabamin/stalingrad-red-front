@@ -10,8 +10,8 @@ describe('phase45 adaptive rendering intelligence',()=>{
     const c=new AdaptiveController()
     expect(feed(c,40,1.2)).toBe(1) // Phase72 severe lag: one window downgrades
     expect(feed(c,40,1.2)).toBeNull() // cooldown after severe downgrade
-    expect(feed(c,40,2)).toBeNull()
-    expect(c.level).toBe(1) })
+    expect(feed(c,40,2)).toBe(2) // cooldown over, severe lag downgrades again
+    expect(c.level).toBe(2) })
   it('fast frames upgrade only after longer proof',()=>{
     const c=new AdaptiveController(); feed(c,40,3); expect(c.level).toBeGreaterThan(0)
     const before=c.level; feed(c,12,3); expect(c.level).toBe(before) // cooldown+proof
