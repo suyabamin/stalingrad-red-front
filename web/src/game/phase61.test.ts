@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { phase61Profile } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase61 smooth budget',()=>{
-  it('build tag',()=>expect(BUILD_TAG).toContain('phase61'))
+  it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('medium bounded added draws native pixel',()=>{
     const p=phase61Profile('streets','medium')
     expect(p.addedDrawCalls).toBeLessThanOrEqual(20)

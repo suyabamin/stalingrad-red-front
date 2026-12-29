@@ -905,3 +905,17 @@ export function phase61Profile(theme:string,quality:'low'|'medium'|'high'){
     pixelRatioCap:qualityProfile(quality).pixelRatioCap,
     shadowMap:qualityProfile(quality).shadowMap, adaptiveDegradesDetailFirst:true }
 }
+
+/** Phase62 vehicle realism close to spawn: detailed armored car /
+ * staff car + motorcycle sidecar silhouettes with PBR paint, glass,
+ * rubber tyres with tread rings, chrome-ish trim, mudguards, spare
+ * tyre, headlight glow discs and contact grounding. Static merged
+ * opaque parts; glass transparent stays separate (few draws). */
+export function phase62Profile(theme:string,quality:'low'|'medium'|'high'){
+  const interior=theme==='house'
+  return { cars:interior?0:quality==='low'?1:2, bikes:interior?0:quality==='low'?1:2,
+    paintRoughness:0.36, paintMetalness:0.3, paintEnv:1.9,
+    glassRoughness:0.05, glassEnv:3.0, tyreRoughness:0.97, tyreEnv:0.2,
+    chromeRoughness:0.22, chromeEnv:2.2, treadRings:quality==='low'?0:6,
+    headlightGlow:!interior, contactDiscs:interior?0:4 }
+}
