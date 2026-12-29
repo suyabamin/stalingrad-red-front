@@ -7,5 +7,5 @@ describe('phase61 smooth budget',()=>{
     const p=phase61Profile('streets','medium')
     expect(p.addedDrawCalls).toBeLessThanOrEqual(20)
     expect(p.mergeBand).toBe(192); expect(p.pixelRatioCap).toBe(1)
-    expect(p.shadowMap).toBe(1024); expect(p.adaptiveDegradesDetailFirst).toBe(true) })
+    expect(p.shadowMap).toBe(768); expect(p.adaptiveDegradesDetailFirst).toBe(true) })
 })

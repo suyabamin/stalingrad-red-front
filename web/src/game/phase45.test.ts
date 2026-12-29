@@ -25,7 +25,7 @@ describe('phase45 adaptive rendering intelligence',()=>{
       expect(ps[i].rainScale).toBeLessThan(ps[i-1].rainScale)
       expect(ps[i].fogLayerCap).toBeLessThanOrEqual(ps[i-1].fogLayerCap) }
     expect(ps[3].pixelRatioCap).toBeGreaterThanOrEqual(0.7)
-    expect(ps[3].shadowMap).toBe(512); expect(ps[0].shadowMap).toBe(1024) })
+    expect(ps[3].shadowMap).toBe(512); expect(ps[0].shadowMap).toBe(768) })
   it('bench budgets + verdict + matrix readiness',()=>{
     for(let m=1;m<=7;m++) expect(benchBudget(m).maxDrawCalls).toBeGreaterThan(300)
     expect(benchBudgetVerdict(4,{drawCalls:405,triangles:400000,avgMs:31,p95Ms:45}).withinBudget).toBe(true)

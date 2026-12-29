@@ -5,7 +5,7 @@ describe('phase51 wet street visible reflection',()=>{
   it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('medium many glossy puddles+streaks, few draw calls',()=>{
     const p=phase51Profile('streets','medium')
-    expect(p.puddles).toBeGreaterThanOrEqual(24); expect(p.streaks).toBeGreaterThanOrEqual(24)
+    expect(p.puddles).toBe(7); expect(p.streaks).toBe(7)
     expect(p.puddleRoughness).toBeLessThan(0.1); expect(p.puddleEnv).toBeGreaterThan(2)
     expect(p.drawCalls).toBeLessThanOrEqual(5); expect(p.planarCamera).toBe(false) })
   it('snow ice fewer, house interior none',()=>{

@@ -9,13 +9,13 @@ export interface MissionLook {
   exposure: number; shadowExtent: number; dust: number; clouds: number
 }
 export const MISSION_LOOKS: Record<string, MissionLook> = {
-  river:        { skyTop:0x4f8fc9, skyHorizon:0xd7e8e2, fog:0xb9cfd2, fogNear:58, fogFar:330, sun:0xfff0d0, sunIntensity:2.85, sunPos:[55,38,-30], hemiSky:0xcfe0ec, hemiGround:0x57503e, hemiIntensity:0.95, exposure:1.06, shadowExtent:62, dust:140, clouds:10 },
-  streets:      { skyTop:0x5d97c6, skyHorizon:0xe2dcc4, fog:0xc9c8b4, fogNear:52, fogFar:310, sun:0xfff0d2, sunIntensity:2.6, sunPos:[42,58,28],  hemiSky:0xc2d2de, hemiGround:0x60543f, hemiIntensity:1.0,  exposure:1.06, shadowExtent:58, dust:220, clouds:8 },
-  house:        { skyTop:0x6393b8, skyHorizon:0xcfd8c2, fog:0xb4bfae, fogNear:46, fogFar:290, sun:0xffecc8, sunIntensity:2.6,sunPos:[35,52,20],  hemiSky:0xb4c8d4, hemiGround:0x554b39, hemiIntensity:1.1,  exposure:1.06, shadowExtent:52, dust:320, clouds:6 },
-  factory:      { skyTop:0x548fc4, skyHorizon:0xe8d3ac, fog:0xcdbb9c, fogNear:52, fogFar:320, sun:0xffe9c0, sunIntensity:2.7, sunPos:[-48,44,-20],hemiSky:0xbecdd2, hemiGround:0x594d3c, hemiIntensity:0.95, exposure:1.06, shadowExtent:60, dust:300, clouds:7 },
-  encirclement: { skyTop:0x6fa8dc, skyHorizon:0xf0f6f6, fog:0xe2ecee, fogNear:60, fogFar:340, sun:0xfff6e0, sunIntensity:2.7, sunPos:[60,34,10],  hemiSky:0xdceaf4, hemiGround:0x969a90, hemiIntensity:1.1,  exposure:1.06, shadowExtent:66, dust:90,  clouds:12 },
-  final:        { skyTop:0x7a7fb8, skyHorizon:0xf6c88e, fog:0xe2bc92, fogNear:54, fogFar:320, sun:0xffd9a4, sunIntensity:2.855, sunPos:[-58,26,-45],hemiSky:0xd4c2b2, hemiGround:0x60503e, hemiIntensity:0.9,  exposure:1.06, shadowExtent:62, dust:200, clouds:9 },
-  pavlov:       { skyTop:0x5b95c6, skyHorizon:0xe4e0c2, fog:0xc6c8ae, fogNear:52, fogFar:310, sun:0xfff0cc, sunIntensity:2.6,sunPos:[48,50,24],  hemiSky:0xc4d6e2, hemiGround:0x5c5340, hemiIntensity:1.0,  exposure:1.06, shadowExtent:58, dust:240, clouds:8 },
+  river:        { skyTop:0x4f8fc9, skyHorizon:0xc4d8dc, fog:0x9fb4ba, fogNear:58, fogFar:330, sun:0xfff0d0, sunIntensity:1.9, sunPos:[55,38,-30], hemiSky:0xcfe0ec, hemiGround:0x3f3a30, hemiIntensity:0.65, exposure:1.02, shadowExtent:62, dust:140, clouds:10 },
+  streets:      { skyTop:0x5d97c6, skyHorizon:0xc9cfc4, fog:0xa8ada0, fogNear:52, fogFar:310, sun:0xfff0d2, sunIntensity:1.9, sunPos:[42,58,28],  hemiSky:0xc2d2de, hemiGround:0x443e32, hemiIntensity:0.6,  exposure:1.02, shadowExtent:58, dust:220, clouds:8 },
+  house:        { skyTop:0x6393b8, skyHorizon:0xbcc6b4, fog:0x98a492, fogNear:46, fogFar:290, sun:0xffecc8, sunIntensity:1.9,sunPos:[35,52,20],  hemiSky:0xb4c8d4, hemiGround:0x3e382c, hemiIntensity:0.6,  exposure:1.02, shadowExtent:52, dust:320, clouds:6 },
+  factory:      { skyTop:0x548fc4, skyHorizon:0xcabfa8, fog:0xa79a86, fogNear:52, fogFar:320, sun:0xffe9c0, sunIntensity:1.9, sunPos:[-48,44,-20],hemiSky:0xbecdd2, hemiGround:0x40382c, hemiIntensity:0.65, exposure:1.02, shadowExtent:60, dust:300, clouds:7 },
+  encirclement: { skyTop:0x6fa8dc, skyHorizon:0xf0f6f6, fog:0xe2ecee, fogNear:60, fogFar:340, sun:0xfff6e0, sunIntensity:1.9, sunPos:[60,34,10],  hemiSky:0xdceaf4, hemiGround:0x969a90, hemiIntensity:0.6,  exposure:1.02, shadowExtent:66, dust:90,  clouds:12 },
+  final:        { skyTop:0x7a7fb8, skyHorizon:0xe0b490, fog:0xbfa088, fogNear:54, fogFar:320, sun:0xffd9a4, sunIntensity:1.9, sunPos:[-58,26,-45],hemiSky:0xd4c2b2, hemiGround:0x453a2e, hemiIntensity:0.6,  exposure:1.02, shadowExtent:62, dust:200, clouds:9 },
+  pavlov:       { skyTop:0x5b95c6, skyHorizon:0xc6cbb8, fog:0xa6aa98, fogNear:52, fogFar:310, sun:0xfff0cc, sunIntensity:1.9,sunPos:[48,50,24],  hemiSky:0xc4d6e2, hemiGround:0x423c30, hemiIntensity:0.6,  exposure:1.02, shadowExtent:58, dust:240, clouds:8 },
 }
 export function lookFor(theme: string): MissionLook {
   return MISSION_LOOKS[theme] ?? MISSION_LOOKS.streets
@@ -25,12 +25,12 @@ export function detailCounts(quality: 'low' | 'medium' | 'high') {
   return quality === 'high'
     ? { beams: 90, planks: 140, casings: 220, poles: 12, balloons: 3, dustScale: 1 }
     : quality === 'medium'
-      ? { beams: 55, planks: 85, casings: 120, poles: 10, balloons: 2, dustScale: 0.65 }
+      ? { beams: 38, planks: 58, casings: 70, poles: 6, balloons: 2, dustScale: 0.45 }
       : { beams: 26, planks: 40, casings: 0, poles: 8, balloons: 1, dustScale: 0.35 }
 }
 /** Shadow map size per quality (0 = shadows off on low). */
 export function shadowMapSize(quality: 'low' | 'medium' | 'high') {
-  return quality === 'high' ? 2048 : quality === 'medium' ? 1024 : 0
+  return quality === 'high' ? 2048 : quality === 'medium' ? 768 : 0
 }
 
 /** Phase23 per-theme battlefield detail: instanced prop kinds + counts.
@@ -56,8 +56,8 @@ export function shadowExtentFor(quality:'low'|'medium'|'high',look:MissionLook){
 }
 /** Phase24 ground/road tints: darker than Phase22 so texture contrast
  *  reads instead of a washed flat plane. */
-export function groundTint(theme:string){ return theme==='encirclement'?0xdde4e4:theme==='river'?0x8a7a60:0x8f7d64 }
-export function roadTint(){ return 0x6e6252 }
+export function groundTint(theme:string){ return theme==='encirclement'?0xdde4e4:theme==='river'?0x5f5240:theme==='factory'?0x4c443c:0x655c50 }
+export function roadTint(){ return 0x35322e }
 /** Phase24 window glass: blue-grey reflective, never pure black. */
 export const WINDOW_GLASS=0x35485a
 export const WINDOW_BROKEN=0x222a30
@@ -76,19 +76,19 @@ export interface GroundProfile{
 }
 export function groundProfile(theme:string):GroundProfile{
   const P:Record<string,GroundProfile>={
-    river:{base:'burned_ground_01',baseTint:0x9a8468,normalScale:1.35,roughness:0.82,relief:0.55,
+    river:{base:'burned_ground_01',baseTint:0x4c4438,normalScale:1.35,roughness:0.82,relief:0.55,
       patches:[{kind:'mud',count:46},{kind:'rubble',count:34},{kind:'ash',count:18}]},
-    streets:{base:'rubble',baseTint:0xa89074,normalScale:1.3,roughness:0.95,relief:0.35,
+    streets:{base:'rubble',baseTint:0x55504a,normalScale:1.3,roughness:0.95,relief:0.35,
       patches:[{kind:'concrete',count:64},{kind:'rubble',count:44},{kind:'ash',count:22},{kind:'mud',count:14}]},
-    house:{base:'rubble',baseTint:0x9c8a6c,normalScale:1.25,roughness:0.96,relief:0.18,
+    house:{base:'rubble',baseTint:0x524a40,normalScale:1.25,roughness:0.96,relief:0.18,
       patches:[{kind:'concrete',count:36},{kind:'rubble',count:40},{kind:'ash',count:16}]},
-    factory:{base:'rubble',baseTint:0xa08464,normalScale:1.4,roughness:0.9,relief:0.3,
+    factory:{base:'rubble',baseTint:0x3f3a34,normalScale:1.4,roughness:0.9,relief:0.3,
       patches:[{kind:'concrete',count:72},{kind:'ash',count:30},{kind:'rubble',count:36},{kind:'mud',count:16}]},
     encirclement:{base:'rubble',baseTint:0xaebebe,normalScale:0.7,roughness:0.92,relief:0.7,
       patches:[{kind:'snow',count:70},{kind:'mud',count:26},{kind:'rubble',count:20}]},
-    final:{base:'burned_ground_01',baseTint:0x98805f,normalScale:1.45,roughness:0.94,relief:0.85,
+    final:{base:'burned_ground_01',baseTint:0x4a4038,normalScale:1.45,roughness:0.94,relief:0.85,
       patches:[{kind:'ash',count:40},{kind:'rubble',count:48},{kind:'mud',count:18}]},
-    pavlov:{base:'rubble',baseTint:0xa89074,normalScale:1.3,roughness:0.95,relief:0.35,
+    pavlov:{base:'rubble',baseTint:0x59534a,normalScale:1.3,roughness:0.95,relief:0.35,
       patches:[{kind:'concrete',count:58},{kind:'rubble',count:42},{kind:'ash',count:20}]},
   }
   return P[theme]??P.streets
@@ -162,7 +162,7 @@ export function qualityProfile(quality:'low'|'medium'|'high'){
   return quality==='high'
     ? { pixelRatioCap:1.25, shadowMap:2048, particleScale:1, anisotropy:16, mergeBand:96, searchlights:2 }
     : quality==='medium'
-      ? { pixelRatioCap:1, shadowMap:1024, particleScale:0.5, anisotropy:8, mergeBand:192, searchlights:1 }
+      ? { pixelRatioCap:1, shadowMap:768, particleScale:0.38, anisotropy:8, mergeBand:192, searchlights:1 }
       : { pixelRatioCap:0.85, shadowMap:0, particleScale:0.3, anisotropy:4, mergeBand:128, searchlights:0 }
 }
 /** Small/distant decor should not pay shadow-map cost. Large
@@ -184,8 +184,8 @@ export function nightLook(look:MissionLook):MissionLook{
   return { ...look,
     skyTop:mixHex(look.skyTop,0x16263e,0.78), skyHorizon:mixHex(look.skyHorizon,0x3a4c60,0.62),
     fog:mixHex(look.fog,0x33455a,0.62), fogNear:Math.max(26,look.fogNear-8), fogFar:Math.round(look.fogFar*0.82),
-    sun:0xbdd2ee, sunIntensity:1.2, hemiSky:0x7d97b8, hemiGround:0x3a362e, hemiIntensity:0.92,
-    exposure:1.06, dust:Math.round(look.dust*0.6), clouds:Math.max(3,Math.round(look.clouds*0.6)) }
+    sun:0xbdd2ee, sunIntensity:1.2, hemiSky:0x7d97b8, hemiGround:0x3a362e, hemiIntensity:0.62,
+    exposure:1.044, dust:Math.round(look.dust*0.6), clouds:Math.max(3,Math.round(look.clouds*0.6)) }
 }
 export function lookForMode(theme:string,night:boolean){
   const look=lookFor(theme); return night?nightLook(look):look
@@ -232,13 +232,13 @@ export type DressKind='bollard'|'ropecoil'|'signboard'|'sandbag'|'wirecoil'|'sle
 export interface DressItem{kind:DressKind;count:number}
 export function dressingProfile(theme:string,quality:'low'|'medium'|'high'):DressItem[]{
   const base:Record<string,DressItem[]>={
-    river:[{kind:'bollard',count:16},{kind:'ropecoil',count:14},{kind:'lampglow',count:8},{kind:'puddle',count:22},{kind:'smokepuff',count:10}],
-    streets:[{kind:'signboard',count:14},{kind:'wirecoil',count:16},{kind:'sandbag',count:34},{kind:'windowglow',count:36},{kind:'puddle',count:20},{kind:'smokepuff',count:10}],
+    river:[{kind:'bollard',count:16},{kind:'ropecoil',count:14},{kind:'lampglow',count:8},{kind:'puddle',count:6},{kind:'smokepuff',count:4}],
+    streets:[{kind:'signboard',count:14},{kind:'wirecoil',count:16},{kind:'sandbag',count:34},{kind:'windowglow',count:36},{kind:'puddle',count:6},{kind:'smokepuff',count:4}],
     house:[{kind:'sandbag',count:26},{kind:'lampglow',count:12},{kind:'windowglow',count:24},{kind:'puddle',count:10}],
-    factory:[{kind:'sleeper',count:44},{kind:'pipestack',count:16},{kind:'wirecoil',count:14},{kind:'windowglow',count:40},{kind:'lampglow',count:10},{kind:'puddle',count:24},{kind:'smokepuff',count:14}],
+    factory:[{kind:'sleeper',count:44},{kind:'pipestack',count:16},{kind:'wirecoil',count:14},{kind:'windowglow',count:40},{kind:'lampglow',count:10},{kind:'puddle',count:7},{kind:'smokepuff',count:4}],
     encirclement:[{kind:'fencepost',count:30},{kind:'haystack',count:10},{kind:'sandbag',count:30},{kind:'puddle',count:16},{kind:'lampglow',count:6}],
-    final:[{kind:'bannerpole',count:8},{kind:'sandbag',count:40},{kind:'wirecoil',count:14},{kind:'windowglow',count:16},{kind:'puddle',count:14},{kind:'smokepuff',count:12}],
-    pavlov:[{kind:'lampglow',count:12},{kind:'signboard',count:10},{kind:'sandbag',count:30},{kind:'windowglow',count:34},{kind:'puddle',count:18},{kind:'smokepuff',count:10}],
+    final:[{kind:'bannerpole',count:8},{kind:'sandbag',count:40},{kind:'wirecoil',count:14},{kind:'windowglow',count:16},{kind:'puddle',count:5},{kind:'smokepuff',count:4}],
+    pavlov:[{kind:'lampglow',count:12},{kind:'signboard',count:10},{kind:'sandbag',count:30},{kind:'windowglow',count:34},{kind:'puddle',count:6},{kind:'smokepuff',count:4}],
   }
   const scale=quality==='high'?1:quality==='medium'?0.65:0.35
   return (base[theme]??base.streets).map(d=>({...d,count:Math.max(2,Math.round(d.count*scale))}))
@@ -504,7 +504,7 @@ export function weatherProfile(theme:string,quality:'low'|'medium'|'high'){
   // Rain only where it fits the mission; house interior none,
   // encirclement keeps snow, final ash/dust instead of rain.
   const rainThemes:Record<string,number>={river:1,streets:0.8,factory:0.6,pavlov:0.7,house:0,encirclement:0,final:0}
-  const scale=quality==='high'?1:quality==='medium'?0.3:0.12
+  const scale=quality==='high'?1:quality==='medium'?0.2:0.1
   const rain=Math.round(900*(rainThemes[theme]??0)*scale)
   return { rain, splashes:rain?Math.round(140*scale):0, wind:theme==='river'?-1.6:-0.9,
     ash:theme==='final'?Math.round(220*scale):0 }
@@ -698,7 +698,7 @@ export function visualConsistencyAudit():string[]{
       for(const night of [false,true]){
         const p=missionVisualProfile(theme,quality,night,'cinematic')
         const at=`${theme}/${quality}/${night?'night':'day'}`
-        if(p.exposure<1.05||p.exposure>1.25) issues.push(`${at} exposure ${p.exposure}`)
+        if(p.exposure<1.0||p.exposure>1.25) issues.push(`${at} exposure ${p.exposure}`)
         if(p.fogFar<=p.fogNear+100) issues.push(`${at} fog range too short`)
         if(p.grade.saturation>1.3||p.grade.contrast>1.16) issues.push(`${at} grade crush`)
         if(quality==='high'&&(p.grade.saturation>1.18||p.grade.contrast>1.08))
@@ -786,11 +786,11 @@ export function facadeTrimFor(w:number,h:number,d:number,ry:number){
  * Instanced = 4 draw calls total, Medium-safe on UHD 620. */
 export function phase51Profile(theme:string,quality:'low'|'medium'|'high'){
   const snow=theme==='encirclement', interior=theme==='house'
-  const base=quality==='low'?12:quality==='medium'?26:40
+  const base=quality==='low'?4:quality==='medium'?7:16
   return { puddles:interior?0:snow?Math.round(base*0.5):base,
     streaks:interior?0:base, wetSheen:!interior, ice:snow,
     puddleRoughness:0.05, puddleEnv:2.4, streakOpacity:quality==='low'?0.12:0.18,
-    sheenOpacity:snow?0.1:0.16, contactDiscs:interior?0:10,
+    sheenOpacity:snow?0.08:0.1, contactDiscs:interior?0:4,
     drawCalls:interior?0:5, planarCamera:false }
 }
 
@@ -812,9 +812,9 @@ export function phase52Profile(theme:string,quality:'low'|'medium'|'high'){
  * lamp glow. Counts unchanged (lag) — visibility from size/alpha. */
 export function phase53Profile(theme:string,quality:'low'|'medium'|'high'){
   const interior=theme==='house'
-  return { fogBillboards:interior?0:quality==='low'?2:4,
-    fogOpacity:0.035, rainStreakLen:0.95, rainOpacity:0.6,
-    splashRings:interior||theme==='encirclement'?0:quality==='low'?24:60,
+  return { fogBillboards:interior?0:quality==='low'?1:2,
+    fogOpacity:0.02, rainStreakLen:0.95, rainOpacity:0.6,
+    splashRings:interior||theme==='encirclement'?0:quality==='low'?8:18,
     splashSize:0.2, lampGlows:interior?0:6, lampGlowOpacity:0.3 }
 }
 
@@ -867,7 +867,7 @@ export function phase57Profile(quality:'low'|'medium'|'high'){
   const cg=cinematicGrade('cinematic',false)
   return { tealShadow:cg.tealShadow, warmHighlight:cg.warmHighlight,
     shadowRadius:shadowProfile(quality).radius, cssFilter:quality==='high',
-    contactOpacity:0.6 }
+    contactOpacity:0.18 }
 }
 
 /** Phase58 screenshot correction: SwiftShader spawn shot showed
@@ -875,7 +875,7 @@ export function phase57Profile(quality:'low'|'medium'|'high'){
  * Toned sheen/streak/fog/glow/env, lighter puddles, closer
  * foreground framing facades so spawn view is not empty centre. */
 export function phase58Profile(quality:'low'|'medium'|'high'){
-  return { framingFacades:quality==='low'?2:4, puddleOpacity:0.8,
+  return { framingFacades:quality==='low'?2:4, puddleOpacity:0.35,
     streakOpacity:phase51Profile('streets',quality).streakOpacity,
     sheenOpacity:phase51Profile('streets',quality).sheenOpacity,
     fogOpacity:phase53Profile('streets',quality).fogOpacity }
@@ -892,8 +892,8 @@ export function phase59Profile(quality:'low'|'medium'|'high'){
 /** Phase60 skyline depth: distant ruined skyline, chimneys,
  * church/factory silhouettes behind fog for scene depth. Merged. */
 export function phase60Profile(theme:string,quality:'low'|'medium'|'high'){
-  return { skyline:quality==='low'?14:26, chimneys:theme==='factory'?6:3,
-    towers:2, depthZ:-112 }
+  return { skyline:quality==='low'?10:18, chimneys:theme==='factory'?5:2,
+    towers:2, depthZ:-150 }
 }
 
 /** Phase61 smoothness budget for phases51-60 detail: everything
@@ -948,9 +948,9 @@ export function phase64Profile(theme:string,quality:'low'|'medium'|'high'){
  * counts bounded, Medium-safe. Fog is documented approximation. */
 export function phase65Profile(theme:string,quality:'low'|'medium'|'high',night:boolean){
   const interior=theme==='house'
-  return { fogBanks:interior?0:quality==='low'?4:9, fogBankOpacity:night?0.13:0.07,
-    driftSpeed:0.35, searchlights:interior?0:night?2:1,
-    beamOpacity:night?0.2:0.07, embers:interior?0:quality==='low'?60:160,
+  return { fogBanks:interior?0:quality==='low'?2:5, fogBankOpacity:night?0.1:0.05,
+    driftSpeed:0.35, searchlights:interior||!night?0:2,
+    beamOpacity:night?0.2:0.07, embers:interior?0:quality==='low'?30:70,
     emberSize:0.07 }
 }
 
@@ -985,4 +985,27 @@ export function phase68Profile(theme:string,quality:'low'|'medium'|'high'){
   return { tram:!interior&&!snow, windows:quality==='low'?6:10,
     paintRoughness:0.34, paintEnv:2.0, glassRoughness:0.05, glassEnv:3.2,
     steelRoughness:0.38, steelEnv:1.6, contactOpacity:0.5, drawCalls:9 }
+}
+
+/** Phase69 anti-tank gun position near spawn: long barrel,
+ * split trail, gun shield, spoked wheels, shell crates with
+ * brass shells, camo poles. PBR steel/paint/brass. */
+export function phase69Profile(theme:string,quality:'low'|'medium'|'high'){
+  const interior=theme==='house'
+  return { gun:!interior, shells:quality==='low'?8:20, crates:quality==='low'?3:6,
+    steelRoughness:0.34, steelEnv:1.8, brassRoughness:0.24, brassEnv:2.6,
+    paintRoughness:0.44, paintEnv:1.5, drawCalls:8 }
+}
+
+/** Phase70 owner screenshot fix: tan desert wash, dark discs,
+ * white splash rings, fog towers, empty corridor, 21 FPS.
+ * Distinct close landmark per theme + bounded counts. */
+export function phase70Profile(theme:string,quality:'low'|'medium'|'high'){
+  const landmark:Record<string,string>={river:'crane-barge',streets:'corner-tower',
+    house:'church-house',factory:'chimney-hall',encirclement:'izba-trees',
+    final:'obelisk-flag',pavlov:'clock-block'}
+  return { landmark:landmark[theme]??'corner-tower',
+    closeBuildings:quality==='low'?4:6, buildingX:10.4,
+    splashOpacity:0.16, contactScale:0.55, shadowMap:qualityProfile(quality).shadowMap,
+    distinctGround:true, drawCalls:10 }
 }

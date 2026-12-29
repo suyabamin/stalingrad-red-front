@@ -5,7 +5,7 @@ describe('phase44 visual integration + UHD budget',()=>{
   it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('medium is the UHD tier: cheaper shadow/fill/fog/rain',()=>{
     const b=visualBudget('medium')
-    expect(b.shadowMap).toBe(1024); expect(b.pixelRatioCap).toBeLessThanOrEqual(1.15)
+    expect(b.shadowMap).toBe(768); expect(b.pixelRatioCap).toBeLessThanOrEqual(1.15)
     expect(b.fogLayers).toBeLessThanOrEqual(3) // Phase49 overdraw cut; expect(b.rainMax).toBeLessThanOrEqual(360)
     expect(b.reflectionMode).toBe('env-fallback'); expect(b.gradeCost).toBe('lighting-only') })
   it('tiers monotonic, low cheapest, high richest',()=>{

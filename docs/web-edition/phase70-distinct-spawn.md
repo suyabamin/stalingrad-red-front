@@ -1,0 +1,2 @@
+# Phase 70 — Owner Screenshot Fix (21 FPS, tan desert)
+Ground/road/fog/horizon darkened + cooled per theme; puddle/contact discs and splash rings cut; skyline smaller/darker/farther; close detailed buildings both sides + distinct landmark per mission (crane/barge, corner tower, church, chimney hall, izba, obelisk, clock). Medium shadow 768, less rain/fog/embers/detail for FPS. Includes Phase69 anti-tank gun. UHD FPS NOT MEASURED — owner retest.

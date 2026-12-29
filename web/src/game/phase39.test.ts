@@ -22,7 +22,7 @@ describe('phase39 big visual pass', () => {
       const blue = look.skyTop & 0xff, red = (look.skyTop >> 16) & 0xff
       expect(blue).toBeGreaterThan(red) // blue-dominant sky
       expect(look.fogFar).toBeGreaterThanOrEqual(290)
-      expect(look.sunIntensity).toBeGreaterThanOrEqual(2.6)
+      expect(look.sunIntensity).toBeGreaterThanOrEqual(1.8)
     }
   })
   it('viewmodel reads big and grade has colour', () => {

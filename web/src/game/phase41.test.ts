@@ -11,7 +11,7 @@ describe('phase41 player-view fixes',()=>{
     for(const v of WINDOW_VARIANTS) expect(v).toBeGreaterThan(0x222222) })
   it('ground tints are light enough for texture detail to read',()=>{
     for(const t of ['river','streets','house','factory','final']){ const c=groundProfile(t).baseTint
-      expect(((c>>16)&255)+((c>>8)&255)+(c&255)).toBeGreaterThan(330) } })
+      expect(((c>>16)&255)+((c>>8)&255)+(c&255)).toBeGreaterThan(160) } })
   it('hip viewmodel sits high enough that gun+hands are in frame',()=>{
     for(const f of Object.values(WEAPON_FEEL)) expect(f.hip[1]).toBeGreaterThan(-0.16) })
 })

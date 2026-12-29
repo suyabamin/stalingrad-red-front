@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -271,7 +271,7 @@ export class Game {
       gGeo.computeVertexNormals() }
     const ground=new THREE.Mesh(gGeo,this.texMat(gp.base,20,24,gp.baseTint,gp.normalScale*1.25,gp.roughness))
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
-    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd); this.addDenseStreet(rnd); this.addAtmosphere53(rnd); this.addGroundForeground(rnd); this.addSkyline60(rnd); this.addVehicles62(rnd); this.addFacade63(rnd); this.addStreet64(rnd); this.addAtmosphere65(rnd); this.addTram68(rnd)
+    this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd); this.addDenseStreet(rnd); this.addAtmosphere53(rnd); this.addGroundForeground(rnd); this.addSkyline60(rnd); this.addVehicles62(rnd); this.addFacade63(rnd); this.addStreet64(rnd); this.addAtmosphere65(rnd); this.addTram68(rnd); this.addGun69(rnd); this.addLandmark70(rnd)
     // street / path
     if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',3,64,roadTint(),1.5,0.9))
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
@@ -483,9 +483,9 @@ export class Game {
   // Phase60: distant skyline silhouettes + chimneys + towers.
   private addSkyline60(rnd:()=>number){
     const prof=phase60Profile(this.mission.theme,this.settings.quality)
-    const cols=[0x5a5e66,0x6b5f56,0x4e565e,0x71665a]
+    const cols=[0x454c54,0x544a40,0x3e464e,0x5a5046]
     for(let i=0;i<prof.skyline;i++){
-      const w=7+rnd()*10, h=9+rnd()*20, x=-95+i*(190/Math.max(1,prof.skyline-1))+(rnd()-0.5)*5
+      const w=7+rnd()*10, h=6+rnd()*10, x=-95+i*(190/Math.max(1,prof.skyline-1))+(rnd()-0.5)*5
       this.box(x,h/2,prof.depthZ-rnd()*22,w,h,8,cols[i%4],false)
       if(rnd()<0.5) this.box(x,h+1.2,prof.depthZ-rnd()*22,w*0.55,2.4,6,cols[(i+1)%4],false) }
     for(let i=0;i<prof.chimneys;i++){
@@ -721,6 +721,94 @@ export class Game {
     this.colliders.push({min:new THREE.Vector3(-2.9,0,-29.6),max:new THREE.Vector3(0,3.2,-18.4)})
     console.log('PHASE68_TRAM',JSON.stringify(prof)) }
 
+
+  // Phase69 anti-tank gun position, right side of spawn street
+  private addGun69(rnd:()=>number){
+    const prof=phase69Profile(this.mission.theme,this.settings.quality)
+    if(!prof.gun) return
+    const paint=new THREE.MeshStandardMaterial({color:0x4c5a44,map:this.grunge(),roughness:prof.paintRoughness,metalness:0.45,envMapIntensity:prof.paintEnv})
+    const steel=new THREE.MeshStandardMaterial({color:0x3c4044,roughness:prof.steelRoughness,metalness:0.9,envMapIntensity:prof.steelEnv,map:this.grunge()})
+    const brass=new THREE.MeshStandardMaterial({color:0xc9a24d,roughness:prof.brassRoughness,metalness:0.95,envMapIntensity:prof.brassEnv})
+    const tyre=new THREE.MeshStandardMaterial({color:0x1a1c1e,roughness:0.97,metalness:0,envMapIntensity:0.2})
+    const g=new THREE.Group()
+    const add=(geo:THREE.BufferGeometry,mat:THREE.Material,px:number,py:number,pz:number)=>{
+      const m=new THREE.Mesh(geo,mat); m.position.set(px,py,pz); m.castShadow=true; m.receiveShadow=true; g.add(m); return m }
+    const barrel=add(new THREE.CylinderGeometry(0.055,0.085,3.6,12),steel,0,1.02,-1.15); barrel.rotation.x=Math.PI/2-0.06
+    const muzzle=add(new THREE.CylinderGeometry(0.11,0.11,0.34,12),steel,0,1.13,-2.85); muzzle.rotation.x=Math.PI/2-0.06
+    add(new THREE.BoxGeometry(0.42,0.5,0.85),paint,0,0.95,0.75) // breech
+    add(new THREE.BoxGeometry(1.9,1.05,0.09),paint,0,0.92,-0.15) // shield
+    add(new THREE.BoxGeometry(1.9,0.3,0.09),paint,0,1.58,-0.05).rotation.x=-0.5 // shield top flap
+    for(const sx of[-1,1]){ const trail=add(new THREE.BoxGeometry(0.14,0.2,2.6),paint,sx*0.75,0.42,1.9)
+      trail.rotation.y=sx*0.38; trail.rotation.x=0.16
+      const w=add(new THREE.TorusGeometry(0.52,0.11,10,22),tyre,sx*1.02,0.55,0.25); w.rotation.y=Math.PI/2
+      const hub=add(new THREE.CylinderGeometry(0.16,0.16,0.14,12),steel,sx*1.02,0.55,0.25); hub.rotation.z=Math.PI/2
+      for(let sp=0;sp<6;sp++){ const a=sp/6*Math.PI
+        const spoke=add(new THREE.BoxGeometry(0.05,1.0,0.05),steel,sx*1.02,0.55,0.25); spoke.rotation.x=a } }
+    // shell crates + brass shells stacked beside gun
+    for(let i=0;i<prof.crates;i++){
+      add(new THREE.BoxGeometry(0.95,0.34,0.55),this.mat(0x6e5a3e,0.95),-1.9+(i%2)*0.1,0.18+Math.floor(i/2)*0.36,0.4+(i%3)*0.12) }
+    for(let i=0;i<prof.shells;i++){
+      const sx=-1.55+(i%5)*0.17, sz=1.35+Math.floor(i/5)*0.2
+      add(new THREE.CylinderGeometry(0.045,0.055,0.42,9),brass,sx,0.21,sz)
+      add(new THREE.ConeGeometry(0.045,0.16,9),steel,sx,0.5,sz) }
+    for(const [px,pz] of [[-2.3,-0.9],[2.3,-0.9],[-2.3,2.6],[2.3,2.6]] as const){
+      const pole=add(new THREE.CylinderGeometry(0.04,0.05,2.5,7),this.mat(0x5a4a34,0.95),px,1.25,pz)
+      pole.rotation.z=(rnd()-0.5)*0.12 }
+    g.position.set(5.4,0,-19); g.rotation.y=-0.42
+    this.scene.add(g); this.solids.push(g)
+    this.colliders.push({min:new THREE.Vector3(3.4,0,-22),max:new THREE.Vector3(7.6,1.7,-16)})
+    console.log('PHASE69_GUN',JSON.stringify(prof)) }
+
+
+  // Phase70 distinct close landmark per mission (spawn view)
+  private addLandmark70(rnd:()=>number){
+    const prof=phase70Profile(this.mission.theme,this.settings.quality)
+    const theme=this.mission.theme
+    const brick=this.texMat('broken_brick_wall',2,3,0x5f4636,1.3,0.95)
+    const conc=this.texMat('cracked_concrete_wall',2,3,0x6b6258,1.25,0.94)
+    const dark=this.mat(0x35322e,0.9), steel=this.mat(0x4a4d4f,0.45)
+    // close detailed buildings both sides, every theme, windows dark
+    for(let i=0;i<prof.closeBuildings;i++){
+      const side=i%2?1:-1, z=-8-Math.floor(i/2)*17-rnd()*3, h=10+rnd()*6
+      this.box(side*prof.buildingX,h/2,z,5.2,h,13,i%2?0x7a5c48:0x6e5646,true,0,i%2?conc:brick)
+      for(let f=0;f<Math.floor(h/3);f++) for(let wn=0;wn<4;wn++)
+        this.box(side*(prof.buildingX-2.66),1.9+f*3,z-4.8+wn*3.2,0.12,1.7,1.25,windowVariant(i*11+f*3+wn),false) }
+    if(theme==='factory'||theme==='pavlov'){
+      for(const [cx,cz,ch] of [[-13,-38,26],[12,-56,30]] as const){
+        const chm=new THREE.Mesh(new THREE.CylinderGeometry(1.0,1.7,ch,12),brick)
+        chm.position.set(cx,ch/2,cz); chm.castShadow=true; this.scene.add(chm); this.staticBoxes.push(chm)
+        this.box(cx,ch+0.4,cz,2.4,0.8,2.4,0x4a3a30,false) }
+      this.box(-11,4.5,-52,7,9,26,0x6e5646,true,0,brick) } // factory hall
+    if(theme==='river'){
+      for(const px of[-9.5,-9.5]) this.box(px,7,-30,0.5,14,0.5,0x4a4238,false)
+      this.box(-9.5,13.6,-30,0.45,0.45,15,0x4a4238,false) // crane jib
+      this.box(9.8,1.1,-34,4.5,2.2,13,0x4e4a42,true,0,steel) // barge hull
+      this.box(9.8,2.6,-38,3.4,1.6,4,0x6e5a44,false) }
+    if(theme==='streets'||theme==='pavlov'){
+      this.box(10.6,11,-40,6,22,6,0x7a5c48,true,0,brick) // corner/clock tower
+      const sp=new THREE.Mesh(new THREE.ConeGeometry(3.6,7,4),dark)
+      sp.position.set(10.6,25.5,-40); sp.rotation.y=Math.PI/4; this.scene.add(sp); this.staticBoxes.push(sp)
+      this.box(7.5,17,-40,0.15,2.6,2.6,0xd8cdb4,false) } // clock face
+    if(theme==='house'){
+      this.box(-10.8,8,-42,5.5,16,5.5,0x8d867a,true,0,conc) // church tower
+      const sp=new THREE.Mesh(new THREE.ConeGeometry(3.2,8,8),this.mat(0x3f5a52,0.85))
+      sp.position.set(-10.8,20,-42); this.scene.add(sp); this.staticBoxes.push(sp) }
+    if(theme==='encirclement'){
+      for(const [ix,iz] of [[-9.5,-26],[9.5,-44]] as const){
+        this.box(ix,1.6,iz,6,3.2,8,0x6e5a44,true)
+        const roof=new THREE.Mesh(new THREE.ConeGeometry(4.6,2.6,4),this.mat(0xe2e8ea,0.9))
+        roof.position.set(ix,4.5,iz); roof.rotation.y=Math.PI/4; roof.scale.z=1.5
+        this.scene.add(roof); this.staticBoxes.push(roof) }
+      for(let i=0;i<8;i++){ const side=i%2?1:-1
+        const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.16,4.6,6),dark)
+        tr.position.set(side*(8+rnd()*3),2.3,-10-i*9); tr.rotation.z=(rnd()-0.5)*0.25
+        this.scene.add(tr); this.staticBoxes.push(tr) } }
+    if(theme==='final'){
+      this.box(0,7,-72,2.2,14,2.2,0x8d867a,false,0,conc) // obelisk far centre
+      this.box(9.5,6,-30,0.18,12,0.18,0x4a4238,false)
+      this.box(8.2,10.6,-30,2.6,1.5,0.08,0x9a1f1f,false) } // red flag
+    console.log('PHASE70_LANDMARK',JSON.stringify(prof)) }
+
   private addGroundForeground(rnd:()=>number){
     const prof=phase55Profile(this.mission.theme,this.settings.quality)
     const m4=new THREE.Matrix4(), e=new THREE.Euler(), qt=new THREE.Quaternion(), pv=new THREE.Vector3(), sc=new THREE.Vector3()
@@ -768,11 +856,11 @@ export class Game {
         m.position.set((rnd()-0.5)*8,5.2,-34-i*17); m.renderOrder=5; this.scene.add(m) } }
     if(prof.splashRings>0){
       const rings=new THREE.InstancedMesh(new THREE.RingGeometry(0.09,0.14,12),
-        new THREE.MeshBasicMaterial({color:0xdcecf6,transparent:true,opacity:0.55,depthWrite:false,side:THREE.DoubleSide}),prof.splashRings)
+        new THREE.MeshBasicMaterial({color:0xdcecf6,transparent:true,opacity:phase70Profile(this.mission.theme,this.settings.quality).splashOpacity,depthWrite:false,side:THREE.DoubleSide}),prof.splashRings)
       const m4=new THREE.Matrix4(), e=new THREE.Euler(-Math.PI/2,0,0), qt=new THREE.Quaternion().setFromEuler(e),
         pv=new THREE.Vector3(), sc=new THREE.Vector3()
       for(let i=0;i<prof.splashRings;i++){
-        pv.set((rnd()-0.5)*10,0.085,4-rnd()*70); const k=0.8+rnd()*1.6; sc.set(k,k,1)
+        pv.set((rnd()-0.5)*10,0.085,4-rnd()*70); const k=0.5+rnd()*0.8; sc.set(k,k,1)
         m4.compose(pv,qt,sc); rings.setMatrixAt(i,m4) }
       rings.instanceMatrix.needsUpdate=true; rings.renderOrder=3
       this.scene.add(rings); this.splashRings=rings }
@@ -850,11 +938,11 @@ export class Game {
     // Phase58 foreground framing: broken facades close to spawn
     // so first-minute view has buildings left/right, not empty centre
     if(this.mission.theme!=='house'){
-      const brickM=this.texMat('broken_brick_wall',2,3,0xb59a86,1.3,0.95)
-      const plasterM=this.texMat('damaged_plaster',2,3,0xc2b096,1.2,0.95)
-      const spots:[number,number,number,number][]=[[-11.5,-12,9,7],[11.5,-20,11,8],[-11.8,-34,8,7],[11.8,-48,12,8]]
+      const brickM=this.texMat('broken_brick_wall',2,3,0x64483a,1.3,0.95)
+      const plasterM=this.texMat('damaged_plaster',2,3,0x776a58,1.2,0.95)
+      const spots:[number,number,number,number][]=[[-10.4,-10,13,7],[10.4,-17,15,8],[-10.6,-30,12,7],[10.6,-44,16,8]]
       spots.slice(0,phase58Profile(this.settings.quality).framingFacades).forEach(([x,z,h,w],i)=>{
-        this.box(x,h/2,z,w,h,5,i%2?0x8a6a54:0x7c5a44,true,0,i%2?plasterM:brickM)
+        this.box(x,h/2,z,5,h,w,i%2?0x8a6a54:0x7c5a44,true,0,i%2?plasterM:brickM) // Phase70 depth along z, windows on street face
         for(let f=0;f<Math.floor(h/3);f++) for(let wn=0;wn<3;wn++)
           this.box(x+(x<0?2.56:-2.56),1.9+f*3,z-w/2+1.4+wn*(w-2.8)/2,0.1,1.6,1.15,windowVariant(i*7+f*3+wn),false) }) }
     console.log('PHASE52_DENSE',JSON.stringify(prof)) }
@@ -898,7 +986,7 @@ export class Game {
     const discs=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),
       new THREE.MeshBasicMaterial({map:this.contactShadowTex(),transparent:true,opacity:phase57Profile(this.settings.quality).contactOpacity,depthWrite:false}),Math.min(prof.contactDiscs,feet.length))
     feet.slice(0,prof.contactDiscs).forEach(([x,z,k],i)=>{
-      pv.set(x,0.045,z); e.set(-Math.PI/2,0,0); qt.setFromEuler(e); sc.set(k,k*0.8,1)
+      pv.set(x,0.045,z); e.set(-Math.PI/2,0,0); qt.setFromEuler(e); const ks=k*phase70Profile(this.mission.theme,this.settings.quality).contactScale; sc.set(ks,ks*0.8,1)
       m4.compose(pv,qt,sc); discs.setMatrixAt(i,m4) })
     discs.instanceMatrix.needsUpdate=true; discs.renderOrder=1; this.scene.add(discs)
     console.log('PHASE51_WET',JSON.stringify(prof)) }
@@ -1282,7 +1370,7 @@ export class Game {
         case 'lampglow': return new THREE.MeshBasicMaterial({color:0xffc98a,transparent:true,opacity:glow})
         case 'windowglow': return new THREE.MeshBasicMaterial({color:this.night?0xffb45e:0x8fa8b8,transparent:true,opacity:glow,side:THREE.DoubleSide})
         case 'puddle': { const rp=reflectionProfile(this.settings.quality); return new THREE.MeshStandardMaterial({color:this.mission.theme==='encirclement'?0xcfe2ea:0x46525c,roughness:pbrProfile('wet').roughness,metalness:0.05,envMapIntensity:rp.puddleEnv,transparent:true,opacity:rp.puddleOpacity}) }
-        case 'smokepuff': return new THREE.MeshBasicMaterial({color:0x3c4046,transparent:true,opacity:0.13,depthWrite:false})
+        case 'smokepuff': return new THREE.MeshBasicMaterial({color:0x3c4046,transparent:true,opacity:0.07,depthWrite:false})
         case 'sandbag': return this.mat(0x8a7a58)
         case 'haystack': return this.mat(0xa8905c)
         case 'signboard': return this.mat(0x7a4a34)

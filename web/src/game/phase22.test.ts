@@ -18,7 +18,7 @@ describe('phase22 graphics looks', () => {
       expect(look.sunIntensity).toBeGreaterThan(1.5)
     }
     expect(shadowMapSize('low')).toBe(0)
-    expect(shadowMapSize('medium')).toBeGreaterThanOrEqual(1024)
+    expect(shadowMapSize('medium')).toBe(768)
     expect(detailCounts('high').beams).toBeGreaterThan(detailCounts('low').beams)
     expect(detailCounts('low').casings).toBe(0)
   })

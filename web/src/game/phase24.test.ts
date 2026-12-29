@@ -3,9 +3,9 @@ import { MISSION_LOOKS, lookFor, shadowExtentFor, groundTint, roadTint, WINDOW_G
 describe('phase24 visual quality', () => {
   it('every mission look is brighter with farther fog', () => {
     for (const look of Object.values(MISSION_LOOKS)) {
-      expect(look.exposure).toBeGreaterThanOrEqual(1.05)
+      expect(look.exposure).toBeGreaterThanOrEqual(1.0)
       expect(look.fogFar).toBeGreaterThanOrEqual(195)
-      expect(look.hemiIntensity).toBeGreaterThanOrEqual(0.9)
+      expect(look.hemiIntensity).toBeGreaterThanOrEqual(0.55)
     }
   })
   it('medium shadow frustum tighter than high (sharper, same map)', () => {
