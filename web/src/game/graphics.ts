@@ -568,7 +568,7 @@ export class AdaptiveController{
     return null }
   /** Oscillation damping widens the hysteresis band after reversals. */
   thresholds(){ const d=Math.min(3,this.reversals)
-    return { slow:30+d*2, fast:19-d*1.5 } }
+    return { slow:26+d*2, fast:19-d*1.5 } } // Phase72 owner 21FPS: react sooner
   /** Feed real frame ms; returns new level when it changes. */
   update(dtMs:number,dtSec:number):AdaptiveLevel|null{
     if(!(dtMs>0)||dtMs>1000||!(dtSec>0)) return null
@@ -597,8 +597,8 @@ export class AdaptiveController{
       this.lastDir=dir; this.lastChangeAt=this.elapsed
       this.changeTimes.push(this.elapsed)
       this.slowWindows=0; this.fastWindows=0
-      this.cooldown=dir===1?4:6; return this.level }
-    if(this.slowWindows>=2&&this.level<3) return tryChange(1)
+      this.cooldown=dir===1?2.5:6; return this.level }
+    if((this.slowWindows>=2||(this.slowWindows>=1&&this.emaMs>40))&&this.level<3) return tryChange(1) // severe lag: one window
     if(this.fastWindows>=5&&this.level>0) return tryChange(-1)
     return null
   }
@@ -801,7 +801,7 @@ export function phase52Profile(theme:string,quality:'low'|'medium'|'high'){
   const interior=theme==='house'
   return { trucks:interior?0:quality==='low'?1:2,
     stacks:interior?4:quality==='low'?6:12,
-    crossWires:interior?0:quality==='low'?3:6,
+    crossWires:interior?0:quality==='low'?2:3,
     signs:interior?0:6, posters:interior?2:8,
     paintRoughness:0.42, paintMetalness:0.25, paintEnv:1.6,
     glassRoughness:0.08, glassEnv:2.6, rubberRoughness:0.96, rubberEnv:0.25 }
@@ -939,7 +939,7 @@ export function phase64Profile(theme:string,quality:'low'|'medium'|'high'){
   const interior=theme==='house'
   return { tramRails:!interior&&theme!=='encirclement', sleepers:interior?0:quality==='low'?30:64,
     hedgehogs:interior?0:quality==='low'?4:9, wireCoils:interior?0:quality==='low'?6:14,
-    maximNest:!interior, lampPosts:interior?0:8, manholes:interior?0:10,
+    maximNest:!interior, lampPosts:interior?0:5, manholes:interior?0:10,
     railEnv:2.4, railRoughness:0.18, drawCalls:7 }
 }
 
@@ -1018,4 +1018,18 @@ export function phase71Profile(theme:string,quality:'low'|'medium'|'high'){
   return { sidewalks:!interior&&!snow, slabs:quality==='low'?28:56,
     curbs:!interior, drains:interior?0:quality==='low'?6:12,
     cobble:!interior&&!snow, drawCalls:5 }
+}
+
+/** Phase72 overnight budget after owner 21FPS screenshot:
+ * adaptive reacts in ~1-3s at severe lag, medium shadow 768,
+ * fewer wires/poles/discs, distinct dark ground. */
+export function phase72Profile(theme:string,quality:'low'|'medium'|'high'){
+  return { shadowMap:qualityProfile(quality).shadowMap,
+    pixelRatioCap:qualityProfile(quality).pixelRatioCap,
+    crossWires:phase52Profile(theme,quality).crossWires,
+    lampPosts:phase64Profile(theme,quality).lampPosts,
+    puddles:phase51Profile(theme,quality).puddles,
+    splashRings:phase53Profile(theme,quality).splashRings,
+    landmark:phase70Profile(theme,quality).landmark,
+    adaptiveSevereMs:40, adaptiveSlowMs:26 }
 }

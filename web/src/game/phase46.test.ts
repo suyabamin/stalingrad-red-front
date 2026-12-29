@@ -18,7 +18,7 @@ describe('phase46 adaptive reliability',()=>{
     const c=new AdaptiveController(); feed(c,40,3); expect(c.level).toBe(1)
     feed(c,12,9); expect(c.level).toBe(1) // settle blocks instant reversal
     feed(c,12,20); expect(c.level).toBe(0); expect(c.reversals).toBe(1)
-    expect(c.thresholds().slow).toBeGreaterThan(30)
+    expect(c.thresholds().slow).toBeGreaterThan(26)
     expect(c.thresholds().fast).toBeLessThan(19) })
   it('visual floor respected at every level and tier',()=>{
     for(const q of ['low','medium','high'] as const)

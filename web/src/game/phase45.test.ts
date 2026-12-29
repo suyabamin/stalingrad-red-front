@@ -8,9 +8,9 @@ describe('phase45 adaptive rendering intelligence',()=>{
   it('build tag',()=>expect(BUILD_TAG).toContain('phase'))
   it('sustained slow frames downgrade, hysteresis prevents flap',()=>{
     const c=new AdaptiveController()
-    expect(feed(c,40,1.2)).toBeNull() // one slow window not enough
-    expect(feed(c,40,1.2)).toBe(1)
-    expect(feed(c,40,2)).toBeNull() // cooldown
+    expect(feed(c,40,1.2)).toBe(1) // Phase72 severe lag: one window downgrades
+    expect(feed(c,40,1.2)).toBeNull() // cooldown after severe downgrade
+    expect(feed(c,40,2)).toBeNull()
     expect(c.level).toBe(1) })
   it('fast frames upgrade only after longer proof',()=>{
     const c=new AdaptiveController(); feed(c,40,3); expect(c.level).toBeGreaterThan(0)

@@ -6,7 +6,7 @@ describe('phase52 dense street dressing',()=>{
   it('medium trucks stacks wires signs posters',()=>{
     const p=phase52Profile('river','medium')
     expect(p.trucks).toBe(2); expect(p.stacks).toBeGreaterThanOrEqual(10)
-    expect(p.crossWires).toBeGreaterThanOrEqual(5); expect(p.posters).toBeGreaterThanOrEqual(6) })
+    expect(p.crossWires).toBe(3); expect(p.posters).toBeGreaterThanOrEqual(6) })
   it('pbr paint glass rubber distinct',()=>{
     const p=phase52Profile('factory','medium')
     expect(p.glassRoughness).toBeLessThan(p.paintRoughness)
