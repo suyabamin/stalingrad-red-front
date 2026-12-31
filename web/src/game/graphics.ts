@@ -1156,3 +1156,25 @@ export function motionBlurStrength(angVel:number,quality:'low'|'medium'|'high'){
   if(!motionBlurProfile(quality).enabled) return 0
   return Math.round(Math.min(1,Math.max(0,(angVel-1.2)/5))*100)/100
 }
+
+/** Phase85 color grading (owner list #12, final): unified final
+ * grade — ACES tone mapping + teal-orange lighting (Phase43/57)
+ * + per-theme saturation/contrast/warmth filter now on Medium
+ * too (capped, neutral setting respected), vignette overlay.
+ * Completes the 12-item owner graphics list (74-85). */
+export function finalGradeProfile(theme:string,quality:'low'|'medium'|'high',
+  night:boolean,mode:'neutral'|'cinematic'|undefined){
+  const g=gradeFor(theme,night,quality)
+  return { saturation:mode==='neutral'?1:Math.min(1.24,g.saturation),
+    contrast:mode==='neutral'?1:Math.min(1.12,g.contrast),
+    warmth:mode==='neutral'?0:g.warmth, brightness:g.brightness,
+    vignette:quality==='low'?0.12:0.2, aces:true,
+    filter:quality!=='low'&&mode!=='neutral' }
+}
+export function finalGradeFilter(theme:string,quality:'low'|'medium'|'high',
+  night:boolean,mode:'neutral'|'cinematic'|undefined){
+  const p=finalGradeProfile(theme,quality,night,mode)
+  if(!p.filter) return 'none'
+  return `saturate(${p.saturation.toFixed(2)}) contrast(${p.contrast.toFixed(2)}) sepia(${(p.warmth*0.55).toFixed(2)}) brightness(${p.brightness.toFixed(2)})`
+}
+export const GRAPHICS_LIST_PHASES=[74,75,76,77,78,79,80,81,82,83,84,85]
