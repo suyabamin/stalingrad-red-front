@@ -21,10 +21,10 @@ describe('phase40 dense environment all missions', () => {
     expect(new Set(ps.map(p => p.accent)).size).toBe(THEMES.length)
     expect(new Set(ps.map(p => p.wallTint)).size).toBe(THEMES.length)
   })
-  it('silhouettes differ: streets tallest, snow walls lowest, final most banners', () => {
+  it('silhouettes differ: streets tallest, snow village mid-height (Phase86), final most banners', () => {
     const g = (t: string) => bigVisualProfile(t, 'high')
     expect(g('streets').heightMul).toBeGreaterThan(g('factory').heightMul)
-    expect(g('encirclement').heightMul).toBeLessThan(g('river').heightMul)
+    expect(g('encirclement').heightMul).toBeGreaterThan(g('river').heightMul) // Phase86 dark village, not white snow walls
     expect(g('final').banners).toBeGreaterThan(g('streets').banners)
     expect(g('encirclement').sandbagLines).toBeGreaterThan(g('house').sandbagLines)
   })

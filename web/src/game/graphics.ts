@@ -9,13 +9,13 @@ export interface MissionLook {
   exposure: number; shadowExtent: number; dust: number; clouds: number
 }
 export const MISSION_LOOKS: Record<string, MissionLook> = {
-  river:        { skyTop:0x4f8fc9, skyHorizon:0xc4d8dc, fog:0x9fb4ba, fogNear:58, fogFar:330, sun:0xfff0d0, sunIntensity:1.9, sunPos:[55,38,-30], hemiSky:0xcfe0ec, hemiGround:0x3f3a30, hemiIntensity:0.65, exposure:1.02, shadowExtent:62, dust:140, clouds:10 },
-  streets:      { skyTop:0x5d97c6, skyHorizon:0xc9cfc4, fog:0xa8ada0, fogNear:52, fogFar:310, sun:0xfff0d2, sunIntensity:1.9, sunPos:[42,58,28],  hemiSky:0xc2d2de, hemiGround:0x443e32, hemiIntensity:0.6,  exposure:1.02, shadowExtent:58, dust:220, clouds:8 },
-  house:        { skyTop:0x6393b8, skyHorizon:0xbcc6b4, fog:0x98a492, fogNear:46, fogFar:290, sun:0xffecc8, sunIntensity:1.9,sunPos:[35,52,20],  hemiSky:0xb4c8d4, hemiGround:0x3e382c, hemiIntensity:0.6,  exposure:1.02, shadowExtent:52, dust:320, clouds:6 },
-  factory:      { skyTop:0x548fc4, skyHorizon:0xcabfa8, fog:0xa79a86, fogNear:52, fogFar:320, sun:0xffe9c0, sunIntensity:1.9, sunPos:[-48,44,-20],hemiSky:0xbecdd2, hemiGround:0x40382c, hemiIntensity:0.65, exposure:1.02, shadowExtent:60, dust:300, clouds:7 },
-  encirclement: { skyTop:0x6fa8dc, skyHorizon:0xf0f6f6, fog:0xe2ecee, fogNear:60, fogFar:340, sun:0xfff6e0, sunIntensity:1.9, sunPos:[60,34,10],  hemiSky:0xdceaf4, hemiGround:0x969a90, hemiIntensity:0.6,  exposure:1.02, shadowExtent:66, dust:90,  clouds:12 },
-  final:        { skyTop:0x7a7fb8, skyHorizon:0xe0b490, fog:0xbfa088, fogNear:54, fogFar:320, sun:0xffd9a4, sunIntensity:1.9, sunPos:[-58,26,-45],hemiSky:0xd4c2b2, hemiGround:0x453a2e, hemiIntensity:0.6,  exposure:1.02, shadowExtent:62, dust:200, clouds:9 },
-  pavlov:       { skyTop:0x5b95c6, skyHorizon:0xc6cbb8, fog:0xa6aa98, fogNear:52, fogFar:310, sun:0xfff0cc, sunIntensity:1.9,sunPos:[48,50,24],  hemiSky:0xc4d6e2, hemiGround:0x423c30, hemiIntensity:0.6,  exposure:1.02, shadowExtent:58, dust:240, clouds:8 },
+  river:        { skyTop:0x4f8fc9, skyHorizon:0xc4d8dc, fog:0x9fb4ba, fogNear:58, fogFar:330, sun:0xfff0d0, sunIntensity:2.05, sunPos:[55,38,-30], hemiSky:0xcfe0ec, hemiGround:0x3f3a30, hemiIntensity:0.65, exposure:1.07, shadowExtent:62, dust:140, clouds:10 },
+  streets:      { skyTop:0x5d97c6, skyHorizon:0xc9cfc4, fog:0xa8ada0, fogNear:52, fogFar:310, sun:0xfff0d2, sunIntensity:2.05, sunPos:[42,58,28],  hemiSky:0xc2d2de, hemiGround:0x443e32, hemiIntensity:0.6,  exposure:1.07, shadowExtent:58, dust:220, clouds:8 },
+  house:        { skyTop:0x6393b8, skyHorizon:0xbcc6b4, fog:0x98a492, fogNear:46, fogFar:290, sun:0xffecc8, sunIntensity:2.05,sunPos:[35,52,20],  hemiSky:0xb4c8d4, hemiGround:0x3e382c, hemiIntensity:0.6,  exposure:1.07, shadowExtent:52, dust:320, clouds:6 },
+  factory:      { skyTop:0x548fc4, skyHorizon:0xcabfa8, fog:0xa79a86, fogNear:52, fogFar:320, sun:0xffe9c0, sunIntensity:2.05, sunPos:[-48,44,-20],hemiSky:0xbecdd2, hemiGround:0x40382c, hemiIntensity:0.65, exposure:1.07, shadowExtent:60, dust:300, clouds:7 },
+  encirclement: { skyTop:0x5f9fd4, skyHorizon:0xc9d8dc, fog:0xbccdd2, fogNear:60, fogFar:340, sun:0xfff6e0, sunIntensity:2.05, sunPos:[60,34,10],  hemiSky:0xdceaf4, hemiGround:0x6e7268, hemiIntensity:0.72,  exposure:1.07, shadowExtent:66, dust:90,  clouds:12 },
+  final:        { skyTop:0x7a7fb8, skyHorizon:0xe0b490, fog:0xbfa088, fogNear:54, fogFar:320, sun:0xffd9a4, sunIntensity:2.05, sunPos:[-58,26,-45],hemiSky:0xd4c2b2, hemiGround:0x453a2e, hemiIntensity:0.6,  exposure:1.07, shadowExtent:62, dust:200, clouds:9 },
+  pavlov:       { skyTop:0x5b95c6, skyHorizon:0xc6cbb8, fog:0xa6aa98, fogNear:52, fogFar:310, sun:0xfff0cc, sunIntensity:2.05,sunPos:[48,50,24],  hemiSky:0xc4d6e2, hemiGround:0x423c30, hemiIntensity:0.6,  exposure:1.07, shadowExtent:58, dust:240, clouds:8 },
 }
 export function lookFor(theme: string): MissionLook {
   return MISSION_LOOKS[theme] ?? MISSION_LOOKS.streets
@@ -84,8 +84,8 @@ export function groundProfile(theme:string):GroundProfile{
       patches:[{kind:'concrete',count:36},{kind:'rubble',count:40},{kind:'ash',count:16}]},
     factory:{base:'rubble',baseTint:0x3f3a34,normalScale:1.4,roughness:0.9,relief:0.3,
       patches:[{kind:'concrete',count:72},{kind:'ash',count:30},{kind:'rubble',count:36},{kind:'mud',count:16}]},
-    encirclement:{base:'rubble',baseTint:0xaebebe,normalScale:0.7,roughness:0.92,relief:0.7,
-      patches:[{kind:'snow',count:70},{kind:'mud',count:26},{kind:'rubble',count:20}]},
+    encirclement:{base:'rubble',baseTint:0x87969a,normalScale:1.1,roughness:0.92,relief:0.7,
+      patches:[{kind:'snow',count:30},{kind:'mud',count:44},{kind:'rubble',count:30}]},
     final:{base:'burned_ground_01',baseTint:0x4a4038,normalScale:1.45,roughness:0.94,relief:0.85,
       patches:[{kind:'ash',count:40},{kind:'rubble',count:48},{kind:'mud',count:18}]},
     pavlov:{base:'rubble',baseTint:0x59534a,normalScale:1.3,roughness:0.95,relief:0.35,
@@ -435,7 +435,7 @@ export function bigVisualProfile(theme:string,quality:'low'|'medium'|'high'){
     streets:      {style:'apartment',facades:18,sandbagLines:12,mounds:18,beams:18,banners:12,wires:10,backdrop:14,heightMul:1.35,accent:0x9a3324,wallTint:0xa89074,moundTint:0xb8a48c,sandTint:0x8a7a58,capTint:0x7a6a54,bannerH:2.8},
     house:        {style:'houseblock',facades:14,sandbagLines:10,mounds:14,beams:14,banners:8, wires:6, backdrop:10,heightMul:1.15,accent:0x5c7a4a,wallTint:0xa8a07c,moundTint:0xb0a084,sandTint:0x857452,capTint:0x6e6250,bannerH:2.4},
     factory:      {style:'factoryhall',facades:18,sandbagLines:12,mounds:18,beams:20,banners:12,wires:10,backdrop:14,heightMul:1.2, accent:0xb05a2c,wallTint:0x9c7a5c,moundTint:0xa8886c,sandTint:0x7d6e50,capTint:0x4c443c,bannerH:2.8},
-    encirclement: {style:'snowwall', facades:12,sandbagLines:16,mounds:20,beams:16,banners:6, wires:5, backdrop:8, heightMul:0.62,accent:0x7fb2cc,wallTint:0xd4dcd8,moundTint:0xe2e8e6,sandTint:0xc9cfc4,capTint:0xf2f6f6,bannerH:2.0},
+    encirclement: {style:'snowvillage',facades:16,sandbagLines:16,mounds:20,beams:16,banners:8, wires:5, backdrop:12,heightMul:1.0, accent:0x2e6d8c,wallTint:0x8a6a4e,moundTint:0x9a8a74,sandTint:0x8a7a58,capTint:0xe8eef0,bannerH:2.4},
     final:        {style:'ashsummit',facades:14,sandbagLines:16,mounds:20,beams:18,banners:16,wires:8, backdrop:12,heightMul:1.0, accent:0xc01f1f,wallTint:0x8f7a64,moundTint:0x9a8a76,sandTint:0x7a6a50,capTint:0x55504a,bannerH:3.2},
     pavlov:       {style:'squareblock',facades:16,sandbagLines:12,mounds:16,beams:16,banners:10,wires:8,backdrop:12,heightMul:1.25,accent:0x2e6d4f,wallTint:0xa29478,moundTint:0xb4a48a,sandTint:0x8a7a58,capTint:0x6e6250,bannerH:2.6},
   }
@@ -568,7 +568,7 @@ export class AdaptiveController{
     return null }
   /** Oscillation damping widens the hysteresis band after reversals. */
   thresholds(){ const d=Math.min(3,this.reversals)
-    return { slow:26+d*2, fast:19-d*1.5 } } // Phase72 owner 21FPS: react sooner
+    return { slow:24+d*2, fast:18-d*1.5 } } // Phase72 owner 21FPS: react sooner
   /** Feed real frame ms; returns new level when it changes. */
   update(dtMs:number,dtSec:number):AdaptiveLevel|null{
     if(!(dtMs>0)||dtMs>1000||!(dtSec>0)) return null
@@ -598,7 +598,7 @@ export class AdaptiveController{
       this.changeTimes.push(this.elapsed)
       this.slowWindows=0; this.fastWindows=0
       this.cooldown=dir===1?2.5:6; return this.level }
-    if((this.slowWindows>=2||(this.slowWindows>=1&&this.emaMs>40))&&this.level<3) return tryChange(1) // severe lag: one window
+    if((this.slowWindows>=2||(this.slowWindows>=1&&this.emaMs>34))&&this.level<3) return tryChange(1) // severe lag: one window
     if(this.fastWindows>=5&&this.level>0) return tryChange(-1)
     return null
   }
@@ -813,8 +813,8 @@ export function phase52Profile(theme:string,quality:'low'|'medium'|'high'){
 export function phase53Profile(theme:string,quality:'low'|'medium'|'high'){
   const interior=theme==='house'
   return { fogBillboards:interior?0:quality==='low'?1:2,
-    fogOpacity:0.02, rainStreakLen:0.95, rainOpacity:0.6,
-    splashRings:interior||theme==='encirclement'?0:quality==='low'?8:18,
+    fogOpacity:0.008, rainStreakLen:0.95, rainOpacity:0.6,
+    splashRings:interior||theme==='encirclement'?0:quality==='low'?4:8,
     splashSize:0.2, lampGlows:interior?0:6, lampGlowOpacity:0.3 }
 }
 
@@ -867,7 +867,7 @@ export function phase57Profile(quality:'low'|'medium'|'high'){
   const cg=cinematicGrade('cinematic',false)
   return { tealShadow:cg.tealShadow, warmHighlight:cg.warmHighlight,
     shadowRadius:shadowProfile(quality).radius, cssFilter:quality==='high',
-    contactOpacity:0.18 }
+    contactOpacity:0.08 }
 }
 
 /** Phase58 screenshot correction: SwiftShader spawn shot showed
@@ -875,7 +875,7 @@ export function phase57Profile(quality:'low'|'medium'|'high'){
  * Toned sheen/streak/fog/glow/env, lighter puddles, closer
  * foreground framing facades so spawn view is not empty centre. */
 export function phase58Profile(quality:'low'|'medium'|'high'){
-  return { framingFacades:quality==='low'?2:4, puddleOpacity:0.35,
+  return { framingFacades:quality==='low'?2:4, puddleOpacity:0.2,
     streakOpacity:phase51Profile('streets',quality).streakOpacity,
     sheenOpacity:phase51Profile('streets',quality).sheenOpacity,
     fogOpacity:phase53Profile('streets',quality).fogOpacity }
@@ -948,7 +948,7 @@ export function phase64Profile(theme:string,quality:'low'|'medium'|'high'){
  * counts bounded, Medium-safe. Fog is documented approximation. */
 export function phase65Profile(theme:string,quality:'low'|'medium'|'high',night:boolean){
   const interior=theme==='house'
-  return { fogBanks:interior?0:quality==='low'?2:5, fogBankOpacity:night?0.1:0.05,
+  return { fogBanks:interior||!night?0:quality==='low'?2:4, fogBankOpacity:night?0.07:0,
     driftSpeed:0.35, searchlights:interior||!night?0:2,
     beamOpacity:night?0.2:0.07, embers:interior?0:quality==='low'?30:70,
     emberSize:0.07 }
@@ -972,7 +972,7 @@ export function phase66Profile(theme:string,quality:'low'|'medium'|'high'){
  * scorch discs, over-black contact discs, heavy fog banks.
  * Smaller/lower/fainter decals, softer contact, thinner fog. */
 export function phase67Profile(quality:'low'|'medium'|'high'){
-  return { scorchMaxY:3.2, scorchOpacity:0.34, scorchMaxScale:1.1,
+  return { scorchMaxY:3.2, scorchOpacity:0.14, scorchMaxScale:0.7,
     contactOpacity:phase57Profile(quality).contactOpacity,
     fogBankOpacity:phase65Profile('streets',quality,false).fogBankOpacity }
 }
@@ -1006,7 +1006,7 @@ export function phase70Profile(theme:string,quality:'low'|'medium'|'high'){
     final:'obelisk-flag',pavlov:'clock-block'}
   return { landmark:landmark[theme]??'corner-tower',
     closeBuildings:quality==='low'?4:6, buildingX:10.4,
-    splashOpacity:0.16, contactScale:0.55, shadowMap:qualityProfile(quality).shadowMap,
+    splashOpacity:0.07, contactScale:0.4, shadowMap:qualityProfile(quality).shadowMap,
     distinctGround:true, drawCalls:10 }
 }
 
@@ -1092,10 +1092,13 @@ export function hdriProfile(quality:'low'|'medium'|'high',night:boolean){
  * gives softer, sharper-edged shadows near the action. Medium
  * still updates shadow map every 2nd frame (Phase49 budget). */
 export function softShadowProfile(quality:'low'|'medium'|'high'){
-  return { type:quality==='low'?'off':'PCFSoft', radius:quality==='high'?8:7,
-    mapSize:quality==='high'?2048:quality==='medium'?768:0,
-    followPlayer:quality!=='low', snap:2, extent:quality==='medium'?40:62,
-    everyNFrames:quality==='medium'?2:1 }
+  // Phase86: Medium shadow map hid the whole decorated environment on
+  // owner PC + SwiftShader (buildings/ground vanished, 14 FPS). Shadows
+  // are High-only now; Medium keeps contact grounding + env light.
+  return { type:quality==='high'?'PCF':'off', radius:quality==='high'?3:0,
+    mapSize:quality==='high'?1536:0,
+    followPlayer:quality==='high', snap:2, extent:62,
+    everyNFrames:1, mediumShadows:false }
 }
 export function shadowSnap(v:number,snap:number){ return Math.round(v/snap)*snap }
 
@@ -1105,8 +1108,8 @@ export function shadowSnap(v:number,snap:number){ return Math.round(v/snap)*snap
  * UHD 620 Medium. Combat bursts/tracers already pooled. */
 export function particleProfile(theme:string,quality:'low'|'medium'|'high'){
   const kind=theme==='encirclement'?'snow':theme==='final'||theme==='factory'?'ash':'dust'
-  return { kind, count:quality==='low'?140:quality==='medium'?320:560,
-    size:kind==='snow'?0.09:0.07, opacity:0.5, wind:theme==='river'?-0.8:-0.45,
+  return { kind, count:quality==='low'?90:quality==='medium'?170:420,
+    size:kind==='snow'?0.09:0.07, opacity:0.35, wind:theme==='river'?-0.8:-0.45,
     drawCalls:1, softSprite:true }
 }
 
@@ -1127,8 +1130,8 @@ export function reflectionPhase81(quality:'low'|'medium'|'high'){
  * on UHD 620). Shaft count/opacity bounded, interior none. */
 export function volumetricProfile(theme:string,quality:'low'|'medium'|'high',night:boolean){
   const interior=theme==='house'
-  return { shafts:interior?0:quality==='low'?2:quality==='medium'?4:6,
-    opacity:night?0.16:0.10, rayMarched:false,
+  return { shafts:interior||!night?0:quality==='low'?2:quality==='medium'?4:6,
+    opacity:night?0.13:0, rayMarched:false,
     searchlightShafts:night&&!interior?2:0, drawCalls:interior?0:1 }
 }
 
@@ -1169,7 +1172,7 @@ export function finalGradeProfile(theme:string,quality:'low'|'medium'|'high',
     contrast:mode==='neutral'?1:Math.min(1.12,g.contrast),
     warmth:mode==='neutral'?0:g.warmth, brightness:g.brightness,
     vignette:quality==='low'?0.12:0.2, aces:true,
-    filter:quality!=='low'&&mode!=='neutral' }
+    filter:quality==='high'&&mode!=='neutral' }
 }
 export function finalGradeFilter(theme:string,quality:'low'|'medium'|'high',
   night:boolean,mode:'neutral'|'cinematic'|undefined){
@@ -1178,3 +1181,25 @@ export function finalGradeFilter(theme:string,quality:'low'|'medium'|'high',
   return `saturate(${p.saturation.toFixed(2)}) contrast(${p.contrast.toFixed(2)}) sepia(${(p.warmth*0.55).toFixed(2)}) brightness(${p.brightness.toFixed(2)})`
 }
 export const GRAPHICS_LIST_PHASES=[74,75,76,77,78,79,80,81,82,83,84,85]
+
+/** Phase86 owner restore ("give me back"): old decorated city
+ * spawn view returned, harmful Phase74-85 side effects tamed.
+ * Dense buildings both sides close to spawn + tank/crates in
+ * first view for every outdoor mission; encirclement becomes a
+ * dark snow village (trench/dugouts/izba), not empty white.
+ * Daytime light shafts, fog-bank discs, big contact/scorch discs
+ * and Medium CSS filter removed (look + FPS). Safe graphics
+ * kept: bevel, normal/roughness/AO maps, PMREM HDRI, soft
+ * shadows, particles, reflections, night volumetrics, ADS DOF,
+ * motion blur, lighting color grade. */
+export function phase86Profile(theme:string,quality:'low'|'medium'|'high',night:boolean){
+  const interior=theme==='house', snow=theme==='encirclement'
+  return { spawnBuildings:interior?0:quality==='low'?8:12,
+    buildingX:8.6, buildingInnerFace:6.3,
+    village:snow, tank:!interior, crateStacks:interior?0:6,
+    sandbagLines:interior?0:4, banners:interior?0:6,
+    daytimeShafts:0, daytimeFogBanks:0,
+    contactOpacity:0.1, scorchOpacity:0.14,
+    cssFilterMedium:false, shafts:night&&!interior?4:0,
+    drawCalls:0 }
+}

@@ -1,4 +1,4 @@
-export const BUILD_TAG='phase85-color-grading'
+export const BUILD_TAG='phase86-restore-city'
 export interface WeaponDef { id:string; name:string; damage:number; fireInterval:number; mag:number; reserve:number; reloadTime:number; auto:boolean; spread:number; adsFov:number }
 export const WEAPONS: WeaponDef[] = [
   { id:'mosin', name:'Mosin-Nagant', damage:80, fireInterval:1.15, mag:5, reserve:40, reloadTime:2.6, auto:false, spread:0.0015, adsFov:38 },
