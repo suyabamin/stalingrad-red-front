@@ -1098,3 +1098,14 @@ export function softShadowProfile(quality:'low'|'medium'|'high'){
     everyNFrames:quality==='medium'?2:1 }
 }
 export function shadowSnap(v:number,snap:number){ return Math.round(v/snap)*snap }
+
+/** Phase80 particles (owner list #7): unified ambient particle
+ * layer — drifting dust/ash/snow motes with soft round sprite,
+ * wind drift + wrap, one Points draw call, counts bounded for
+ * UHD 620 Medium. Combat bursts/tracers already pooled. */
+export function particleProfile(theme:string,quality:'low'|'medium'|'high'){
+  const kind=theme==='encirclement'?'snow':theme==='final'||theme==='factory'?'ash':'dust'
+  return { kind, count:quality==='low'?140:quality==='medium'?320:560,
+    size:kind==='snow'?0.09:0.07, opacity:0.5, wind:theme==='river'?-0.8:-0.45,
+    drawCalls:1, softSprite:true }
+}
