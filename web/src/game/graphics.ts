@@ -1065,3 +1065,12 @@ export function roughnessMapProfile(quality:'low'|'medium'|'high'){
   return { size:quality==='low'?128:256, min:0.45, max:1.0,
     plainMaterials:true, texturedMaterials:true, extraTextures:1 }
 }
+
+/** Phase77 ambient occlusion (owner list #4): baked-style AO —
+ * procedural cavity/edge darkening aoMap on plain+textured
+ * materials plus corner AO strips at building bases. Not SSAO
+ * (screen-space pass too costly on UHD 620 Medium); documented. */
+export function aoProfile(quality:'low'|'medium'|'high'){
+  return { size:quality==='low'?128:256, intensity:quality==='low'?0.55:0.85,
+    cornerStrips:quality!=='low', ssao:false, extraTextures:1 }
+}

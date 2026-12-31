@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, normalMapProfile, roughnessMapProfile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, normalMapProfile, roughnessMapProfile, aoProfile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -122,7 +122,7 @@ export class Game {
     for(const t of this.timers) window.clearTimeout(t); this.timers.clear()
     this.renderer.domElement.removeEventListener('contextmenu',this.onCtx)
     for(const m of this.texCache.values()){ m.map?.dispose(); m.normalMap?.dispose() } this.texCache.clear()
-    for(const m of this.matCache.values()) m.dispose(); this.matCache.clear(); this.grungeTex?.dispose(); this.normalTex?.dispose(); this.roughTex?.dispose(); this.contactTex?.dispose()
+    for(const m of this.matCache.values()) m.dispose(); this.matCache.clear(); this.grungeTex?.dispose(); this.normalTex?.dispose(); this.roughTex?.dispose(); this.aoTex?.dispose(); this.contactTex?.dispose()
     removeEventListener('keydown',this.onKeyDown); removeEventListener('keyup',this.onKeyUp)
     removeEventListener('mousemove',this.onMouseMove); removeEventListener('resize',this.onResize)
     removeEventListener('mouseup',this.onMouseUp); document.removeEventListener('pointerlockchange',this.onLockChange)
@@ -135,7 +135,7 @@ export class Game {
     this.envRT?.dispose(); this.scene.environment=null; this.physics?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove() }
 
   // ---------- world building (original procedural geometry) ----------
-  private bevelCount=0; private normalTex?:THREE.CanvasTexture; private roughTex?:THREE.CanvasTexture; private matCache=new Map<string,THREE.MeshStandardMaterial>(); private grungeTex?:THREE.CanvasTexture
+  private bevelCount=0; private normalTex?:THREE.CanvasTexture; private roughTex?:THREE.CanvasTexture; private aoTex?:THREE.CanvasTexture; private matCache=new Map<string,THREE.MeshStandardMaterial>(); private grungeTex?:THREE.CanvasTexture
   // Phase24: shared procedural grunge (original, generated) multiplied
   // into plain materials so flat colour boxes read as worn surfaces.
   private grunge(){ if(this.grungeTex) return this.grungeTex
@@ -185,9 +185,22 @@ export class Game {
     t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter
     t.anisotropy=anisotropyFor(this.settings.quality,this.renderer.capabilities.getMaxAnisotropy())
     this.roughTex=t; return t }
+  // Phase77: procedural cavity AO map (dark crevices, bright flats)
+  private proceduralAO(){ if(this.aoTex) return this.aoTex
+    const prof=aoProfile(this.settings.quality), N=prof.size
+    const c=document.createElement('canvas'); c.width=c.height=N
+    const g=c.getContext('2d')!; g.fillStyle='#ffffff'; g.fillRect(0,0,N,N)
+    let seed=24680; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647 }
+    for(let i=0;i<1400;i++){ const v=70+Math.floor(rnd()*110)
+      const rg=g.createRadialGradient(rnd()*N,rnd()*N,0,rnd()*N,rnd()*N,4+rnd()*20)
+      rg.addColorStop(0,`rgba(${v},${v},${v},0.5)`); rg.addColorStop(1,'rgba(255,255,255,0)')
+      g.fillStyle=rg; g.fillRect(0,0,N,N) }
+    const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(3,3)
+    t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter
+    this.aoTex=t; return t }
   private mat(color:number,rough=0.95){ const key=`${color}|${rough}`; const hit=this.matCache.get(key); if(hit) return hit
     const mp=materialProfile(rough) // Phase30 material response + shared bump
-    const m=new THREE.MeshStandardMaterial({color,map:this.grunge(),normalMap:this.proceduralNormal(),normalScale:new THREE.Vector2(0.9,0.9),bumpMap:this.grunge(),bumpScale:mp.bumpScale*0.4,roughness:rough,roughnessMap:this.proceduralRoughness(),metalness:mp.metalness,envMapIntensity:mp.envMapIntensity})
+    const m=new THREE.MeshStandardMaterial({color,map:this.grunge(),normalMap:this.proceduralNormal(),normalScale:new THREE.Vector2(0.9,0.9),bumpMap:this.grunge(),bumpScale:mp.bumpScale*0.4,roughness:rough,roughnessMap:this.proceduralRoughness(),aoMap:this.proceduralAO(),aoMapIntensity:aoProfile(this.settings.quality).intensity,metalness:mp.metalness,envMapIntensity:mp.envMapIntensity})
     this.matCache.set(key,m); return m }
   // Poly Haven CC0 textures (512px derivatives in public/assets/textures)
   private texMat(name:string,rx=2,ry=2,tint=0xffffff,normalScale=1.05,roughness=0.94){
@@ -195,7 +208,7 @@ export class Game {
     const load=(suffix:string,srgb:boolean)=>{ const t=new THREE.TextureLoader().load(`assets/textures/${name}_${suffix}_512.jpg`)
       t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter; t.anisotropy=anisotropyFor(this.settings.quality,this.renderer.capabilities.getMaxAnisotropy())
       if(srgb) t.colorSpace=THREE.SRGBColorSpace; return t }
-    const m=new THREE.MeshStandardMaterial({map:load('diff',true),normalMap:load('nor_gl',false),normalScale:new THREE.Vector2(normalScale,normalScale),color:tint,roughness,roughnessMap:this.proceduralRoughness(),metalness:0.0,envMapIntensity:materialProfile(roughness).envMapIntensity})
+    const m=new THREE.MeshStandardMaterial({map:load('diff',true),normalMap:load('nor_gl',false),normalScale:new THREE.Vector2(normalScale,normalScale),color:tint,roughness,roughnessMap:this.proceduralRoughness(),aoMap:this.proceduralAO(),aoMapIntensity:aoProfile(this.settings.quality).intensity,metalness:0.0,envMapIntensity:materialProfile(roughness).envMapIntensity})
     this.texCache.set(key,m); return m }
   private box(x:number,y:number,z:number,w:number,h:number,d:number,color:number,collide=true,ry=0,matOverride?:THREE.Material){
     if(color===0x8a7a58&&ry===0&&!matOverride&&w>=2.6&&h>=0.9&&h<=1.25&&d>=0.9&&d<=1.7)
