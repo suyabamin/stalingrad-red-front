@@ -1056,3 +1056,12 @@ export function normalMapProfile(quality:'low'|'medium'|'high'){
   return { size:quality==='low'?128:256, strength:quality==='low'?0.55:0.9,
     plainMaterials:true, texturedMaterials:'polyhaven-nor_gl', extraTextures:1 }
 }
+
+/** Phase76 roughness map (owner list #3): procedural roughness
+ * variation (worn shiny patches vs matte grime) multiplied into
+ * material roughness, so sun/env highlights break up instead of
+ * one uniform value per surface. One shared 256px texture. */
+export function roughnessMapProfile(quality:'low'|'medium'|'high'){
+  return { size:quality==='low'?128:256, min:0.45, max:1.0,
+    plainMaterials:true, texturedMaterials:true, extraTextures:1 }
+}
