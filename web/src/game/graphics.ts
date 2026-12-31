@@ -1143,3 +1143,16 @@ export function dofProfile(quality:'low'|'medium'|'high'){
 export function dofOpacity(ads:boolean,quality:'low'|'medium'|'high'){
   return ads&&dofProfile(quality).enabled?1:0
 }
+
+/** Phase84 motion blur (owner list #11): camera angular-velocity
+ * driven edge blur overlay + sprint speed lines feel. Honest:
+ * not per-object velocity-buffer motion blur (too costly on
+ * UHD 620 Medium); centre stays sharp, strength capped. */
+export function motionBlurProfile(quality:'low'|'medium'|'high'){
+  return { enabled:quality!=='low', maxBlurPx:quality==='high'?6:4,
+    velocityBuffer:false, centreSharp:true }
+}
+export function motionBlurStrength(angVel:number,quality:'low'|'medium'|'high'){
+  if(!motionBlurProfile(quality).enabled) return 0
+  return Math.round(Math.min(1,Math.max(0,(angVel-1.2)/5))*100)/100
+}
