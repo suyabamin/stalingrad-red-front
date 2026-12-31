@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -135,7 +135,7 @@ export class Game {
     this.envRT?.dispose(); this.scene.environment=null; this.physics?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove() }
 
   // ---------- world building (original procedural geometry) ----------
-  private matCache=new Map<string,THREE.MeshStandardMaterial>(); private grungeTex?:THREE.CanvasTexture
+  private bevelCount=0; private matCache=new Map<string,THREE.MeshStandardMaterial>(); private grungeTex?:THREE.CanvasTexture
   // Phase24: shared procedural grunge (original, generated) multiplied
   // into plain materials so flat colour boxes read as worn surfaces.
   private grunge(){ if(this.grungeTex) return this.grungeTex
@@ -168,6 +168,17 @@ export class Game {
       const m=new THREE.Mesh(new THREE.BoxGeometry(0.01,0.01,0.01),this.mat(color)); m.visible=false; this.scene.add(m); return m } // old flat cap replaced by plank
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),matOverride??this.mat(color))
     m.position.set(x,y,z); m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true; this.scene.add(m); this.solids.push(m); this.staticBoxes.push(m)
+    { const bp=bevelProfile(this.settings.quality) // Phase74 bevel edge strips (merged, capped)
+      if(bevelEligible(w,h,d,ry,this.settings.quality)&&this.bevelCount<bp.maxBoxes){ this.bevelCount++
+        const bw=bp.width, bm=this.mat(new THREE.Color(color).lerp(new THREE.Color(0xffffff),bp.edgeLighten).getHex(),0.8)
+        const strip=(sx:number,sy:number,sz:number,sw:number,sh:number,sd:number,rz=0,rx=0)=>{
+          const t=new THREE.Mesh(new THREE.BoxGeometry(sw,sh,sd),bm)
+          t.position.set(sx,sy,sz); t.rotation.z=rz; t.rotation.x=rx; t.receiveShadow=true
+          this.scene.add(t); this.staticBoxes.push(t) }
+        for(const sx of[-1,1]) for(const sz of[-1,1]) // vertical chamfers
+          strip(x+sx*(w/2-bw*0.35),y,z+sz*(d/2-bw*0.35),bw*1.5,h*0.98,bw*1.5,0,0)
+        for(const sz of[-1,1]) strip(x,y+h/2-bw*0.35,z+sz*(d/2-bw*0.35),w*0.98,bw*1.5,bw*1.5) // top front/back
+        for(const sx of[-1,1]) strip(x+sx*(w/2-bw*0.35),y+h/2-bw*0.35,z,bw*1.5,bw*1.5,d*0.98) } }
     if(phase50Profile(this.settings.quality).facadeTrim&&facadeTrimFor(w,h,d,ry)){ // Phase50 plinth/cornice/pilasters break flat silhouette, merged static, no collider change
       const dark=this.mat(0x4a4038,0.98), trim=(tx:number,ty:number,tz:number,tw:number,th:number,td:number)=>{ const t=new THREE.Mesh(new THREE.BoxGeometry(tw,th,td),dark); t.position.set(tx,ty,tz); t.receiveShadow=true; t.castShadow=true; this.scene.add(t); this.staticBoxes.push(t); return t }
       trim(x,y-h/2+0.45,z,w+0.24,0.9,d+0.24); trim(x,y+h/2-0.28,z,w+0.3,0.55,d+0.3)

@@ -1033,3 +1033,17 @@ export function phase72Profile(theme:string,quality:'low'|'medium'|'high'){
     landmark:phase70Profile(theme,quality).landmark,
     adaptiveSevereMs:40, adaptiveSlowMs:26 }
 }
+
+/** Phase74 bevel (owner list #1): chamfered edge strips on solid
+ * boxes so corners catch a highlight line instead of razor-sharp
+ * CG edges. Strips are static-merged; count capped per mission,
+ * Low gets wider-but-fewer bevels. No collider change. */
+export function bevelProfile(quality:'low'|'medium'|'high'){
+  return { enabled:true, width:quality==='low'?0.09:0.07,
+    maxBoxes:quality==='low'?60:quality==='medium'?140:220,
+    minDim:0.45, edgeLighten:0.32, drawCalls:0 }
+}
+export function bevelEligible(w:number,h:number,d:number,ry:number,quality:'low'|'medium'|'high'){
+  const p=bevelProfile(quality)
+  return ry===0&&w>=p.minDim&&h>=p.minDim&&d>=p.minDim
+}
