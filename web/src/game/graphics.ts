@@ -1120,3 +1120,14 @@ export function reflectionPhase81(quality:'low'|'medium'|'high'){
     puddleEnv:quality==='high'?2.6:quality==='medium'?2.4:1.6,
     streakOpacity:quality==='low'?0.12:0.22 }
 }
+
+/** Phase82 volumetric light (owner list #9): additive light-shaft
+ * cones from sun gaps / searchlights + layered height fog.
+ * Honest approximation — not ray-marched volumetrics (too costly
+ * on UHD 620). Shaft count/opacity bounded, interior none. */
+export function volumetricProfile(theme:string,quality:'low'|'medium'|'high',night:boolean){
+  const interior=theme==='house'
+  return { shafts:interior?0:quality==='low'?2:quality==='medium'?4:6,
+    opacity:night?0.16:0.10, rayMarched:false,
+    searchlightShafts:night&&!interior?2:0, drawCalls:interior?0:1 }
+}

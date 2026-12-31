@@ -11,7 +11,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, normalMapProfile, roughnessMapProfile, aoProfile, hdriProfile, softShadowProfile, shadowSnap, particleProfile, reflectionPhase81, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, normalMapProfile, roughnessMapProfile, aoProfile, hdriProfile, softShadowProfile, shadowSnap, particleProfile, reflectionPhase81, volumetricProfile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -318,7 +318,7 @@ export class Game {
     if(rim.intensity>0){ const rl=new THREE.DirectionalLight(rim.color,rim.intensity)
       rl.position.set(-look.sunPos[0]*0.8,26,-120); rl.target.position.set(0,2,-40)
       this.scene.add(rl); this.scene.add(rl.target) }
-    this.setupEnvironment(look); this.addHeightFog(rnd,look); this.addWeather(rnd); this.addAmbientParticles(rnd); this.addSkyDetail(rnd,look.clouds); this.addDetailScatter(rnd)
+    this.setupEnvironment(look); this.addHeightFog(rnd,look); this.addWeather(rnd); this.addAmbientParticles(rnd); this.addVolumetricShafts(rnd); this.addSkyDetail(rnd,look.clouds); this.addDetailScatter(rnd)
     // Phase25: ground surface recipe per theme + gentle relief
     // undulation outside the play corridor (flat where gameplay is,
     // so colliders/props never float) for terrain depth at low angle.
@@ -1214,6 +1214,29 @@ export class Game {
       map:new THREE.CanvasTexture(c),transparent:true,opacity:prof.opacity,depthWrite:false,sizeAttenuation:true}))
     this.ambientPts.frustumCulled=false; this.scene.add(this.ambientPts)
     console.log('PHASE80_PARTICLES',JSON.stringify(prof)) }
+  // Phase82 volumetric light shafts (additive cones, approximation)
+  private addVolumetricShafts(rnd:()=>number){
+    const prof=volumetricProfile(this.mission.theme,this.settings.quality,this.night)
+    if(!prof.shafts) return
+    const look=lookForMode(this.mission.theme,this.night)
+    const c=document.createElement('canvas'); c.width=16; c.height=128
+    const g=c.getContext('2d')!, grad=g.createLinearGradient(0,0,0,128)
+    grad.addColorStop(0,'rgba(255,255,255,0.9)'); grad.addColorStop(1,'rgba(255,255,255,0)')
+    g.fillStyle=grad; g.fillRect(0,0,16,128)
+    const tex=new THREE.CanvasTexture(c)
+    const geo=new THREE.ConeGeometry(3.2,26,12,1,true)
+    const mat=new THREE.MeshBasicMaterial({map:tex,color:this.night?0xbfd4ee:look.sun,
+      transparent:true,opacity:prof.opacity,depthWrite:false,side:THREE.DoubleSide,
+      blending:THREE.AdditiveBlending,fog:false})
+    const im=new THREE.InstancedMesh(geo,mat,prof.shafts)
+    const m4=new THREE.Matrix4(), e=new THREE.Euler(), qt=new THREE.Quaternion(), pv=new THREE.Vector3(), sc=new THREE.Vector3(1,1,1)
+    const tilt=Math.atan2(Math.hypot(look.sunPos[0],look.sunPos[2]),look.sunPos[1])*0.55
+    for(let i=0;i<prof.shafts;i++){
+      pv.set((i%2?1:-1)*(5+rnd()*5),11,-14-i*16-rnd()*6)
+      e.set(tilt*(look.sunPos[2]>0?-1:1)*0.4,0,tilt*(look.sunPos[0]>0?1:-1)); qt.setFromEuler(e)
+      sc.set(0.8+rnd()*0.7,1,0.8+rnd()*0.7); m4.compose(pv,qt,sc); im.setMatrixAt(i,m4) }
+    im.instanceMatrix.needsUpdate=true; im.renderOrder=6; this.scene.add(im)
+    console.log('PHASE82_VOLUMETRIC',JSON.stringify(prof)) }
   // Phase45: apply adaptive level at runtime (no realloc).
   private applyAdaptive(level:AdaptiveLevel){
     const ap=adaptiveProfile(this.settings.quality,level)
