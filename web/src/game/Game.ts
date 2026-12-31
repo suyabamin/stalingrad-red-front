@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, normalMapProfile, roughnessMapProfile, aoProfile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, normalMapProfile, roughnessMapProfile, aoProfile, hdriProfile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -1136,7 +1136,7 @@ export class Game {
   // (sky/horizon/ground + sun blob) -> PMREM. No external HDRI
   // file, no licence risk, resolution/intensity quality-scaled.
   private setupEnvironment(look:ReturnType<typeof lookForMode>){
-    const ep=envProfile(this.settings.quality,this.night)
+    const ep=hdriProfile(this.settings.quality,this.night) // Phase78 richer PMREM env
     const c=document.createElement('canvas'); c.width=ep.resolution; c.height=ep.resolution/2
     const g=c.getContext('2d')!; const hex=(n:number)=>'#'+n.toString(16).padStart(6,'0')
     const grad=g.createLinearGradient(0,0,0,c.height)
@@ -1149,10 +1149,16 @@ export class Game {
       for(let x=0;x<c.width;){ const bw=8+sr()*26, bh=c.height*(0.08+sr()*0.2)
         g.fillStyle=sr()<0.5?'rgba(52,46,42,0.85)':'rgba(74,60,50,0.8)'
         g.fillRect(x,c.height*0.58-bh,bw,bh); x+=bw+2 }
-      g.fillStyle='rgba(255,170,100,0.20)'; g.fillRect(0,c.height*0.58,c.width,c.height*0.1) }
+      g.fillStyle='rgba(255,170,100,0.20)'; g.fillRect(0,c.height*0.58,c.width,c.height*0.1)
+      if(ep.clouds) for(let i=0;i<46;i++){ const cx=sr()*c.width, cy=sr()*c.height*0.34
+        g.fillStyle=`rgba(255,255,255,${0.10+sr()*0.20})`
+        g.beginPath(); g.ellipse(cx,cy,18+sr()*52,4+sr()*8,0,0,7); g.fill() }
+      if(ep.litWindows) for(let i=0;i<260;i++){ const wx=sr()*c.width, wy=c.height*(0.40+sr()*0.17)
+        g.fillStyle=sr()<0.7?'rgba(255,196,110,0.95)':'rgba(190,220,240,0.9)'
+        g.fillRect(wx,wy,2,3) } }
     const sunX=c.width*(0.5+look.sunPos[0]/160), sunY=c.height*(0.5-look.sunPos[1]/160)
     const rg=g.createRadialGradient(sunX,sunY,2,sunX,sunY,c.width*0.16)
-    rg.addColorStop(0,hex(look.sun)); rg.addColorStop(1,'rgba(255,240,208,0)')
+    rg.addColorStop(0,'#ffffff'); rg.addColorStop(0.08,hex(look.sun)); rg.addColorStop(0.35,'rgba(255,240,208,0.45)'); rg.addColorStop(1,'rgba(255,240,208,0)')
     g.fillStyle=rg; g.fillRect(0,0,c.width,c.height)
     const tex=new THREE.CanvasTexture(c); tex.mapping=THREE.EquirectangularReflectionMapping; tex.colorSpace=THREE.SRGBColorSpace
     const pmrem=new THREE.PMREMGenerator(this.renderer)

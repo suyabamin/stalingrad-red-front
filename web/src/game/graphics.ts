@@ -1074,3 +1074,14 @@ export function aoProfile(quality:'low'|'medium'|'high'){
   return { size:quality==='low'?128:256, intensity:quality==='low'?0.55:0.85,
     cornerStrips:quality!=='low', ssao:false, extraTextures:1 }
 }
+
+/** Phase78 HDRI (owner list #5): richer procedural equirect
+ * environment -> PMREM (sky gradient, sun disc+halo, cloud bands,
+ * city skyline, warm lit windows, ground bounce). Honest: this is
+ * a generated PMREM environment, NOT an external .hdr file. */
+export function hdriProfile(quality:'low'|'medium'|'high',night:boolean){
+  return { resolution:quality==='low'?256:quality==='medium'?512:1024,
+    intensity:night?0.55:quality==='low'?0.55:0.85,
+    sunDisc:true, clouds:quality!=='low', litWindows:true,
+    externalHdrFile:false, pmrem:true }
+}
