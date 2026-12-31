@@ -1109,3 +1109,14 @@ export function particleProfile(theme:string,quality:'low'|'medium'|'high'){
     size:kind==='snow'?0.09:0.07, opacity:0.5, wind:theme==='river'?-0.8:-0.45,
     drawCalls:1, softSprite:true }
 }
+
+/** Phase81 reflections (owner list #8): true planar Reflector
+ * puddle strip on High (second render pass, 512px); Medium keeps
+ * env-mapped puddles + streaks (Phase51) with stronger fresnel-
+ * look env intensity — planar pass too costly on UHD 620. */
+export function reflectionPhase81(quality:'low'|'medium'|'high'){
+  return { planar:quality==='high', planarRes:quality==='high'?512:0,
+    mode:quality==='high'?'planar-reflector':'env-fallback',
+    puddleEnv:quality==='high'?2.6:quality==='medium'?2.4:1.6,
+    streakOpacity:quality==='low'?0.12:0.22 }
+}
