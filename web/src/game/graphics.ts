@@ -1131,3 +1131,15 @@ export function volumetricProfile(theme:string,quality:'low'|'medium'|'high',nig
     opacity:night?0.16:0.10, rayMarched:false,
     searchlightShafts:night&&!interior?2:0, drawCalls:interior?0:1 }
 }
+
+/** Phase83 depth of field (owner list #10): ADS focus effect —
+ * edge-blur overlay (backdrop-filter, radial mask) + slight FOV
+ * tightening while aiming; centre stays sharp. Honest: not a
+ * BokehPass depth-buffer blur (too costly on UHD 620 Medium). */
+export function dofProfile(quality:'low'|'medium'|'high'){
+  return { enabled:quality!=='low', blurPx:quality==='high'?5:3,
+    focusRadius:42, adsOnly:true, bokehPass:false }
+}
+export function dofOpacity(ads:boolean,quality:'low'|'medium'|'high'){
+  return ads&&dofProfile(quality).enabled?1:0
+}

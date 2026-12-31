@@ -11,7 +11,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, normalMapProfile, roughnessMapProfile, aoProfile, hdriProfile, softShadowProfile, shadowSnap, particleProfile, reflectionPhase81, volumetricProfile, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, normalMapProfile, roughnessMapProfile, aoProfile, hdriProfile, softShadowProfile, shadowSnap, particleProfile, reflectionPhase81, volumetricProfile, dofProfile, dofOpacity, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -43,7 +43,7 @@ export class Game {
   private aaGunState:AAGun={state:'idle',ammo:AA_MAG,heat:0}; private aaReloadT=0; private leadMarker?:THREE.Mesh; private aaSeat=new THREE.Vector3()
   private staticBoxes: THREE.Mesh[]=[]; private marker!: THREE.Group; private paused=false; private templates=new Map<string,THREE.Group>(); private wreckGroup?:THREE.Group; private texCache=new Map<string,THREE.MeshStandardMaterial>(); private finished=false; private recoil=0
   private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchStart=performance.now(); private benchLoadMs=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
-  private splashRings?:THREE.InstancedMesh; private fogBanks:THREE.Sprite[]=[]; private emberPts?:THREE.Points; private snowPts?:THREE.Points; private dustPts?:THREE.Points; private ambientPts?:THREE.Points; private rainLines?:THREE.LineSegments; private splashPts?:THREE.Points; private fogLayers:THREE.Mesh[]=[]; private envRT?:THREE.WebGLRenderTarget; private weatherT=0; private weatherCache?:ReturnType<typeof weatherProfile>; private fogT=0; private adaptive=new AdaptiveController(); private sunLight?:THREE.DirectionalLight; private envBaseIntensity=0.65
+  private splashRings?:THREE.InstancedMesh; private fogBanks:THREE.Sprite[]=[]; private emberPts?:THREE.Points; private snowPts?:THREE.Points; private dustPts?:THREE.Points; private ambientPts?:THREE.Points; private dofEl?:HTMLDivElement; private rainLines?:THREE.LineSegments; private splashPts?:THREE.Points; private fogLayers:THREE.Mesh[]=[]; private envRT?:THREE.WebGLRenderTarget; private weatherT=0; private weatherCache?:ReturnType<typeof weatherProfile>; private fogT=0; private adaptive=new AdaptiveController(); private sunLight?:THREE.DirectionalLight; private envBaseIntensity=0.65
   // Phase 18 combat overhaul state
   private allies:{group:THREE.Group;name:string;hp:number;shootCd:number;side:number;walkPhase:number;rifle:THREE.Group}[]=[]
   private squadHold=false
@@ -89,6 +89,11 @@ export class Game {
     this.renderer.shadowMap.type=THREE.PCFSoftShadowMap
     this.renderer.outputColorSpace=THREE.SRGBColorSpace; this.renderer.toneMapping=THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure=lookForMode(MISSIONS[missionId-1].theme,this.night).exposure // Phase22 per-mission exposure
     container.appendChild(this.renderer.domElement)
+    { const dp=dofProfile(settings.quality) // Phase83 ADS depth-of-field edge blur
+      if(dp.enabled){ const el=document.createElement('div')
+        el.style.cssText=`position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .18s;backdrop-filter:blur(${dp.blurPx}px);-webkit-backdrop-filter:blur(${dp.blurPx}px);-webkit-mask-image:radial-gradient(circle at 50% 50%,transparent ${dp.focusRadius}%,black 78%);mask-image:radial-gradient(circle at 50% 50%,transparent ${dp.focusRadius}%,black 78%)`
+        container.style.position=container.style.position||'relative'
+        container.appendChild(el); this.dofEl=el } }
     if(settings.quality==='high'&&settings.grade!=='neutral') this.renderer.domElement.style.filter=gradeFilter(MISSIONS[missionId-1].theme,this.night,settings.quality) // Phase42/43 CSS grade high only (UHD 620), configurable
     this.camera=new THREE.PerspectiveCamera(settings.fov??75,innerWidth/innerHeight,0.08,400)
     this.audio.setVolume(settings.volume)
@@ -119,7 +124,7 @@ export class Game {
   setPaused(p:boolean){ this.paused=p; if(p){ this.mouseDown=false; document.exitPointerLock() } else { this.clock.getDelta(); this.renderer.domElement.requestPointerLock() } }
   dispose(){ if(this.disposed) return; this.disposed=true; cancelAnimationFrame(this.raf)
     if(document.pointerLockElement===this.renderer.domElement) document.exitPointerLock()
-    this.audio.dispose(); this.keys.clear(); this.mouseDown=false; this.ads=false; this.inAA=false
+    this.dofEl?.remove(); this.audio.dispose(); this.keys.clear(); this.mouseDown=false; this.ads=false; this.inAA=false
     for(const t of this.timers) window.clearTimeout(t); this.timers.clear()
     this.renderer.domElement.removeEventListener('contextmenu',this.onCtx)
     for(const m of this.texCache.values()){ m.map?.dispose(); m.normalMap?.dispose() } this.texCache.clear()
@@ -3389,6 +3394,7 @@ export class Game {
         checkpoint:checkpointLabel(Math.min(this.objectiveIdx,this.mission.objectives.length-1),this.mission.objectives.length),
         difficulty:DIFFICULTIES[this.difficulty].label }) }
     }
+    if(this.dofEl) this.dofEl.style.opacity=String(dofOpacity(this.ads,this.settings.quality)) // Phase83
     { const ssp=softShadowProfile(this.settings.quality) // Phase79 shadow camera follows player, snapped
       if(ssp.followPlayer&&this.sunLight){ const look=lookForMode(this.mission.theme,this.night)
         const tx=shadowSnap(this.pos.x,ssp.snap), tz=shadowSnap(this.pos.z,ssp.snap)
