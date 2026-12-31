@@ -1085,3 +1085,16 @@ export function hdriProfile(quality:'low'|'medium'|'high',night:boolean){
     sunDisc:true, clouds:quality!=='low', litWindows:true,
     externalHdrFile:false, pmrem:true }
 }
+
+/** Phase79 soft shadows (owner list #6): PCFSoft with larger
+ * radius, shadow camera follows the player (snapped to 2m grid
+ * to avoid swimming) with tighter extent so the same 768 map
+ * gives softer, sharper-edged shadows near the action. Medium
+ * still updates shadow map every 2nd frame (Phase49 budget). */
+export function softShadowProfile(quality:'low'|'medium'|'high'){
+  return { type:quality==='low'?'off':'PCFSoft', radius:quality==='high'?8:7,
+    mapSize:quality==='high'?2048:quality==='medium'?768:0,
+    followPlayer:quality!=='low', snap:2, extent:quality==='medium'?40:62,
+    everyNFrames:quality==='medium'?2:1 }
+}
+export function shadowSnap(v:number,snap:number){ return Math.round(v/snap)*snap }
