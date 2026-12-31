@@ -1047,3 +1047,12 @@ export function bevelEligible(w:number,h:number,d:number,ry:number,quality:'low'
   const p=bevelProfile(quality)
   return ry===0&&w>=p.minDim&&h>=p.minDim&&d>=p.minDim
 }
+
+/** Phase75 normal map (owner list #2): procedural tangent-space
+ * normal map derived (Sobel) from the shared grunge height field,
+ * applied to every plain material; textured materials already
+ * carry Poly Haven nor_gl maps. One shared 256px texture. */
+export function normalMapProfile(quality:'low'|'medium'|'high'){
+  return { size:quality==='low'?128:256, strength:quality==='low'?0.55:0.9,
+    plainMaterials:true, texturedMaterials:'polyhaven-nor_gl', extraTextures:1 }
+}

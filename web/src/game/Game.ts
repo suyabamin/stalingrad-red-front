@@ -10,7 +10,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, type AdaptiveLevel, type DressKind } from './graphics'
+import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, normalMapProfile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
@@ -122,7 +122,7 @@ export class Game {
     for(const t of this.timers) window.clearTimeout(t); this.timers.clear()
     this.renderer.domElement.removeEventListener('contextmenu',this.onCtx)
     for(const m of this.texCache.values()){ m.map?.dispose(); m.normalMap?.dispose() } this.texCache.clear()
-    for(const m of this.matCache.values()) m.dispose(); this.matCache.clear(); this.grungeTex?.dispose(); this.contactTex?.dispose()
+    for(const m of this.matCache.values()) m.dispose(); this.matCache.clear(); this.grungeTex?.dispose(); this.normalTex?.dispose(); this.contactTex?.dispose()
     removeEventListener('keydown',this.onKeyDown); removeEventListener('keyup',this.onKeyUp)
     removeEventListener('mousemove',this.onMouseMove); removeEventListener('resize',this.onResize)
     removeEventListener('mouseup',this.onMouseUp); document.removeEventListener('pointerlockchange',this.onLockChange)
@@ -135,7 +135,7 @@ export class Game {
     this.envRT?.dispose(); this.scene.environment=null; this.physics?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove() }
 
   // ---------- world building (original procedural geometry) ----------
-  private bevelCount=0; private matCache=new Map<string,THREE.MeshStandardMaterial>(); private grungeTex?:THREE.CanvasTexture
+  private bevelCount=0; private normalTex?:THREE.CanvasTexture; private matCache=new Map<string,THREE.MeshStandardMaterial>(); private grungeTex?:THREE.CanvasTexture
   // Phase24: shared procedural grunge (original, generated) multiplied
   // into plain materials so flat colour boxes read as worn surfaces.
   private grunge(){ if(this.grungeTex) return this.grungeTex
@@ -149,9 +149,29 @@ export class Game {
     const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(3,3); t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter
     t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=anisotropyFor(this.settings.quality,this.renderer.capabilities.getMaxAnisotropy())
     this.grungeTex=t; return t }
+  // Phase75: Sobel normal map from a procedural height field
+  private proceduralNormal(){ if(this.normalTex) return this.normalTex
+    const prof=normalMapProfile(this.settings.quality), N=prof.size
+    const h=new Float32Array(N*N); let seed=987654; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647 }
+    for(let i=0;i<2600;i++){ const cx=rnd()*N,cy=rnd()*N,r=2+rnd()*14,amp=(rnd()-0.35)*1.6
+      for(let y=Math.max(0,cy-r|0);y<Math.min(N,cy+r);y++) for(let x=Math.max(0,cx-r|0);x<Math.min(N,cx+r);x++){
+        const dx=x-cx,dy=y-cy,d2=(dx*dx+dy*dy)/(r*r); if(d2<1) h[y*N+x]+=amp*(1-d2) } }
+    const c=document.createElement('canvas'); c.width=c.height=N
+    const g=c.getContext('2d')!, img=g.createImageData(N,N)
+    const at=(x:number,y:number)=>h[((y+N)%N)*N+((x+N)%N)]
+    for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+      const dx=(at(x+1,y)-at(x-1,y))*prof.strength, dy=(at(x,y+1)-at(x,y-1))*prof.strength
+      const inv=1/Math.hypot(dx,dy,1), o=(y*N+x)*4
+      img.data[o]=(-dx*inv*0.5+0.5)*255; img.data[o+1]=(dy*inv*0.5+0.5)*255
+      img.data[o+2]=(inv*0.5+0.5)*255; img.data[o+3]=255 }
+    g.putImageData(img,0,0)
+    const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(3,3)
+    t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter
+    t.anisotropy=anisotropyFor(this.settings.quality,this.renderer.capabilities.getMaxAnisotropy())
+    this.normalTex=t; return t }
   private mat(color:number,rough=0.95){ const key=`${color}|${rough}`; const hit=this.matCache.get(key); if(hit) return hit
     const mp=materialProfile(rough) // Phase30 material response + shared bump
-    const m=new THREE.MeshStandardMaterial({color,map:this.grunge(),bumpMap:this.grunge(),bumpScale:mp.bumpScale,roughness:rough,metalness:mp.metalness,envMapIntensity:mp.envMapIntensity})
+    const m=new THREE.MeshStandardMaterial({color,map:this.grunge(),normalMap:this.proceduralNormal(),normalScale:new THREE.Vector2(0.9,0.9),bumpMap:this.grunge(),bumpScale:mp.bumpScale*0.4,roughness:rough,metalness:mp.metalness,envMapIntensity:mp.envMapIntensity})
     this.matCache.set(key,m); return m }
   // Poly Haven CC0 textures (512px derivatives in public/assets/textures)
   private texMat(name:string,rx=2,ry=2,tint=0xffffff,normalScale=1.05,roughness=0.94){
