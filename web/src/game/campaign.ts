@@ -12,7 +12,7 @@ export interface SaveState { unlocked: number; campaignDone: boolean; settings: 
  * Save progression/completion tracking is unchanged underneath. */
 export const ALL_MISSIONS_UNLOCKED_FOR_TESTING = true
 export const isMissionPlayable = (missionId: number, unlocked: number): boolean =>
-  ALL_MISSIONS_UNLOCKED_FOR_TESTING || missionId === 7 || missionId <= unlocked
+  ALL_MISSIONS_UNLOCKED_FOR_TESTING || missionId === 7 || missionId === 8 || missionId <= unlocked
 
 export const SAVE_KEY = 'srf-web-save'
 export const LEGACY_DONE_KEY = 'srf-web-campaign-done'

@@ -43,7 +43,7 @@ const E = (kind: EncounterKind, label: string, alertRange: number,
   initialState: 'patrol'|'combat', spread: number, coverBias: number): EncounterDef =>
   ({ kind, label, alertRange, initialState, spread, coverBias })
 
-/** One distinct encounter beat per objective, per mission (7 missions). */
+/** One distinct encounter beat per objective, per mission (8 missions). */
 export const ENCOUNTERS: Record<number, EncounterDef[]> = {
   1: [E('landing','Jetty landing — exposed crossing',38,'combat',3,0.3),
       E('ambush','Crater ambush — they were waiting',46,'combat',6,0.7),
@@ -72,6 +72,10 @@ export const ENCOUNTERS: Record<number, EncounterDef[]> = {
   7: [E('crossfire','Square fountain crossfire',46,'combat',8,0.6),
       E('defense','Apartment frontage defense',44,'combat',4,0.9),
       E('final','Far barricade hold',48,'combat',5,1)],
+  8: [E('assault','Airfield guards — take the fighter',46,'combat',6,0.5),
+      E('crossfire','Enemy fighter overhead',52,'combat',7,0.6),
+      E('strongpoint','Panzer IV on the strip',48,'combat',6,0.8),
+      E('defense','Landing under fire',46,'combat',5,0.7)],
 }
 export const encounterFor = (missionId: number, objectiveIdx: number): EncounterDef => {
   const list = ENCOUNTERS[missionId] ?? ENCOUNTERS[1]

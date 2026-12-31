@@ -1,4 +1,4 @@
-export const BUILD_TAG='phase86-restore-city'
+export const BUILD_TAG='phase87-airplane-tank'
 export interface WeaponDef { id:string; name:string; damage:number; fireInterval:number; mag:number; reserve:number; reloadTime:number; auto:boolean; spread:number; adsFov:number }
 export const WEAPONS: WeaponDef[] = [
   { id:'mosin', name:'Mosin-Nagant', damage:80, fireInterval:1.15, mag:5, reserve:40, reloadTime:2.6, auto:false, spread:0.0015, adsFov:38 },
@@ -11,7 +11,7 @@ export const WEAPONS: WeaponDef[] = [
   { id:'c96', name:'Mauser C96 (captured)', damage:22, fireInterval:0.2, mag:10, reserve:60, reloadTime:2.0, auto:false, spread:0.008, adsFov:56 },
 ]
 export interface ObjectiveDef { text:string; x:number; z:number; enemies:number; y?:number }
-export interface MissionDef { id:number; title:string; briefing:string; theme:'river'|'streets'|'house'|'factory'|'encirclement'|'final'|'pavlov'; sky:number; fog:number; ground:number; objectives:ObjectiveDef[] }
+export interface MissionDef { id:number; title:string; briefing:string; theme:'river'|'streets'|'house'|'factory'|'encirclement'|'final'|'pavlov'|'airfield'; sky:number; fog:number; ground:number; objectives:ObjectiveDef[] }
 const O=(text:string,x:number,z:number,enemies:number,y=0):ObjectiveDef=>({text,x,z,enemies,y})
 export const MISSIONS: MissionDef[] = [
  { id:1,title:'Across the Volga',theme:'river',sky:0x8fb4c9,fog:0xa8bfc9,ground:0x6b6248,briefing:'DOCUMENTED context: Soviet troops and supplies crossed the Volga by boat/barge to the Stalingrad bank under fire in 1942. INSPIRED layout: landing stage, cratered bank, trench line and ruined city edge are compressed for play; NOT an exact reconstruction of any single landing site. FICTIONAL gameplay: objectives, enemy spawns and pickups are game design, not documented events.',objectives:[O('Land and secure the jetty',0,-14,2),O('Clear the cratered bank defences',-6,-34,3),O('Break the trench line above the bank',5,-54,4),O('Advance to the ruined city edge',0,-74,4)] },
@@ -21,6 +21,7 @@ export const MISSIONS: MissionDef[] = [
  { id:5,title:'Encirclement',theme:'encirclement',sky:0xaebfca,fog:0xc3c9c6,ground:0x8a8d84,briefing:'DOCUMENTED context: Operation Uranus (Nov 1942) pincers broke through the Axis flanks on the open steppe and encircled the German 6th Army at Stalingrad. INSPIRED layout: snow steppe, trench lines, anti-tank ditch, dugouts and a ruined village rally point are compressed for play; NOT an exact reconstruction of any single breakthrough sector (map reference point is an approximate north-west flank point, see /map-reference mission markers). FICTIONAL gameplay: objectives, enemy spawns and pickups are game design. Owner-uploaded 3D assets (T-34, Panzer IV, pillbox, characters) are integrated at owner instruction; licence UNKNOWN — see ASSET_MANIFEST warning before any commercial release.',objectives:[O('Cross the snow steppe to the first trench',0,-20,4),O('Break the main trench line',-6,-42,4),O('Silence the dugout strongpoint',6,-62,5),O('Reach the village rally point',0,-82,5)] },
  { id:6,title:'The Final Stand',theme:'final',sky:0xc7b299,fog:0xc2b096,ground:0x5e564a,briefing:'DOCUMENTED context: Mamayev Kurgan (Height 102.0), the dominant height over Stalingrad, changed hands repeatedly in 1942 and the encircled 6th Army surrendered in early Feb 1943. INSPIRED layout: cratered slope, sandbag rings, command bunker and summit strongpoint are compressed for play; NOT an exact reconstruction of the height (map reference point: verified Mamayev Kurgan site, see /map-reference mission markers). FICTIONAL gameplay: objectives, enemy spawns and pickups are game design. Owner-uploaded 3D assets (T-34, Panzer IV, pillbox, characters) are integrated at owner instruction; licence UNKNOWN — see ASSET_MANIFEST warning before any commercial release.',objectives:[O('Man the forward sandbag line',0,-20,4),O('Repel the assault on the slope',-6,-42,5),O('Clear the command bunker',6,-62,5),O('Hold the summit strongpoint',0,-82,6)] },
  { id:7,title:"Pavlov's House Vicinity — Vertical Slice",theme:'pavlov',sky:0x93a9b8,fog:0xa9b0a8,ground:0x5d5648,briefing:'DOCUMENTED context: a four-storey apartment block by a square near the Volga was defended in Sep–Nov 1942. INSPIRED layout: street, square and ruined blocks are compressed for play; this is NOT an exact reconstruction (modern OSM footprints carry ±75 m uncertainty). FICTIONAL gameplay: objectives, spawns and pickups are game design, not documented events.',objectives:[O('Cross the square to the fountain',0,-20,3),O('Clear the apartment-block frontage',-6,-46,4),O('Hold the far barricade',5,-70,5)] },
+ { id:8,title:'Captured Wings — Airfield',theme:'airfield',sky:0x8fb8cc,fog:0xa9bcc0,ground:0x5f5a4c,briefing:'DOCUMENTED context: captured aircraft were flown by both sides for evaluation and liaison in WWII, and Stalingrad airfields (Pitovnik, Gumrak) were lifelines of the encircled 6th Army. INSPIRED layout: a single runway strip with hangars is compressed for play; NOT an exact reconstruction of any documented airfield. FICTIONAL gameplay: taking off in the captured Bf 109, the enemy fighter, the Panzer IV target and the landing marker are game design. Uploaded Bf 109 / Panzer IV assets integrated at owner instruction; licence UNKNOWN — see ASSET_MANIFEST warning before any commercial release.',objectives:[O('Enter the captured Bf 109 (E) and take off down the runway',0,-34,2,14),O('Shoot down the enemy Bf 109 (Space / left mouse)',0,-62,2,26),O('Destroy the Panzer IV on the airfield (plane guns, AT gun or AA gun)',8,-58,2),O('Land back on the runway marker and stop',0,-6,1)] },
 ]
 export const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
 export function damageFalloff(damage:number,distance:number){ return distance<=30?damage:Math.max(damage*0.4,damage-(distance-30)*0.8) }
@@ -240,4 +241,30 @@ export const MISSION06={
   detail:{low:{rubble:80,bricks:50,wireLoops:14,smoke:2,fireLights:0},
           medium:{rubble:190,bricks:130,wireLoops:28,smoke:4,fireLights:1},
           high:{rubble:340,bricks:260,wireLoops:44,smoke:6,fireLights:2}},
+}
+
+/** Phase 87 Mission 08 airfield: flyable captured Bf 109.
+ * Objectives are flight stages (take off -> enemy plane -> tank ->
+ * land), gated by phase87.mission8Stage, not the ground marker gate. */
+export const MISSION08={
+  evidence:[
+    {item:'Captured-aircraft evaluation flights and Stalingrad airfield lifeline, 1942-43',level:'DOCUMENTED'},
+    {item:'Runway strip, hangars, flag poles, AA/AT emplacements layout',level:'INSPIRED'},
+    {item:'Player flight, enemy fighter circuit, Panzer IV target, landing marker',level:'FICTIONAL'},
+  ] as const,
+  bounds:{minX:-170,maxX:170,minZ:-230,maxZ:90},
+  spawn:{x:3.4,z:8},
+  planeSpawn:{x:0,y:1.7,z:2,yaw:0},
+  runway:{x:0,zFrom:14,zTo:-92,width:9},
+  landingMarker:{x:0,z:-6,radius:16},
+  tankSpawn:{x:8,z:-58},
+  enemySpawns:[
+    [{x:-7,z:-14},{x:7,z:-18}],
+    [{x:-8,z:-40},{x:8,z:-44}],
+    [{x:-6,z:-62},{x:5,z:-70}],
+    [{x:6,z:-26}],
+  ] as const,
+  pickups:[
+    {kind:'mosin',x:-4,z:-6,amount:20},{kind:'ppsh',x:7,z:-34,amount:105},
+  ] as const,
 }

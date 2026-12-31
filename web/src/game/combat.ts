@@ -81,7 +81,7 @@ export function aaHit(aimYaw:number,aimPitch:number,tx:number,ty:number,tz:numbe
   const dot=(aim[0]*dx+aim[1]*dy+aim[2]*dz)/d
   return { hit:dot>0.9965, dot, dist:d } // ~4.8 degree cone, flak burst
 }
-export const AIRCRAFT_MISSIONS=[1,5,6,7] as const
+export const AIRCRAFT_MISSIONS=[1,5,6,7,8] as const
 export function aircraftInMission(id:number){ return (AIRCRAFT_MISSIONS as readonly number[]).includes(id) }
 
 // ---------- Phase 19: professional combat polish (pure logic) ----------

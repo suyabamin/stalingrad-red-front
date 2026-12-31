@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest'
 import { phase86Profile, volumetricProfile, phase65Profile, bigVisualProfile, groundProfile } from './graphics'
 import { BUILD_TAG } from './data'
 describe('phase86 restore decorated city',()=>{
-  it('tag',()=>expect(BUILD_TAG).toBe('phase86-restore-city'))
+  it('tag',()=>expect(BUILD_TAG).toBe('phase87-airplane-tank')) // Phase87 on top of Phase86 city
   it('dense spawn buildings all outdoor missions, interior none',()=>{
     for(const t of ['river','streets','factory','encirclement','final','pavlov']){
       const p=phase86Profile(t,'medium',false)

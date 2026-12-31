@@ -3,21 +3,22 @@ import { Reflector } from 'three/addons/objects/Reflector.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RELEASE_SAFE, filterAssetDefs } from './release'
-import { MISSIONS, WEAPONS, SPEEDS, PAVLOV_SLICE, MISSION01, MISSION02, MISSION03, MISSION04, MISSION05, MISSION06, clamp, damageFalloff, type MissionDef } from './data'
+import { MISSIONS, WEAPONS, SPEEDS, PAVLOV_SLICE, MISSION01, MISSION02, MISSION03, MISSION04, MISSION05, MISSION06, MISSION08, clamp, damageFalloff, type MissionDef } from './data'
 import { GameAudio } from './audio'
-import { SQUAD, allyFollowTarget, allyStep, aircraftDamage, aaHit, aircraftInMission, losClear, nearestVisible, pickCover, steerWaypoint, WEAPON_FEEL, stepRecoil, reloadStage, reloadPose, switchPose, burstStep, spreadFactor, dryFireAction, hitmarkDuration, aaStep, aaReloadDone, AA_MAG, relativeBearing, panForBearing, viewmodelYaw, reloadStageAudible, planeCircuit, hudDue, type AircraftState, type BurstState, type AAGun } from './combat'
+import { SQUAD, allyFollowTarget, aircraftDamage, aaHit, aircraftInMission, losClear, nearestVisible, pickCover, steerWaypoint, WEAPON_FEEL, stepRecoil, reloadStage, reloadPose, switchPose, burstStep, spreadFactor, dryFireAction, hitmarkDuration, aaStep, aaReloadDone, AA_MAG, relativeBearing, panForBearing, viewmodelYaw, reloadStageAudible, planeCircuit, hudDue, type AircraftState, type BurstState, type AAGun } from './combat'
 import type { BoxDef, Physics } from './physics'
 import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resolveInteract, nearestInteractable, type EnemyRole, type InteractDef } from './presentation'
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
+import { BF109_MODEL_YAW, BF109_PROP_Z, PANZERIV_MODEL_YAW, PLANE, PLANE_CONTROLS_HINT, newFlight, stepFlight, flightVerticalSpeed, planeCanTakeOff, planeLanded, mission8Stage, type Mission8Progress, TANK, tankInMission, gunDamage, pickTankTarget, stepTankAmmo, type TankAmmo, AT_GUN, stepEmplacement, type EmplacementAmmo, enemyModelFor, FLAG_POLES, SMOOTH, damp, dampAngle, dampVec2, interpPos, walkPose, strideAdvance, tankSpeedStep, headingYaw, wrapAngle, type DamageSource, type FlightState } from './phase87'
 import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, normalMapProfile, roughnessMapProfile, aoProfile, hdriProfile, softShadowProfile, shadowSnap, particleProfile, reflectionPhase81, volumetricProfile, dofProfile, dofOpacity, motionBlurProfile, motionBlurStrength, finalGradeFilter, finalGradeProfile, phase86Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
-export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string }
+export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string; vehicle:string; tankAmmo:number; tankHp:number; planeAmmo:number; atAmmo:number }
 export interface Settings { quality:'low'|'medium'|'high'; sensitivity:number; volume:number; fov:number; invertY:boolean; showFps:boolean; hudScale:number; difficulty:Difficulty; night:boolean; grade?:'neutral'|'cinematic'; adaptive?:'auto'|'full'|'balanced'|'performance' }
 type Cb = { onHud:(h:HudState)=>void; onComplete:(kills:number)=>void; onDeath:()=>void; onPause:()=>void }
 
-interface Enemy { group:THREE.Group; hp:number; state:'patrol'|'combat'|'dead'; shootCd:number; strafeDir:number; strafeT:number; home:THREE.Vector3; walkPhase:number; rifle:THREE.Group; burst:BurstState; coverT:number; coverPos?:THREE.Vector3; flinch:number; variant:number; role:EnemyRole }
+interface Enemy { group:THREE.Group; hp:number; state:'patrol'|'combat'|'dead'; shootCd:number; strafeDir:number; strafeT:number; home:THREE.Vector3; walkPhase:number; rifle:THREE.Group; burst:BurstState; coverT:number; coverPos?:THREE.Vector3; flinch:number; variant:number; role:EnemyRole; velX:number; velZ:number; stride:number; flinchSm:number; legL?:THREE.Object3D; legR?:THREE.Object3D }
 interface Collider { min:THREE.Vector3; max:THREE.Vector3; rx?:number; cx?:number; cy?:number; cz?:number; w?:number; h?:number; d?:number }
 
 const rand=(a:number,b:number)=>a+Math.random()*(b-a)
@@ -45,28 +46,53 @@ export class Game {
   private jumpEdge=new EdgeTrigger(); private bench=parseRoute(location.pathname,location.search).kind==='game'&&(parseRoute(location.pathname,location.search) as {bench:boolean}).bench; private benchStats=new FrameStats(); private benchT=0; private benchStart=performance.now(); private benchLoadMs=0; private benchDone=false; private benchSec=Math.min(60,Math.max(1,+new URLSearchParams(location.search).get('benchSec')!||10))
   private splashRings?:THREE.InstancedMesh; private fogBanks:THREE.Sprite[]=[]; private emberPts?:THREE.Points; private snowPts?:THREE.Points; private dustPts?:THREE.Points; private ambientPts?:THREE.Points; private dofEl?:HTMLDivElement; private mbEl?:HTMLDivElement; private vignetteEl?:HTMLDivElement; private prevYaw=0; private prevPitch=0; private rainLines?:THREE.LineSegments; private splashPts?:THREE.Points; private fogLayers:THREE.Mesh[]=[]; private envRT?:THREE.WebGLRenderTarget; private weatherT=0; private weatherCache?:ReturnType<typeof weatherProfile>; private fogT=0; private adaptive=new AdaptiveController(); private sunLight?:THREE.DirectionalLight; private envBaseIntensity=0.65
   // Phase 18 combat overhaul state
-  private allies:{group:THREE.Group;name:string;hp:number;shootCd:number;side:number;walkPhase:number;rifle:THREE.Group}[]=[]
+  private allies:{group:THREE.Group;name:string;hp:number;shootCd:number;side:number;walkPhase:number;rifle:THREE.Group;velX:number;velZ:number;stride:number;baseY:number;legL?:THREE.Object3D;legR?:THREE.Object3D}[]=[]
+  // smooth-motion state (damped velocities / visual offsets)
+  private moveVel={x:0,z:0}; private eyeOffSm=0.72; private bobAmp=0; private landDip=0; private sprintDipSm=0
+  private wasGrounded=true; private prevVelY=0
+  private tankSpeed=0; private tankTrackPhase=0; private tankWheels:THREE.Object3D[]=[]
+  private planeVisYaw=0; private planeVisPitch=0; private planeVisBank=0; private planeRollPhase=0
+  private planeCamSm:THREE.Vector3|null=null; private planeLookSm:THREE.Vector3|null=null
   private squadHold=false
   private plane?:THREE.Group; private planeState:AircraftState={hp:100,state:'incoming'}
   private planeT=0; private planeSpawned=false; private planeVel=new THREE.Vector3()
   private aaGun?:THREE.Group; private aaBarrel?:THREE.Group; private inAA=false
   private aaYaw=0; private aaPitch=0.5; private aaCd=0
+  // Phase87: player plane (Mission 8), live enemy tank, AT gun, flags
+  private playerPlane?:THREE.Group; private playerProp?:THREE.Object3D; private inPlane=false
+  private flight:FlightState=newFlight(); private planeCam=0; private planeAmmo=PLANE.ammo
+  private planeFireCd=0; private planeWing=1; private m8:Mission8Progress={tookOff:false,enemyPlaneDown:false,tankDown:false,landed:false}
+  private tank?:THREE.Group; private tankTurret?:THREE.Group; private tankHp=TANK.hp; private tankAlive=false
+  private tankAmmoState:TankAmmo={shells:TANK.shells,reloadT:0}; private tankFireCd=3
+  private shells:{mesh:THREE.Mesh;vel:THREE.Vector3;life:number}[]=[]
+  private atGun?:THREE.Group; private atBarrel?:THREE.Group; private inAT=false
+  private atYaw=0; private atPitch=0.06; private atCd=0
+  private atAmmoState:EmplacementAmmo={ammo:AT_GUN.shells,reloadT:0}
+  private flags:THREE.Group[]=[]
   private vfxSprites:{sp:THREE.Sprite;tex:THREE.Texture;cols:number;rows:number;frame:number;fps:number;life:number;maxLife:number}[]=[]
   private night=false; private searchlights:THREE.Group[]=[]; private checkpoint:Checkpoint|null=null; private timers=new Set<number>(); private difficulty:Difficulty='soldier';
   private interactables:InteractDef[]=[]; private interactUsedAt=new Map<number,number>(); private notice=''; private noticeT=0; private assetsLoaded=0; private assetsTotal=0;
   private pickups:{mesh:THREE.Object3D;kind:string;amount:number;taken:boolean;baseY:number}[]=[]; private smokeCols:THREE.Mesh[]=[]; private fireLights:THREE.PointLight[]=[]
   private onKeyDown=(e:KeyboardEvent)=>{ this.keys.add(e.code)
     if(e.code==='Digit1') this.switchWeapon(0); if(e.code==='Digit2') this.switchWeapon(1); if(e.code==='Digit3') this.switchWeapon(2); if(e.code==='Digit4') this.switchWeapon(3); if(e.code==='Digit5') this.switchWeapon(4)
-    if(e.code==='KeyE'){ if(this.inAA||(this.aaGun&&this.pos.distanceTo(this.aaGun.position)<3.4)) this.toggleAA(); else this.useInteractable() }
-    if(e.code==='KeyF') this.squadHold=!this.squadHold
+    if(e.code==='KeyE'){ if(this.inPlane) this.exitPlane()
+      else if(this.inAT) this.toggleAT()
+      else if(this.inAA||(this.aaGun&&this.pos.distanceTo(this.aaGun.position)<3.4)) this.toggleAA()
+      else if(this.playerPlane&&this.pos.distanceTo(this.playerPlane.position)<5.5) this.enterPlane()
+      else if(this.atGun&&this.pos.distanceTo(this.atGun.position)<3.4) this.toggleAT()
+      else this.useInteractable() }
+    if(e.code==='KeyC'&&this.inPlane){ this.planeCam=(this.planeCam+1)%2
+      this.notice=this.planeCam?'Cockpit camera (C)':'External camera (C)'; this.noticeT=2 }
+    if(e.code==='KeyF'&&!this.inPlane) this.squadHold=!this.squadHold
     if(e.code==='KeyG') this.regroupSquad()
-    if(e.code==='KeyR') this.startReload()
+    if(e.code==='KeyR'&&!this.inPlane&&!this.inAT) this.startReload()
     if(e.code==='Space') e.preventDefault() }
   private onKeyUp=(e:KeyboardEvent)=>this.keys.delete(e.code)
   private onMouseMove=(e:MouseEvent)=>{ if(document.pointerLockElement!==this.renderer.domElement||this.paused) return
     const s=0.0022*this.settings.sensitivity; this.yaw-=e.movementX*s; this.pitch=clamp(this.pitch+(this.settings.invertY?e.movementY:-e.movementY)*s,-1.45,1.45)
     this.swayX=clamp(this.swayX+e.movementX*0.00035,-0.06,0.06); this.swayY=clamp(this.swayY+e.movementY*0.0003,-0.05,0.05)
-    if(this.inAA){ this.aaYaw=this.yaw; this.aaPitch=clamp(this.pitch,-0.05,1.25) } }
+    if(this.inAA){ this.aaYaw=this.yaw; this.aaPitch=clamp(this.pitch,-0.05,1.25) }
+    if(this.inAT){ this.atYaw=this.yaw; this.atPitch=clamp(this.pitch,-0.08,1.1) } }
   private onMouseDown=(e:MouseEvent)=>{ if(this.paused||this.finished) return
     if(document.pointerLockElement!==this.renderer.domElement){ this.renderer.domElement.requestPointerLock(); return }
     if(e.button===0) this.mouseDown=true; if(e.button===2) this.ads=true }
@@ -114,7 +140,7 @@ export class Game {
     { const pp=parseFloat(new URLSearchParams(location.search).get('pitch')||''); if(!Number.isNaN(pp)) this.pitch=clamp(pp,-1.2,1.2) // ?pitch=-0.4 low-angle view (testing/screenshots)
       const wp=+new URLSearchParams(location.search).get('weapon')! // ?weapon=2..4 start weapon (testing)
       if(wp>=2&&wp<=WEAPONS.length){ this.weaponIdx=wp-1
-        this.viewmodel.children.forEach((c,i)=>c.visible=i===this.weaponIdx) } } this.buildSquad(); this.buildAA(); this.spawnObjectiveEnemies(); this.saveCheckpoint(); void this.loadAssets()
+        this.viewmodel.children.forEach((c,i)=>c.visible=i===this.weaponIdx) } } this.buildSquad(); this.buildAA(); this.buildATGun(); this.buildTank(); this.buildFlags(); if(this.mission.id===8) this.buildPlayerPlane(); this.spawnObjectiveEnemies(); this.saveCheckpoint(); void this.loadAssets()
     const boxes:BoxDef[]=this.colliders.map(c=>c.rx!==undefined?{x:c.cx!,y:c.cy!,z:c.cz!,w:c.w!,h:c.h!,d:c.d!,rx:c.rx}:{x:(c.min.x+c.max.x)/2,y:(c.min.y+c.max.y)/2,z:(c.min.z+c.max.z)/2,w:c.max.x-c.min.x,h:c.max.y-c.min.y,d:c.max.z-c.min.z})
     import('./physics').then(async m=>{ const ph=new m.Physics(); await ph.init({x:0,y:0.95,z:8},boxes); if(this.disposed){ ph.dispose(); return } this.physics=ph; this.physicsReady=true; this.benchLoadMs=performance.now()-this.benchStart; console.log('RAPIER_READY',this.physics.pos()); (window as unknown as {__game:Game}).__game=this }).catch(e=>{ console.error('Rapier init failed',e); this.notice='Physics failed to load - movement limited, please reload'; this.noticeT=8 })
     addEventListener('keydown',this.onKeyDown); addEventListener('keyup',this.onKeyUp)
@@ -346,7 +372,10 @@ export class Game {
     ground.rotation.x=-Math.PI/2; ground.position.z=-45; ground.receiveShadow=true; this.scene.add(ground); this.solids.push(ground)
     this.addGroundDepth(rnd); this.addEnvIdentity(rnd); this.addArchitecture(rnd); this.addReferenceDressing(rnd); this.addPhase29Dressing(rnd); this.addForegroundDetail(rnd); this.addCraterDetail(rnd); this.addBigVisualPass(rnd); this.addWetStreet(rnd); this.addDenseStreet(rnd); this.addAtmosphere53(rnd); this.addGroundForeground(rnd); this.addSkyline60(rnd); this.addVehicles62(rnd); this.addFacade63(rnd); this.addStreet64(rnd); this.addAtmosphere65(rnd); this.addTram68(rnd); this.addGun69(rnd); this.addLandmark70(rnd); this.addStreet71(rnd); this.addSpawnCity86(rnd)
     // street / path
-    if(m.theme!=='encirclement') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',3,64,roadTint(),1.5,0.9))
+    if(m.theme!=='encirclement'&&m.theme!=='airfield') this.box(0,0.02,-45,10,0.04,190,0x4c463e,false,0,this.texMat('road_damaged',3,64,roadTint(),1.5,0.9))
+    if(m.theme==='airfield'){ this.buildAirfield(rnd)
+      this.marker=this.makeMarker()
+      this.scene.add(this.marker); this.updateMarker(); return }
     if(m.theme==='pavlov'){ this.buildPavlov(rnd)
       this.marker=this.makeMarker()
       this.scene.add(this.marker); this.updateMarker(); return }
@@ -1847,6 +1876,34 @@ export class Game {
 
   // ---------- Phase 12: Mission 04 Factory District (INSPIRED layout,
   // owner-uploaded assets placed in loadAssets) ----------
+  // Phase87 Mission 8 airfield: runway strip down -Z, hangars + fuel
+  // drums at the edges, windsock, threshold markings, landing ring.
+  // Decorated city dressing from buildWorld stays around it (Phase86).
+  private buildAirfield(rnd:()=>number){
+    const rw=MISSION08.runway
+    this.box(rw.x,0.03,(rw.zFrom+rw.zTo)/2,rw.width,0.06,rw.zFrom-rw.zTo,0x3f3d38,false,0,this.texMat('road_damaged',2,40,0x8a8578,1.2,0.92))
+    for(let z=rw.zFrom-4;z>rw.zTo+4;z-=8) this.box(0,0.08,z,0.45,0.03,3.4,0xd8d2c0,false) // centreline
+    for(const sx of[-1,1]) for(let z=rw.zFrom-2;z>rw.zTo;z-=10)
+      this.box(sx*(rw.width/2-0.3),0.08,z,0.35,0.03,2.2,0xc9a44a,false) // edge markers
+    for(const [hx,hz] of [[-11,-26],[11,-44],[-11,-66]] as const){ // hangars
+      this.box(hx,2.6,hz,7,5.2,12,0x5c5a4c,true,0,this.texMat('cracked_concrete_wall',2,2,0xa89c8c))
+      const roof=new THREE.Mesh(new THREE.CylinderGeometry(3.9,3.9,12,12,1,false,0,Math.PI),this.mat(0x4a4c42,0.7))
+      roof.rotation.z=Math.PI/2; roof.rotation.y=Math.PI/2; roof.position.set(hx,5.2,hz); roof.castShadow=true; this.scene.add(roof)
+      this.box(hx+(hx<0?3.55:-3.55),2.1,hz,0.15,4.2,8.5,0x2c2e28,false) } // hangar mouth
+    for(let i=0;i<10;i++){ const x=(rnd()<0.5?-1:1)*rand(6.5,10), z=-8-rnd()*72
+      const drum=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,1.05,10),this.mat(i%2?0x55604e:0x6e5a3a,0.6))
+      drum.position.set(x,0.53,z); drum.castShadow=true; this.scene.add(drum); this.solids.push(drum) }
+    // windsock pole by the threshold
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.07,6.4,8),this.mat(0x8a8d90,0.5))
+    pole.position.set(6.2,3.2,10); this.scene.add(pole)
+    const sock=new THREE.Mesh(new THREE.ConeGeometry(0.42,2.2,10),this.mat(0xd47a2e,0.8))
+    sock.rotation.z=Math.PI/2.25; sock.position.set(7.2,6.1,10); sock.name='windsock'; this.scene.add(sock)
+    this.addPickups(MISSION08.pickups)
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(-13,6,16)})
+    this.colliders.push({min:new THREE.Vector3(13,0,-92),max:new THREE.Vector3(14,6,16)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,-92),max:new THREE.Vector3(14,6,-91)})
+    this.colliders.push({min:new THREE.Vector3(-14,0,15),max:new THREE.Vector3(14,6,16)})
+  }
   private buildFactory(rnd:()=>number){
     const q=MISSION04.detail[this.settings.quality]
     this.scene.fog=new THREE.Fog(lookForMode(this.mission.theme,this.night).fog,lookForMode(this.mission.theme,this.night).fogNear,lookForMode(this.mission.theme,this.night).fogFar)
@@ -2525,7 +2582,7 @@ export class Game {
     if(this.disposed) return
     console.log('ASSETS_READY',[...this.templates.keys()].join(','))
     for(const e of this.enemies) this.applySoldier(e)
-    this.applySquadModels(); this.applyWeaponModels(); this.applyAAModel(); void this.loadVfx()
+    this.applySquadModels(); this.applyWeaponModels(); this.applyAAModel(); this.applyTankModel(); this.applyPlayerPlaneModel(); this.placeFlagSentries(); void this.loadVfx()
     // city ruins facades (CC-BY falk lochmann), raw span ~300m -> scale 0.035
     for(const [x,z,ry] of (this.mission.theme==='house'?[]:[[-13.2,-24,Math.PI/2],[13.2,-40,-Math.PI/2],[-13.2,-62,Math.PI/2],[13.2,-78,-Math.PI/2]] as const))
       this.placeModel('ruins',x,z,ry,0.035)
@@ -2550,7 +2607,7 @@ export class Game {
       if(RELEASE_SAFE) this.placeProceduralReplacements()
       else {
         this.placeModel('t34',-9.5,-52,0.35,undefined,6.8)
-        this.placeModel('panzeriv',9.5,-66,-0.4,undefined,6.8)
+        // Phase87: panzer_iv is the LIVE enemy tank now (buildTank), not a wreck
         this.placeModel('pillbox',-10,-30,0.5,undefined,3.2)
         this.placeModel('carwreck',10,-24,0.9,undefined,4.4)
         this.placeModel('rubblepile',-10.5,-44,0.3,undefined,3.4)
@@ -2578,7 +2635,7 @@ export class Game {
       const barrel=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.1,3.8,8),this.mat(0x3a4034,0.45))
       barrel.rotation.x=Math.PI/2.15; barrel.position.set(0,1.95,-3.4); g.add(barrel); return g }
     add(tank(0x4a5a42,0x54644a),-9.5,-52,0.35)          // replaces t34
-    add(tank(0x5c584c,0x666254),9.5,-66,-0.4)           // replaces panzer_iv
+    // Phase87 release-safe: procedural live tank replaces panzer_iv (buildTank)
     { const g=new THREE.Group()                          // replaces pillbox
       bx(g,0,1.05,0,3.1,2.1,3.1,this.texMat('cracked_concrete_wall',2,1,0xbfb4a2))
       bx(g,0,2.3,0,3.5,0.4,3.5,this.mat(0x7d766c))
@@ -2655,7 +2712,7 @@ export class Game {
     const variant=e.group.userData.variant===1&&this.templates.has('panzergrenadier')
     const tpl=variant?this.templates.get('panzergrenadier'):undefined // Phase41: wehrmacht model is unrigged A-pose, cannot hold rifle; procedural pose reads better
     if(!tpl||e.group.userData.realModel) return
-    e.group.userData.realModel=true
+    e.group.userData.realModel=true; e.legL=undefined; e.legR=undefined // procedural legs replaced by model
     for(const c of [...e.group.children]) if(c!==e.rifle) e.group.remove(c)
     const model=tpl.clone(true)
     if(variant){ const b=new THREE.Box3().setFromObject(model); const h=Math.max(b.max.y-b.min.y,0.001)
@@ -2670,6 +2727,11 @@ export class Game {
         clonedMats.set(mm.material.uuid,mt) }
       mm.material=mt } })
     e.group.add(model); this.mergeModelMeshes(model) // Phase16 draw calls
+    // Phase87 detail overlay on the uploaded model: armband + canister
+    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.14,10),this.mat(0xa02318,0.8))
+    band.position.set(-0.3,1.32,0.18); band.rotation.z=0.4; e.group.add(band)
+    const can=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.075,0.3,10),this.mat(0x4e5548,0.55))
+    can.position.set(0.14,1.0,-0.26); e.group.add(can)
     e.rifle.rotation.y=Math.PI; e.rifle.position.set(0.18,1.32,0.28)
     // Phase18: panzergrenadier carries the uploaded MP40 model
     if(variant&&this.templates.has('mp40')&&!e.group.userData.mp40){
@@ -2685,33 +2747,45 @@ export class Game {
         gun.position.set(0.2,1.28,0.36); e.group.add(gun) } }
   }
 
-  // Phase39: real hands gripping the gun — palm, curled fingers,
-  // thumb, forearm + sleeve coming from the bottom corners.
+  // Phase87: rounded hands gripping the gun — scaled-sphere palm,
+  // 3-segment capsule fingers curled around grip/forestock with
+  // knuckle spheres, capsule thumb + wrist, sleeved forearm. No
+  // blocky skin box (removed below); hands sit low so they never
+  // block the sights.
   private addHands(parent:THREE.Group,foreZ:number,gripZ:number){
-    const hp=handProfile(); const skin=new THREE.MeshStandardMaterial({color:hp.skin,roughness:0.65}) // plain: grunge map made hands look like rocks
+    const hp=handProfile(); const skin=new THREE.MeshStandardMaterial({color:hp.skin,roughness:0.62})
     const sleeve=new THREE.MeshStandardMaterial({color:0x5c6248,roughness:0.95}), cuff=new THREE.MeshStandardMaterial({color:0x474d38,roughness:0.95})
-    const hand=(x:number,y:number,z:number,tilt:number)=>{
-      const h=new THREE.Group(); h.position.set(x,y,z); h.rotation.x=tilt
-      const palm=new THREE.Mesh(new THREE.SphereGeometry(0.058*hp.scale,14,12),skin)
-      palm.scale.set(0.75,0.42,1.15); h.add(palm)
-      for(let i=0;i<4;i++){ const f=new THREE.Mesh(new THREE.CylinderGeometry(0.014*hp.scale,0.016*hp.scale,0.09*hp.scale,8),skin)
-        f.position.set((-0.04+i*0.027)*hp.scale,0.012*hp.scale,-0.018); f.rotation.x=1.65; f.rotation.z=0.35; h.add(f) }
-      const thumb=new THREE.Mesh(new THREE.CylinderGeometry(0.013*hp.scale,0.015*hp.scale,0.07*hp.scale,8),skin)
-      thumb.position.set(x<0?0.045:-0.045,-0.01,-0.03); thumb.rotation.z=x<0?-0.9:0.9; thumb.rotation.x=0.5; h.add(thumb)
+    const cap=(r:number,len:number)=>new THREE.Mesh(new THREE.CapsuleGeometry(r,len,4,10),skin)
+    const hand=(x:number,y:number,z:number,grip:boolean)=>{
+      const h=new THREE.Group(); h.position.set(x,y,z); h.rotation.x=grip?0.5:0.25
+      const palm=new THREE.Mesh(new THREE.SphereGeometry(0.052*hp.scale,16,12),skin)
+      palm.scale.set(0.78,0.45,1.2); h.add(palm)
+      // four fingers curling over/under the wood: base segment angled
+      // down, middle + tip wrapping back toward the palm
+      for(let i=0;i<4;i++){ const fx=(-0.033+i*0.022)*hp.scale, fl=(0.85+((i===1||i===2)?0.25:0))*hp.scale
+        const base=cap(0.0105*hp.scale,0.028*fl); base.position.set(fx,-0.016,-0.038); base.rotation.x=2.25; h.add(base)
+        const knuckle=new THREE.Mesh(new THREE.SphereGeometry(0.0115*hp.scale,10,8),skin)
+        knuckle.position.set(fx,-0.038,-0.058); h.add(knuckle)
+        const mid=cap(0.0095*hp.scale,0.024*fl); mid.position.set(fx,-0.045,-0.038); mid.rotation.x=1.15; h.add(mid)
+        const tip=cap(0.0085*hp.scale,0.018*fl); tip.position.set(fx,-0.034,-0.014); tip.rotation.x=0.35; h.add(tip) }
+      const thumb=cap(0.011*hp.scale,0.034*hp.scale)
+      thumb.position.set(grip?-0.04:0.042,-0.004,-0.03); thumb.rotation.set(0.7,0,grip?0.85:-0.85); h.add(thumb)
+      const wrist=cap(0.026*hp.scale,0.045*hp.scale)
+      wrist.position.set(0,-0.02,0.062); wrist.rotation.x=1.15; h.add(wrist)
       parent.add(h); return h }
     const arm=(x:number,y:number,z:number,rz:number,rx:number)=>{
       const a=new THREE.Group(); a.position.set(x,y,z); a.rotation.set(rx,0,rz)
-      const fore=new THREE.Mesh(new THREE.CylinderGeometry(hp.foreRadius,hp.foreRadius*1.3,hp.foreLen,12),sleeve)
+      const fore=new THREE.Mesh(new THREE.CylinderGeometry(hp.foreRadius,hp.foreRadius*1.3,hp.foreLen,14),sleeve)
       fore.position.y=-0.24; a.add(fore)
-      const cf=new THREE.Mesh(new THREE.CylinderGeometry(hp.foreRadius*1.12,hp.foreRadius*1.18,0.09,12),cuff)
+      const cf=new THREE.Mesh(new THREE.CylinderGeometry(hp.foreRadius*1.12,hp.foreRadius*1.18,0.09,14),cuff)
       cf.position.y=-0.045; a.add(cf); parent.add(a) }
-    hand(-0.02,-0.045,foreZ,0.35)                 // left hand under forestock
+    hand(-0.015,-0.052,foreZ,false)               // left hand under forestock, fingers wrap up
     arm(-0.05,-0.12,foreZ+0.16,0.35,0.38)
-    hand(0.045,-0.07,gripZ,0.55)                  // right hand on grip
+    hand(0.04,-0.075,gripZ,true)                  // right hand wrapped on the grip
     arm(0.1,-0.14,gripZ+0.15,-0.38,0.42)
   }
   private buildViewmodel(){
-    const wood=this.mat(0x5a3c24,0.75), steel=this.mat(0x2e3236,0.45), skin=this.mat(0xc9a17c,0.8), sleeve=this.mat(0x5c6248)
+    const wood=this.mat(0x5a3c24,0.75), steel=this.mat(0x2e3236,0.45)
     const mk=(parent:THREE.Group,x:number,y:number,z:number,w:number,h:number,d:number,m:THREE.Material)=>{
       const q=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); q.position.set(x,y,z); parent.add(q); return q }
     // Mosin
@@ -2719,29 +2793,29 @@ export class Game {
     mk(mosin,0,-0.01,-0.25,0.045,0.075,0.95,wood); mk(mosin,0,0.045,-0.72,0.03,0.03,0.5,steel)
     mk(mosin,0,-0.07,0.18,0.05,0.14,0.3,wood); mk(mosin,0.05,0.02,-0.05,0.1,0.025,0.025,steel)
     mk(mosin,0,0.09,-0.88,0.012,0.07,0.012,steel)
-    this.addHands(mosin,-0.55,0.14); mk(mosin,0.03,-0.11,0.12,0.07,0.07,0.15,skin)
+    this.addHands(mosin,-0.55,0.14);
     // PPSh
     const ppsh=new THREE.Group(); ppsh.name='ppsh'
     mk(ppsh,0,0,-0.2,0.06,0.1,0.8,wood); mk(ppsh,0,0.04,-0.62,0.045,0.06,0.34,steel)
     const drum=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,0.055,18),steel)
     drum.rotation.z=Math.PI/2; drum.position.set(0,-0.14,-0.18); ppsh.add(drum)
     mk(ppsh,0,-0.09,0.22,0.05,0.15,0.26,wood); mk(ppsh,0,0.1,-0.72,0.012,0.06,0.012,steel)
-    this.addHands(ppsh,-0.42,0.12); mk(ppsh,0.03,-0.11,0.1,0.07,0.07,0.15,skin)
+    this.addHands(ppsh,-0.42,0.12);
     ppsh.visible=false
     const mp40=new THREE.Group(); mp40.name='mp40'
     mk(mp40,0,0,-0.18,0.05,0.09,0.72,steel); mk(mp40,0,-0.16,-0.3,0.04,0.24,0.07,steel)
     mk(mp40,0,-0.08,0.2,0.045,0.13,0.22,wood); mk(mp40,0,0.08,-0.52,0.012,0.06,0.012,steel)
-    this.addHands(mp40,-0.3,0.12); mk(mp40,0.03,-0.11,0.1,0.07,0.07,0.15,skin)
+    this.addHands(mp40,-0.3,0.12);
     mp40.visible=false
     const tt33=new THREE.Group(); tt33.name='tt33'
     mk(tt33,0,0,-0.12,0.04,0.06,0.34,steel); mk(tt33,0,-0.09,0.03,0.04,0.14,0.07,wood)
     mk(tt33,0,0.05,-0.26,0.01,0.045,0.01,steel)
-    this.addHands(tt33,0.02,0.05); mk(tt33,-0.03,-0.12,0.08,0.07,0.07,0.12,skin)
+    this.addHands(tt33,0.02,0.05);
     tt33.visible=false
     const c96=new THREE.Group(); c96.name='c96'
     mk(c96,0,0,-0.14,0.04,0.055,0.38,steel); mk(c96,0,-0.1,0.05,0.04,0.16,0.07,wood)
     mk(c96,0,0.05,-0.3,0.01,0.045,0.01,steel)
-    this.addHands(c96,0.03,0.06); mk(c96,-0.03,-0.13,0.09,0.07,0.07,0.12,skin)
+    this.addHands(c96,0.03,0.06);
     c96.visible=false
 
     // Phase39 procedural detail so fallback guns read as guns:
@@ -2763,7 +2837,7 @@ export class Game {
     const vl=viewmodelLights(); const fill=new THREE.PointLight(0xffe8d0,vl.fill,2.6); fill.position.set(-0.3,0.3,-0.2); this.camera.add(fill) // Phase24 viewmodel fill
     const rim=new THREE.PointLight(0xbdd4e8,vl.rim,2.2); rim.position.set(0.45,0.35,-0.9); this.camera.add(rim) // Phase24 cool rim
   }
-  private switchWeapon(i:number){ if(this.inAA||i===this.weaponIdx||this.switchTo>=0) return
+  private switchWeapon(i:number){ if(this.inAA||this.inAT||this.inPlane||i===this.weaponIdx||this.switchTo>=0) return
     if(this.reloadT>0) this.reloadT=0 // Phase35: switching cancels reload (no ammo gained)
     this.switchFrom=this.weaponIdx; this.switchTo=i; this.switchT=0; this.ads=false; this.audio.switchWeapon() }
   private applySwitchSwap(){ this.weaponIdx=this.switchTo
@@ -2772,10 +2846,22 @@ export class Game {
     if(!canStartReload(this.reloadT>0,this.ammo[this.weaponIdx],w.mag,this.reserve[this.weaponIdx])) return
     this.reloadT=w.reloadTime; this.reloadStageSeen='start'; this.reloadRecorded=this.audio.weaponReload(w.id); if(!this.reloadRecorded) this.audio.reload() }
 
+  /** Leg swing + body roll from real speed; uploaded-model actors have
+   * no leg pivots, so they get bob/roll only (never a frozen slide). */
+  private applyWalkPose(group:THREE.Group,legL:THREE.Object3D|undefined,legR:THREE.Object3D|undefined,stride:number,speed:number){
+    const pose=walkPose(stride,speed)
+    if(legL&&legL.parent===group) legL.rotation.x=pose.legSwing
+    if(legR&&legR.parent===group) legR.rotation.x=-pose.legSwing
+    group.rotation.z=pose.roll
+    return pose
+  }
   private makeSoldier():Enemy{
     const g=new THREE.Group(); const uni=this.mat(0x4e5548), dark=this.mat(0x39402f), skin=this.mat(0xc9a17c,0.8)
-    for(const lx of[-0.12,0.12]){ const leg=new THREE.Mesh(new THREE.BoxGeometry(0.17,0.82,0.2),dark); leg.position.set(lx,0.43,0); g.add(leg)
-      const boot=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.12,0.3),this.mat(0x2a241c,0.7)); boot.position.set(lx,0.06,-0.04); g.add(boot) }
+    const legPivots:THREE.Group[]=[]
+    for(const lx of[-0.12,0.12]){ const pivot=new THREE.Group(); pivot.position.set(lx,0.84,0) // hip pivot: leg swing
+      const leg=new THREE.Mesh(new THREE.BoxGeometry(0.17,0.82,0.2),dark); leg.position.y=-0.41; pivot.add(leg)
+      const boot=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.12,0.3),this.mat(0x2a241c,0.7)); boot.position.set(0,-0.78,-0.04); pivot.add(boot)
+      g.add(pivot); legPivots.push(pivot) }
     for(const px of[-0.16,0,0.16]){ const pouch=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.16,0.07),this.mat(0x5c5a44)); pouch.position.set(px,0.98,-0.19); g.add(pouch) }
     const torso=new THREE.Mesh(new THREE.BoxGeometry(0.52,0.68,0.3),uni); torso.position.y=1.14; g.add(torso)
     const belt=new THREE.Mesh(new THREE.BoxGeometry(0.54,0.12,0.32),this.mat(0x2e2a22)); belt.position.y=0.86; g.add(belt)
@@ -2792,19 +2878,35 @@ export class Game {
     const armL=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,0.62),uni); armL.position.set(-0.1,1.24,-0.38); armL.rotation.set(0.25,0.35,0); g.add(armL)
     const armR=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,0.5),uni); armR.position.set(0.3,1.22,-0.22); armR.rotation.set(0.35,-0.2,0); g.add(armR)
     for(const [hx,hy,hz] of [[0.08,1.28,-0.62],[0.2,1.18,-0.3]] as const){ const hd=new THREE.Mesh(new THREE.SphereGeometry(0.07,10,8),skin); hd.position.set(hx,hy,hz); g.add(hd) }
+    // Phase87 enemy detail: red armband w/ white disc, collar tabs,
+    // shoulder boards, gas-mask canister, bread bag, entrenching tool
+    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.085,0.085,0.13,10),this.mat(0xa02318,0.8))
+    band.position.set(-0.24,1.3,-0.3); band.rotation.set(0.25,0.35,0.5); g.add(band)
+    const disc=new THREE.Mesh(new THREE.CylinderGeometry(0.038,0.038,0.02,10),this.mat(0xe8e2d4,0.8))
+    disc.position.set(-0.3,1.32,-0.34); disc.rotation.set(1.2,0.35,0.5); g.add(disc)
+    for(const sx of[-0.14,0.14]){ const tab=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.05,0.02),this.mat(0x8a3324,0.8))
+      tab.position.set(sx,1.44,-0.16); g.add(tab)
+      const board=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.03,0.07),this.mat(0x6b6250,0.8))
+      board.position.set(sx*1.7,1.5,0); g.add(board) }
+    const can=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.075,0.3,10),this.mat(0x4e5548,0.55))
+    can.position.set(0.16,1.02,0.3); can.rotation.z=0.25; g.add(can) // gas-mask canister
+    const bag=new THREE.Mesh(new THREE.BoxGeometry(0.24,0.26,0.1),this.mat(0x7a6e52,0.9))
+    bag.position.set(-0.2,0.82,0.2); g.add(bag) // bread bag
+    const tool=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.42,0.03),this.mat(0x5e4028,0.8))
+    tool.position.set(0.28,0.72,0.12); tool.rotation.z=0.15; g.add(tool) // entrenching tool
     g.traverse(o=>{o.castShadow=true})
-    const e:Enemy={group:g,hp:100,state:'patrol',shootCd:rand(0.8,2),strafeDir:1,strafeT:0,home:new THREE.Vector3(),walkPhase:rand(0,6),rifle,burst:{burstLeft:3,cd:rand(0.8,2),reloading:0},coverT:rand(2,5),flinch:0,variant:0,role:'rifleman'}
+    const e:Enemy={group:g,hp:100,state:'patrol',shootCd:rand(0.8,2),strafeDir:1,strafeT:0,home:new THREE.Vector3(),walkPhase:rand(0,6),rifle,burst:{burstLeft:3,cd:rand(0.8,2),reloading:0},coverT:rand(2,5),flinch:0,variant:0,role:'rifleman',velX:0,velZ:0,stride:rand(0,6),flinchSm:0,legL:legPivots[0],legR:legPivots[1]}
     g.userData.enemy=e; return e
   }
   private spawnObjectiveEnemies(){
     const o=this.mission.objectives[this.objectiveIdx]; if(!o) return
     for(let i=0;i<o.enemies;i++){ const e=this.makeSoldier()
-      const anchor=this.mission.id===1?MISSION01.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===2?MISSION02.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===3?MISSION03.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===4?MISSION04.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===5?MISSION05.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===6?MISSION06.enemySpawns[this.objectiveIdx]?.[i]:undefined
+      const anchor=this.mission.id===1?MISSION01.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===2?MISSION02.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===3?MISSION03.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===4?MISSION04.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===5?MISSION05.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===6?MISSION06.enemySpawns[this.objectiveIdx]?.[i]:this.mission.id===8?MISSION08.enemySpawns[this.objectiveIdx]?.[i]:undefined
       if(anchor) e.group.position.set(anchor.x,(anchor as {y?:number}).y??0,anchor.z)
       else { const enc=encounterFor(this.mission.id,this.objectiveIdx); e.group.position.set(clamp(o.x+rand(-enc.spread,enc.spread),-11,11),0,o.z+rand(-7,5)) }
       { const [px,pz]=pushOutOfBoxes(e.group.position.x,e.group.position.z,this.colliderBoxes(),0.4,0.35,e.group.position.y); e.group.position.x=px; e.group.position.z=pz } e.home.copy(e.group.position); e.variant=i%2; e.group.userData.variant=i%2
       e.role=roleForEncounter(this.mission.id,this.objectiveIdx,i,o.enemies); const rd=ENEMY_ROLES[e.role]
-      e.hp=scaledEnemyHp(rd.hp,this.difficulty); e.state=encounterFor(this.mission.id,this.objectiveIdx).initialState; e.variant=e.role==='assault'?1:0; e.burst.burstLeft=rd.burst
+      e.hp=scaledEnemyHp(rd.hp,this.difficulty); e.state=encounterFor(this.mission.id,this.objectiveIdx).initialState; e.variant=enemyModelFor(e.role,i)==='panzergrenadier'?1:0; e.group.userData.variant=e.variant; e.burst.burstLeft=rd.burst
       { const cap=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.19,0.1,10),this.mat(rd.cap,0.6)); cap.position.y=1.86; e.group.add(cap)
         const band=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.09,0.34),this.mat(rd.armband,0.7)); band.position.y=1.32; e.group.add(band)
         if(e.role==='marksman'){ const scope=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.22,8),this.mat(0x1c1e20,0.4)); scope.rotation.x=Math.PI/2; scope.position.set(0.18,1.48,-0.35); e.group.add(scope) }
@@ -2845,6 +2947,14 @@ export class Game {
     const targets:THREE.Object3D[]=[...this.solids]
     for(const e of this.enemies) if(e.state!=='dead') targets.push(e.group)
     const hits=ray.intersectObjects(targets,true)
+    { // Phase87 personal guns chip the tank / sting the plane
+      const src:DamageSource=w.id==='mosin'?'rifle':(w.id==='tt33'||w.id==='c96')?'pistol':'smg'
+      if(this.tankAlive&&this.tank){ const t=this.raySphere(origin,dir,this.tank.position.clone().add(new THREE.Vector3(0,1.4,0)),2.7)
+        if(t!==null){ this.tracer(origin.clone(),origin.clone().add(dir.clone().multiplyScalar(t)))
+          this.damageTank(gunDamage(src,'tank'),origin.clone().add(dir.clone().multiplyScalar(t))); return } }
+      if(this.plane&&this.planeState.state!=='gone'&&this.planeState.state!=='crashing'){
+        const t=this.raySphere(origin,dir,this.plane.position,3.2)
+        if(t!==null){ this.damageEnemyPlane(gunDamage(src,'plane')); return } } }
     const envDist=this.physicsReady?this.physics.raycastEnv(origin,dir):null
     const muzzleWorld=new THREE.Vector3(); this.muzzle.getWorldPosition(muzzleWorld)
     if(hits.length){ const h=hits[0]; this.tracer(muzzleWorld,h.point)
@@ -2860,8 +2970,8 @@ export class Game {
   private ejectCasing(){ const pos=new THREE.Vector3(); this.muzzle.getWorldPosition(pos); this.burst(pos,0xd8b25e,1,0.7,0.45,0.035) }
   private impactSpark(pos:THREE.Vector3){ this.sheetSprite('hit-spark',3,3,pos.clone(),0.5,30,9/30) }
   private killEnemy(e:Enemy){ if(e.state==='dead') return // Phase35: no double-kill counting
-    e.state='dead'; this.kills++; this.hitmark=hitmarkDuration(true); this.audio.thud(); this.audio.killConfirm()
-    e.group.rotation.x=-Math.PI/2; e.group.position.y=e.home.y+0.25
+    e.state='dead'; e.velX=0; e.velZ=0; this.kills++; this.hitmark=hitmarkDuration(true); this.audio.thud(); this.audio.killConfirm()
+    // fall is damped in updateEnemies (no instant corpse snap)
     this.burst(e.group.position.clone().add(new THREE.Vector3(0,0.6,0)),0x9a8a70,16,2.2,0.8) }
 
   private colliderBoxes(){ if(!this.boxesCache) this.boxesCache=this.colliders.filter(c=>c.rx===undefined).map(c=>({minX:c.min.x,maxX:c.max.x,minZ:c.min.z,maxZ:c.max.z,maxY:c.max.y,minY:c.min.y})); return this.boxesCache } // Phase42 cached, was allocating per enemy per frame
@@ -2879,6 +2989,7 @@ export class Game {
     return ray.intersectObjects(this.solids,false).length>0 }
 
   private updatePlayer(dt:number){
+    if(this.inPlane){ this.health=Math.min(100,this.health+dt*DIFFICULTIES[this.difficulty].playerRegen); return }
     const wantCrouch=this.keys.has('ControlLeft')||this.keys.has('ControlRight')
     this.crouch=this.physics.setCrouch(wantCrouch)
     const sprint=this.keys.has('ShiftLeft')&&!this.crouch&&!this.ads
@@ -2888,35 +2999,50 @@ export class Game {
     const move=new THREE.Vector3()
     if(this.keys.has('KeyW'))move.add(fwd); if(this.keys.has('KeyS'))move.sub(fwd)
     if(this.keys.has('KeyD'))move.add(right); if(this.keys.has('KeyA'))move.sub(right)
-    if(this.inAA) move.set(0,0,0)
+    if(this.inAA||this.inAT) move.set(0,0,0)
     const moving=move.lengthSq()>0
     if(moving) move.normalize().multiplyScalar(speed)
+    // damped horizontal velocity: no instant start/stop/direction snap;
+    // grounded stays responsive, airborne keeps momentum
+    this.moveVel=dampVec2(this.moveVel,{x:move.x,z:move.z},
+      this.grounded?SMOOTH.playerVelGround:SMOOTH.playerVelAir,dt)
     let jumped=false; const jumpPressed=this.jumpEdge.update(this.keys.has('Space'))
-    const before=this.physics.pos(); const prev=new THREE.Vector3(before.x,before.y,before.z)
-    const steps=this.physics.advance(dt,()=>{
-      this.physics.setMoveVelocity(move.x,move.z)
+    this.physics.advance(dt,()=>{
+      this.physics.setMoveVelocity(this.moveVel.x,this.moveVel.z)
       if(jumpPressed&&!jumped){ jumped=this.physics.jump() } })
-    const pp=this.physics.pos(); const eyeH=this.crouch?1.45:1.62
-    // Phase42: interpolate between fixed physics steps so movement is
-    // smooth at 30fps instead of juddering in 60Hz steps.
-    const alpha=steps>0?Math.min(1,dt/(steps*this.physics.step)):1
-    const ix=prev.x+(pp.x-prev.x)*alpha, iy=prev.y+(pp.y-prev.y)*alpha, iz=prev.z+(pp.z-prev.z)*alpha
-    this.pos.set(ix,iy+(eyeH-(this.crouch?0.8:0.9)),iz)
+    // render position interpolated between the last two 60Hz physics
+    // steps (accumulator alpha) — smooth at 30Hz and 144Hz alike; the
+    // old alpha=dt/(steps*step) alternated lag/no-lag and juddered
+    const ip=interpPos(this.physics.prevPos(),this.physics.pos(),this.physics.interpAlpha())
+    this.eyeOffSm=damp(this.eyeOffSm,this.crouch?0.65:0.72,SMOOTH.eye,dt) // crouch eye glide, no snap
+    this.pos.set(ip.x,ip.y+this.eyeOffSm,ip.z)
     this.grounded=this.physics.grounded()
-    if(moving&&this.grounded){ this.stepT-=dt*(sprint?1.6:1); if(this.stepT<=0){ this.audio.step(sprint); this.stepT=0.42 } }
-    const rs=stepRecoil(this.recoil,this.recoilVel,dt,WEAPON_FEEL[WEAPONS[this.weaponIdx].id].recover); this.recoil=rs.offset; this.recoilVel=rs.vel; this.recoilSide*=Math.max(0,1-dt*7)
-    this.camera.position.copy(this.pos)
-    this.camera.rotation.order='YXZ'; this.camera.rotation.y=this.yaw
-    this.camera.rotation.x=this.pitch+this.recoil*0.045; this.camera.rotation.z=this.recoilSide
-    const targetFov=this.ads?WEAPONS[this.weaponIdx].adsFov:(this.settings.fov??75)
-    if(Math.abs(this.camera.fov-targetFov)>0.1){ this.camera.fov+=(targetFov-this.camera.fov)*Math.min(1,dt*12); this.camera.updateProjectionMatrix() }
+    const vy=this.physics.vel().y
+    if(this.grounded&&!this.wasGrounded&&this.prevVelY<-2.5)
+      this.landDip=Math.min(0.14,-this.prevVelY*0.02) // landing cushion
+    this.landDip=damp(this.landDip,0,SMOOTH.landDip,dt)
+    this.wasGrounded=this.grounded; this.prevVelY=vy
+    const speedActual=Math.hypot(this.moveVel.x,this.moveVel.z)
+    if(speedActual>0.8&&this.grounded){ this.stepT-=dt*(0.7+speedActual*0.18); if(this.stepT<=0){ this.audio.step(sprint); this.stepT=0.42 } }
+    const rs=stepRecoil(this.recoil,this.recoilVel,dt,WEAPON_FEEL[WEAPONS[this.weaponIdx].id].recover); this.recoil=rs.offset; this.recoilVel=rs.vel; this.recoilSide=damp(this.recoilSide,0,7,dt)
+    // walk bob: stride phase from real speed, amplitude eases in/out
+    // (no pop on start/stop), subtle on camera, fuller on viewmodel
+    this.bobAmp=damp(this.bobAmp,this.grounded?Math.min(1,speedActual/SPEEDS.sprint):0,SMOOTH.bobAmp,dt)
+    if(this.grounded) this.bobPhase=strideAdvance(this.bobPhase,speedActual,dt)
     const feel=WEAPON_FEEL[WEAPONS[this.weaponIdx].id]
-    if(moving&&this.grounded) this.bobPhase+=dt*(sprint?11:8)
-    const bob=moving&&this.grounded?Math.sin(this.bobPhase)*(sprint?0.032:0.018)*feel.bob:0
-    const bobX=moving&&this.grounded?Math.cos(this.bobPhase*0.5)*0.012*feel.bob:0
-    this.swayX*=Math.max(0,1-dt*8); this.swayY*=Math.max(0,1-dt*8)
+    const bob=Math.sin(this.bobPhase)*0.032*this.bobAmp*feel.bob
+    const bobX=Math.cos(this.bobPhase*0.5)*0.012*this.bobAmp*feel.bob
+    this.camera.position.copy(this.pos)
+    this.camera.position.y+=Math.sin(this.bobPhase*2)*0.008*this.bobAmp-this.landDip
+    this.camera.rotation.order='YXZ'; this.camera.rotation.y=this.yaw
+    this.camera.rotation.x=this.pitch+this.recoil*0.045
+    this.camera.rotation.z=this.recoilSide+Math.sin(this.bobPhase)*0.0035*this.bobAmp
+    const targetFov=this.ads?WEAPONS[this.weaponIdx].adsFov:(this.settings.fov??75)
+    if(Math.abs(this.camera.fov-targetFov)>0.05){ this.camera.fov=damp(this.camera.fov,targetFov,12,dt); this.camera.updateProjectionMatrix() }
+    this.swayX=damp(this.swayX,0,8,dt); this.swayY=damp(this.swayY,0,8,dt)
     const base=this.ads?feel.ads:feel.hip
-    const sprintDip=sprint&&moving&&!this.ads?0.09:0
+    this.sprintDipSm=damp(this.sprintDipSm,sprint&&moving&&!this.ads?1:0,9,dt)
+    const sprintDip=this.sprintDipSm*0.09
     let poseY=0,posePitch=this.recoil*0.14,poseRoll=this.recoilSide*1.4,poseZ=this.recoil*0.075
     if(this.reloadT>0){ const rp=reloadPose(1-this.reloadT/WEAPONS[this.weaponIdx].reloadTime)
       poseY+=rp.y; posePitch+=rp.pitch; poseRoll+=rp.roll; poseZ+=rp.z }
@@ -2924,10 +3050,10 @@ export class Game {
       poseY-=sp.dip*0.34; posePitch-=sp.dip*0.7
       if(sp.swap&&this.weaponIdx!==this.switchTo) this.applySwitchSwap()
       if(this.switchT>=1) this.switchTo=-1 }
-    this.viewmodel.visible=!this.inAA
+    this.viewmodel.visible=!this.inAA&&!this.inAT
     const breath=this.ads?0:Math.sin(performance.now()*0.0016)*0.004 // Phase24 idle breathing
     this.viewmodel.position.set(base[0]+bobX-this.swayX*feel.sway,base[1]+bob+breath-sprintDip+poseY+this.swayY*feel.sway,base[2]+poseZ)
-    this.viewmodel.rotation.set(posePitch-(sprintDip?0.35:0)+(this.ads?0:0.05),this.swayX*1.6*feel.sway+(this.ads?0:0.07),poseRoll+(this.ads?0:0.05)) // Phase39 hip angle shows gun side+hands
+    this.viewmodel.rotation.set(posePitch-this.sprintDipSm*0.35+(this.ads?0:0.05),this.swayX*1.6*feel.sway+(this.ads?0:0.07),poseRoll+(this.ads?0:0.05)) // Phase39 hip angle shows gun side+hands
     this.muzzle.intensity=Math.max(0,this.muzzle.intensity-dt*260)
     { const dia=this.marker?.getObjectByName('markerDiamond'); if(dia){ const t=performance.now()*0.002; dia.position.y=markerProfile().diamondY+Math.sin(t)*0.18; dia.rotation.y=t*1.4 } }
     this.fireCd-=dt
@@ -2937,17 +3063,20 @@ export class Game {
       if(this.reloadT<=0){ const w=WEAPONS[this.weaponIdx]
         const take=reloadTake(this.ammo[this.weaponIdx],w.mag,this.reserve[this.weaponIdx])
         this.ammo[this.weaponIdx]+=take; this.reserve[this.weaponIdx]-=take } }
-    else if(!this.inAA&&this.switchTo<0&&this.mouseDown&&this.fireCd<=0){ this.shoot()
+    else if(!this.inAA&&!this.inAT&&this.switchTo<0&&this.mouseDown&&this.fireCd<=0){ this.shoot()
       if(!WEAPONS[this.weaponIdx].auto) this.mouseDown=false }
     this.health=Math.min(100,this.health+dt*DIFFICULTIES[this.difficulty].playerRegen) // difficulty-scaled regen
   }
   private updateEnemies(dt:number){
     const eye=this.pos.clone(); const boxes=this.colliderBoxes()
-    for(const e of this.enemies){ if(e.state==='dead') continue
-      const p=e.group.position
+    for(const e of this.enemies){ const p=e.group.position
+      if(e.state==='dead'){ // smooth fall instead of instant corpse snap
+        e.group.rotation.x=damp(e.group.rotation.x,-Math.PI/2,5,dt)
+        p.y=damp(p.y,e.home.y+0.25,5,dt); continue }
       e.flinch=Math.max(0,e.flinch-dt)
+      e.flinchSm=damp(e.flinchSm,e.flinch>0?1:0,10,dt)
       // target: player or ally, whichever is visible (never through walls)
-      const cands=[{pos:eye,kind:'player' as const,ally:-1},
+      const cands=[...(this.inPlane&&eye.y>17?[]:[{pos:eye,kind:'player' as const,ally:-1}]),
         ...this.allies.map((a,i)=>({pos:a.group.position.clone().add(new THREE.Vector3(0,1.35,0)),kind:'ally' as const,ally:i})).filter(c=>this.allies[c.ally].hp>0)]
       const fromEye=p.clone().add(new THREE.Vector3(0,1.5,0))
       const target=nearestVisible(fromEye,cands,boxes,ENEMY_ROLES[e.role].range)
@@ -2955,11 +3084,15 @@ export class Game {
       if(e.state==='patrol'&&target&&distToPlayer<encounterFor(this.mission.id,this.objectiveIdx).alertRange) e.state='combat'
       if(e.state==='patrol'){ e.walkPhase+=dt*2
         const nx=e.home.x+Math.sin(e.walkPhase*0.4)*2.4
-        e.group.rotation.y=Math.atan2(nx-p.x,0.001)+(Math.cos(e.walkPhase*0.4)>0?Math.PI/2:-Math.PI/2)
+        const patrolVelX=Math.cos(e.walkPhase*0.4)*1.92 // d(nx)/dt, eases to 0 at turnarounds
+        if(Math.abs(patrolVelX)>0.15) // damped turn, no ±90° snap at each end
+          e.group.rotation.y=dampAngle(e.group.rotation.y,headingYaw(patrolVelX,0),SMOOTH.enemyYaw,dt)
         p.x=nx; { const [px,pz]=pushOutOfBoxes(p.x,p.z,boxes,0.4,0.35,e.home.y); p.x=px; p.z=pz }
-        p.y=e.home.y+Math.abs(Math.sin(e.walkPhase))*0.05; continue }
+        const pSpeed=Math.abs(patrolVelX)
+        e.stride=strideAdvance(e.stride,pSpeed,dt)
+        p.y=e.home.y+this.applyWalkPose(e.group,e.legL,e.legR,e.stride,pSpeed).bob; continue }
       const face=target?target.pos:eye
-      e.group.lookAt(face.x,p.y,face.z)
+      e.group.rotation.y=dampAngle(e.group.rotation.y,headingYaw(face.x-p.x,face.z-p.z),SMOOTH.enemyYaw,dt)
       // cover discipline: periodically pick a cover point, move to it,
       // peek-fire from there; advance only when no LOS at all.
       e.coverT-=dt
@@ -2969,16 +3102,25 @@ export class Game {
       const goal=e.coverPos??p
       const toGoal=goal.clone().sub(p); toGoal.y=0
       const advance=!target&&distToPlayer>14
+      // desired velocity, then damped: cover/strafe direction changes
+      // and flinch stops glide instead of snapping
+      let dvx=0,dvz=0
       if(e.flinch<=0){
-        if(toGoal.length()>0.7) p.add(toGoal.normalize().multiplyScalar(ENEMY_ROLES[e.role].speed*dt))
-        else if(advance){ const dir=eye.clone().sub(p).setY(0).normalize(); p.add(dir.multiplyScalar(2.1*dt)) }
+        const goalDist=toGoal.length()
+        if(goalDist>0.7){ const d=toGoal.normalize(); const sp=Math.min(ENEMY_ROLES[e.role].speed,goalDist*2.5); dvx=d.x*sp; dvz=d.z*sp }
+        else if(advance){ const dir=eye.clone().sub(p).setY(0).normalize(); dvx=dir.x*2.1; dvz=dir.z*2.1 }
         else { e.strafeT-=dt; if(e.strafeT<=0){ e.strafeT=rand(1.4,2.8); e.strafeDir*=-1 }
           const dir=eye.clone().sub(p).setY(0).normalize()
-          p.add(new THREE.Vector3(-dir.z,0,dir.x).multiplyScalar(e.strafeDir*0.55*dt)) }
+          dvx=-dir.z*e.strafeDir*0.55; dvz=dir.x*e.strafeDir*0.55 }
       }
+      const ev=dampVec2({x:e.velX,z:e.velZ},{x:dvx,z:dvz},SMOOTH.enemyVel,dt)
+      e.velX=ev.x; e.velZ=ev.z; p.x+=ev.x*dt; p.z+=ev.z*dt
       p.x=clamp(p.x,-12,12); p.z=clamp(p.z,-90,13)
       { const [px,pz]=pushOutOfBoxes(p.x,p.z,boxes,0.4,0.35,e.home.y); p.x=px; p.z=pz }
-      e.walkPhase+=dt*7; p.y=e.home.y+Math.abs(Math.sin(e.walkPhase))*0.05-(e.flinch>0?0.06:0)
+      const eSpeed=Math.hypot(ev.x,ev.z)
+      e.stride=strideAdvance(e.stride,eSpeed,dt)
+      p.y=e.home.y+this.applyWalkPose(e.group,e.legL,e.legR,e.stride,eSpeed).bob-e.flinchSm*0.06
+      e.group.rotation.x=-e.flinchSm*0.09 // hit lean, eased in/out
       // burst fire with reload pauses; MP40 variant bursts, rifle single
       const rd=ENEMY_ROLES[e.role]; const burstSize=rd.burst, interval=rd.interval, reload=rd.reload
       const canFire=!!target&&e.flinch<=0
@@ -3001,6 +3143,16 @@ export class Game {
     }
   }
   private updateObjective(){
+    if(this.mission.id===8){ // Phase87 flight-stage gate, cumulative flags
+      const stage=mission8Stage(this.m8)
+      while(this.objectiveIdx<stage&&this.objectiveIdx<this.mission.objectives.length){
+        this.objectiveIdx++; this.audio.objective()
+        this.health=Math.min(100,this.health+DIFFICULTIES[this.difficulty].checkpointHeal)
+        this.saveCheckpoint()
+        if(this.objectiveIdx>=this.mission.objectives.length){
+          if(!this.finished){ this.finished=true; document.exitPointerLock(); this.cb.onComplete(this.kills) } }
+        else { this.updateMarker(); this.spawnObjectiveEnemies() } }
+      return }
     const o=this.mission.objectives[this.objectiveIdx]; if(!o) return
     const alive=this.enemies.filter(e=>e.state!=='dead').length
     const d=Math.hypot(this.pos.x-o.x,(this.pos.y-1.62)-(o.y??0),this.pos.z-o.z)
@@ -3027,12 +3179,15 @@ export class Game {
    * objective's enemies. No objective is skipped. */
   respawnAtCheckpoint(){
     const c=this.checkpoint; if(!c) return false
-    this.finished=false; this.paused=false; this.inAA=false; this.mouseDown=false
+    this.finished=false; this.paused=false; this.inAA=false; this.inAT=false; this.inPlane=false; this.mouseDown=false
+    this.flight=newFlight(); this.m8.landed=false
+    if(this.playerPlane) this.playerPlane.position.set(MISSION08.planeSpawn.x,MISSION08.planeSpawn.y,MISSION08.planeSpawn.z)
     this.reloadT=0; this.switchTo=-1; this.fireCd=0; this.ads=false; this.damageFlash=0; this.hitmark=0 // Phase35: no stale weapon state after respawn
     this.objectiveIdx=c.objectiveIdx; this.health=Math.max(c.health,60)
     this.ammo=WEAPONS.map((w,i)=>c.ammo[i]??w.mag); this.reserve=WEAPONS.map((w,i)=>c.reserve[i]??w.reserve); this.kills=c.kills; this.yaw=c.yaw; this.pitch=0
     for(const e of this.enemies) this.scene.remove(e.group); this.enemies=[]
-    this.allies.forEach((a,i)=>{ a.hp=Math.max(c.allyHp[i]??100,55); a.group.rotation.x=0
+    this.moveVel={x:0,z:0}; this.bobAmp=0
+    this.allies.forEach((a,i)=>{ a.hp=Math.max(c.allyHp[i]??100,55); a.group.rotation.x=0; a.velX=0; a.velZ=0; a.baseY=c.y
       const s=formationSlot(c.x,c.z,c.yaw,a.side); a.group.position.set(s.x,c.y,s.z) })
     this.squadHold=false
     if(this.physicsReady) this.physics.teleport(c.x,c.y+0.95,c.z)
@@ -3051,7 +3206,12 @@ export class Game {
     const g=new THREE.Group(); const uni=this.mat(uniform), dark=this.mat(0x474d38), skin=this.mat(0xc9a17c,0.8)
     const bx=(x:number,y:number,z:number,w:number,h:number,d:number,m:THREE.Material)=>{
       const q=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); q.position.set(x,y,z); g.add(q); return q }
-    bx(0,0.4,0,0.42,0.8,0.26,dark); bx(0,1.14,0,0.52,0.68,0.3,uni); bx(0,0.86,0,0.54,0.12,0.32,this.mat(0x2e2a22))
+    const legPivots:THREE.Group[]=[]
+    for(const lx of[-0.11,0.11]){ const pivot=new THREE.Group(); pivot.position.set(lx,0.84,0) // hip pivot: leg swing
+      const leg=new THREE.Mesh(new THREE.BoxGeometry(0.17,0.8,0.24),dark); leg.position.y=-0.4; pivot.add(leg)
+      const boot=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.12,0.3),this.mat(0x2a241c,0.7)); boot.position.set(0,-0.78,-0.03); pivot.add(boot)
+      g.add(pivot); legPivots.push(pivot) }
+    bx(0,1.14,0,0.52,0.68,0.3,uni); bx(0,0.86,0,0.54,0.12,0.32,this.mat(0x2e2a22))
     const head=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,10),skin); head.position.y=1.68; g.add(head)
     const helmet=new THREE.Mesh(new THREE.SphereGeometry(0.21,14,8,0,Math.PI*2,0,Math.PI/1.9),this.mat(helmetC,0.6))
     helmet.position.y=1.72; g.add(helmet)
@@ -3062,24 +3222,24 @@ export class Game {
     rbar.rotation.x=Math.PI/2; rbar.position.set(0,0.04,-0.7); rifle.add(rbar)
     rifle.position.set(0.14,1.3,-0.32); rifle.rotation.set(-0.08,0.18,0); g.add(rifle)
     bx(-0.18,1.3,-0.3,0.13,0.13,0.55,uni); bx(0.32,1.28,-0.18,0.13,0.13,0.45,uni)
-    g.traverse(o=>{o.castShadow=true}); return {group:g,rifle}
+    g.traverse(o=>{o.castShadow=true}); return {group:g,rifle,legL:legPivots[0],legR:legPivots[1]}
   }
   private buildSquad(){
     SQUAD.forEach((def,i)=>{
-      const {group,rifle}=this.proceduralSoldier(i?0x5c6248:0x565e46,0x4a5540)
+      const {group,rifle,legL,legR}=this.proceduralSoldier(i?0x5c6248:0x565e46,0x4a5540)
       const side=i?1:-1
       group.position.set(side*2.4,0,11.5); this.scene.add(group)
       // green ally marker cone (clear friendly identification)
       const mark=new THREE.Mesh(new THREE.ConeGeometry(0.16,0.34,4),new THREE.MeshBasicMaterial({color:0x51d66b}))
       mark.rotation.x=Math.PI; mark.position.y=2.15; mark.name='allyMarker'; group.add(mark)
-      this.allies.push({group,name:def.name,hp:100,shootCd:rand(0.6,1.4),side,walkPhase:rand(0,6),rifle})
+      this.allies.push({group,name:def.name,hp:100,shootCd:rand(0.6,1.4),side,walkPhase:rand(0,6),rifle,velX:0,velZ:0,stride:rand(0,6),baseY:0,legL,legR})
     })
   }
   private applySquadModels(){
     const keys=['teammate','sentinel']
     this.allies.forEach((a,i)=>{
       const tpl=this.templates.get(keys[i]); if(!tpl||a.group.userData.realModel) return
-      a.group.userData.realModel=true
+      a.group.userData.realModel=true; a.legL=undefined; a.legR=undefined // procedural legs replaced by model
       for(const c of [...a.group.children]) if(c!==a.rifle&&c.name!=='allyMarker') a.group.remove(c)
       const model=tpl.clone(true)
       const b=new THREE.Box3().setFromObject(model); const h=Math.max(b.max.y-b.min.y,0.001)
@@ -3097,25 +3257,37 @@ export class Game {
     const boxes=this.colliderBoxes()
     const playerFloor=Math.max(0,Math.round((this.pos.y-1.62)/3.2)*3.2)
     for(const a of this.allies){
-      if(a.hp<=0){ a.group.rotation.x=-Math.PI/2; continue }
+      if(a.hp<=0){ a.group.rotation.x=damp(a.group.rotation.x,-Math.PI/2,5,dt); continue }
       const p=a.group.position
+      if(Math.abs(p.y-a.baseY)>1.5) a.baseY=p.y // regroup/respawn teleport resync
       const follow=allyFollowTarget(this.pos.x,this.pos.z,this.yaw,a.side)
-      const targetPos=this.squadHold?{x:p.x,z:p.z,y:p.y}:{x:follow.x,z:follow.z,y:playerFloor}
+      const targetPos=(this.squadHold||this.inPlane)?{x:p.x,z:p.z,y:p.y}:{x:follow.x,z:follow.z,y:playerFloor}
       const distToPlayer=Math.hypot(p.x-this.pos.x,p.z-this.pos.z)
       // catch-up speed scales with distance; steer around walls, don't grind
       const speed=distToPlayer>10?6.4:this.keys.has('ShiftLeft')?5.6:4.6
       const wp=steerWaypoint({x:p.x,y:p.y,z:p.z},targetPos,boxes,a.side)
-      const step=allyStep(p.x,p.z,wp.x,wp.z,dt,speed)
-      p.x=clamp(step.x,-12.5,12.5); p.z=clamp(step.z,-90,14)
-      // separation: never block the player or each other
+      // damped velocity toward the waypoint with ease-out arrival:
+      // the follow point orbits as the player turns, and direct
+      // position stepping made allies jitter around it
+      const wpDx=wp.x-p.x, wpDz=wp.z-p.z, wpDist=Math.hypot(wpDx,wpDz)
+      if(wpDist>18){ p.x=wp.x; p.z=wp.z; a.velX=0; a.velZ=0 } // rejoin teleport, never stuck forever
+      else {
+        const desired=wpDist<0.35?{x:0,z:0}
+          :{x:wpDx/wpDist*Math.min(speed,wpDist*3),z:wpDz/wpDist*Math.min(speed,wpDist*3)}
+        const av=dampVec2({x:a.velX,z:a.velZ},desired,SMOOTH.allyVel,dt)
+        a.velX=av.x; a.velZ=av.z; p.x+=av.x*dt; p.z+=av.z*dt }
+      p.x=clamp(p.x,-12.5,12.5); p.z=clamp(p.z,-90,14)
+      // separation: never block the player or each other (soft push)
       for(const other of [this.pos,...this.allies.filter(o=>o!==a).map(o=>o.group.position)]){
         const dx=p.x-other.x, dz=p.z-other.z, d=Math.hypot(dx,dz)
-        if(d>0.001&&d<1.15){ p.x=other.x+dx/d*1.15; p.z=other.z+dz/d*1.15 } }
+        if(d>0.001&&d<1.15){ p.x=damp(p.x,other.x+dx/d*1.15,10,dt); p.z=damp(p.z,other.z+dz/d*1.15,10,dt) } }
       const [px,pz]=pushOutOfBoxes(p.x,p.z,boxes,0.4,0.35,p.y); p.x=px; p.z=pz
-      // floor following (Mission 3 stairs): ease to player's floor nearby
-      const targetY=distToPlayer<7?playerFloor:p.y
-      p.y+=(targetY-p.y)*Math.min(1,dt*2.2)
-      if(step.moving&&!this.squadHold){ a.walkPhase+=dt*8; p.y+=Math.abs(Math.sin(a.walkPhase))*0.05 }
+      // floor following (Mission 3 stairs): ease to player's floor nearby;
+      // bob rides on baseY instead of accumulating into p.y each frame
+      a.baseY=damp(a.baseY,distToPlayer<7?playerFloor:a.baseY,2.2,dt)
+      const aSpeed=Math.hypot(a.velX,a.velZ)
+      a.stride=strideAdvance(a.stride,this.squadHold?0:aSpeed,dt)
+      p.y=a.baseY+this.applyWalkPose(a.group,a.legL,a.legR,a.stride,this.squadHold?0:aSpeed).bob
       // nearest VISIBLE enemy only — no shooting through walls, and a
       // walled-off nearest enemy no longer blocks engaging a visible one
       const from=p.clone().add(new THREE.Vector3(0,1.45,0))
@@ -3124,7 +3296,7 @@ export class Game {
       const seen=nearestVisible(from,cands,boxes,50)
       if(seen){
         const best=seen.enemy
-        a.group.lookAt(best.group.position.x,p.y,best.group.position.z)
+        a.group.rotation.y=dampAngle(a.group.rotation.y,headingYaw(best.group.position.x-p.x,best.group.position.z-p.z),SMOOTH.allyYaw,dt)
         a.shootCd-=dt
         if(a.shootCd<=0){
           a.shootCd=rand(1.0,1.9)
@@ -3136,7 +3308,17 @@ export class Game {
             this.burst(seen.pos,0x8a1f1f,7,1.4,0.45)
             if(best.hp<=0) this.killEnemy(best) }
         }
-      } else a.group.rotation.y=this.yaw+Math.PI
+      } else if(this.tankAlive&&this.tank&&p.distanceTo(this.tank.position)<52){
+        // Phase87 squad fights the tank when no infantry target is visible
+        a.group.rotation.y=dampAngle(a.group.rotation.y,headingYaw(this.tank.position.x-p.x,this.tank.position.z-p.z),SMOOTH.allyYaw,dt)
+        a.shootCd-=dt
+        if(a.shootCd<=0){ a.shootCd=rand(1.1,2.0)
+          const muzzle=new THREE.Vector3(); a.rifle.getWorldPosition(muzzle)
+          this.audio.allyShot(this.pos.distanceTo(p),panForBearing(relativeBearing(this.pos.x,this.pos.z,this.yaw,p.x,p.z)))
+          const hitP=this.tank.position.clone().add(new THREE.Vector3(rand(-1,1),1.5,rand(-1,1)))
+          this.tracer(muzzle,hitP,0xffe9a8)
+          if(Math.random()<0.6) this.damageTank(gunDamage('ally','tank'),hitP) }
+      } else a.group.rotation.y=dampAngle(a.group.rotation.y,this.yaw+Math.PI,SMOOTH.allyYaw,dt)
     }
   }
   // ---------- Phase 18: uploaded weapon viewmodels ----------
@@ -3213,11 +3395,418 @@ export class Game {
         for(const e of this.enemies){ if(e.state==='dead') continue
           const d=Math.hypot(e.group.position.x-cx,e.group.position.z-cz)
           const ad=artilleryDamage(d); if(ad>0){ e.hp-=ad; e.state='combat'; e.flinch=0.4; if(e.hp<=0) this.killEnemy(e) } }
+        if(this.tankAlive&&this.tank&&Math.hypot(this.tank.position.x-cx,this.tank.position.z-cz)<13)
+          this.damageTank(gunDamage('artillery','tank'))
       },1400); this.timers.add(tid) } }
     else this.audio.interact()
     this.interactUsedAt.set(near.index,performance.now()/1000)
     if(near.def.cooldown===0) this.interactUsedAt.set(near.index,performance.now()/1000+1e9)
     this.notice=res.notice; this.noticeT=4
+  }
+  // ---------- Phase 87: AT gun, live tank, flags, player plane ----------
+  private buildATGun(){
+    if(this.mission.theme==='house') return
+    const g=new THREE.Group(); g.position.set(-6.5,0,-4)
+    const sand=new THREE.Mesh(new THREE.TorusGeometry(1.6,0.4,8,18),this.mat(0x8a7a58))
+    sand.rotation.x=Math.PI/2; sand.position.y=0.3; g.add(sand)
+    for(const sx of[-0.85,0.85]){ const wheel=new THREE.Mesh(new THREE.CylinderGeometry(0.52,0.52,0.14,16),this.mat(0x3f4638,0.6))
+      wheel.rotation.z=Math.PI/2; wheel.position.set(sx,0.52,-0.15); g.add(wheel)
+      const leg=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,1.9),this.mat(0x4e5548,0.6))
+      leg.position.set(sx*0.7,0.28,1.0); leg.rotation.y=sx*0.32; g.add(leg) }
+    const barrelG=new THREE.Group(); barrelG.position.y=0.95; barrelG.rotation.order='YXZ'
+    const shield=new THREE.Mesh(new THREE.BoxGeometry(1.7,1.0,0.09),this.mat(0x55604e,0.55))
+    shield.position.set(0,0.05,-0.35); shield.rotation.x=-0.18; barrelG.add(shield)
+    const barrel=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.075,3.1,10),this.mat(0x2e3236,0.4))
+    barrel.rotation.x=Math.PI/2; barrel.position.set(0,0.12,-1.7); barrelG.add(barrel)
+    const brake=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,0.34,10),this.mat(0x23272c,0.4))
+    brake.rotation.x=Math.PI/2; brake.position.set(0,0.12,-3.15); barrelG.add(brake)
+    const breech=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.4,0.6),this.mat(0x3a4034,0.5))
+    breech.position.set(0,0.05,0.15); barrelG.add(breech)
+    for(let i=0;i<4;i++){ const shell=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.55,8),this.mat(0xc9a44a,0.35))
+      shell.position.set(1.25,0.28,-0.6+i*0.34); g.add(shell) } // ready shells by the gun
+    g.add(barrelG); this.atBarrel=barrelG
+    g.traverse(o=>{o.castShadow=true}); this.scene.add(g); this.atGun=g
+    this.colliders.push({min:new THREE.Vector3(-7.4,0,-4.9),max:new THREE.Vector3(-5.6,1.3,-3.1)})
+  }
+  private toggleAT(){
+    if(!this.atGun) return
+    if(this.inAT){ this.inAT=false; this.yaw=this.atYaw; this.pitch=0; return }
+    if(this.pos.distanceTo(this.atGun.position)<3.4){ this.inAT=true; this.ads=false
+      this.atYaw=this.yaw; this.atPitch=clamp(this.pitch,-0.08,1.1)
+      this.notice='Anti-tank gun — mouse aim · click fire · E exit. Hurts tank AND plane.'; this.noticeT=3.5 }
+  }
+  /** Ray vs sphere: distance along ray of closest approach, or null. */
+  private raySphere(origin:THREE.Vector3,dir:THREE.Vector3,center:THREE.Vector3,radius:number){
+    const oc=center.clone().sub(origin); const t=oc.dot(dir)
+    if(t<0) return null
+    const d2=oc.lengthSq()-t*t
+    return d2<=radius*radius?t:null
+  }
+  private damageTank(amount:number,at?:THREE.Vector3){
+    if(!this.tankAlive||!this.tank) return
+    this.tankHp-=amount; this.hitmark=hitmarkDuration(false); this.audio.hit()
+    const p=at??this.tank.position.clone().add(new THREE.Vector3(0,1.6,0))
+    this.burst(p,0xffa03c,12,3,0.6,0.09)
+    if(this.tankHp<=0){ this.tankAlive=false; this.kills++; this.m8.tankDown=true
+      this.hitmark=hitmarkDuration(true); this.audio.explosion()
+      this.explosionSprite(this.tank.position.clone().add(new THREE.Vector3(0,2,0)),10)
+      this.fireSprite(this.tank.position.clone().add(new THREE.Vector3(0,2.2,0)),4.2)
+      this.smokeSprite(this.tank.position.clone().add(new THREE.Vector3(0,4,0)),3.6)
+      this.tank.rotation.z=0.06; this.notice='Panzer IV destroyed!'; this.noticeT=4 }
+  }
+  private damageEnemyPlane(amount:number){
+    if(!this.plane||this.planeState.state==='gone'||this.planeState.state==='crashing') return
+    this.planeState=aircraftDamage(this.planeState,amount)
+    this.burst(this.plane.position,0xffa03c,12,3,0.6,0.09); this.hitmark=hitmarkDuration(false); this.audio.hit()
+    if(this.planeState.state==='crashing'){ this.explosionSprite(this.plane.position,7)
+      this.m8.enemyPlaneDown=true; this.notice='Enemy Bf 109 going down!'; this.noticeT=4 }
+  }
+  private fireATGun(){
+    if(!this.atGun||this.atAmmoState.ammo<=0||this.atCd>0) return
+    this.atCd=AT_GUN.fireInterval
+    this.atAmmoState=stepEmplacement(this.atAmmoState,0,true,AT_GUN.shells,AT_GUN.reloadTime)
+    this.audio.aaShot(); this.recoilVel+=1.6; this.muzzle.intensity=24
+    const from=this.atGun.position.clone().add(new THREE.Vector3(0,1.1,0))
+    const dir=new THREE.Vector3(-Math.sin(this.atYaw)*Math.cos(this.atPitch),Math.sin(this.atPitch),-Math.cos(this.atYaw)*Math.cos(this.atPitch))
+    const to=from.clone().add(dir.clone().multiplyScalar(AT_GUN.range))
+    this.tracer(from,to,0xffd34d); this.burst(from,0xffc46b,10,2.2,0.25,0.09)
+    // AT shell damages BOTH the tank and the plane (owner requirement)
+    let hitSomething=false
+    if(this.tankAlive&&this.tank){ const t=this.raySphere(from,dir,this.tank.position.clone().add(new THREE.Vector3(0,1.4,0)),2.6)
+      if(t!==null&&t<AT_GUN.range){ hitSomething=true
+        const p=from.clone().add(dir.clone().multiplyScalar(t))
+        this.explosionSprite(p,4.5); this.damageTank(gunDamage('at','tank'),p) } }
+    if(!hitSomething&&this.plane&&this.planeState.state!=='gone'&&this.planeState.state!=='crashing'){
+      const hit=aaHit(this.atYaw,this.atPitch,this.plane.position.x,this.plane.position.y,this.plane.position.z,from.x,from.y,from.z)
+      if(hit.hit){ hitSomething=true; this.explosionSprite(this.plane.position,5)
+        this.damageEnemyPlane(gunDamage('at','plane')) } }
+    if(!hitSomething){ const end=from.clone().add(dir.clone().multiplyScalar(60))
+      if(end.y<1) end.y=1
+      this.burst(end,0xcbb98a,16,3.4,0.8,0.09); this.smokeSprite(end,2.2) }
+  }
+  private buildTank(){
+    if(!tankInMission(this.mission.theme)) return
+    const g=new THREE.Group()
+    const start=this.mission.id===8?MISSION08.tankSpawn:{x:8,z:-58}
+    g.position.set(start.x,0,start.z)
+    // procedural hull (release-safe stand-in; uploaded panzer_iv model
+    // replaces it in applyTankModel, turret shell stays and rotates)
+    const hull=new THREE.Group(); hull.name='tankHull'
+    const bx=(x:number,y:number,z:number,w:number,h:number,d:number,c:number)=>{
+      const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),this.mat(c,0.55)); m.position.set(x,y,z); hull.add(m); return m }
+    bx(0,1.0,0,2.9,1.15,6.4,0x5c584c)
+    for(const sx of[-1.5,1.5]){ bx(sx,0.5,0,0.6,1.0,6.7,0x33302c)
+      for(let i=0;i<6;i++){ const wheel=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.34,0.14,12),this.mat(0x454038,0.6))
+        wheel.rotation.z=Math.PI/2; wheel.position.set(sx+(sx<0?-0.32:0.32),0.42,-2.6+i*1.05); hull.add(wheel); this.tankWheels.push(wheel) } }
+    bx(0,1.68,0.4,2.5,0.35,4.6,0x666254)
+    g.add(hull)
+    // rotating turret shell envelops the model turret; barrel forward -Z
+    const turret=new THREE.Group(); turret.position.set(0,1.95,0.45); turret.rotation.order='YXZ'
+    const shell=new THREE.Mesh(new THREE.BoxGeometry(2.15,0.95,2.7),this.mat(0x605c4e,0.5))
+    shell.position.set(0,0.42,0.1); turret.add(shell)
+    const cupola=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.38,0.3,12),this.mat(0x555144,0.5))
+    cupola.position.set(-0.45,1.02,0.55); turret.add(cupola)
+    const barrel=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.1,3.9,10),this.mat(0x3a3a34,0.4))
+    barrel.rotation.x=Math.PI/2; barrel.position.set(0,0.45,-3.1); turret.add(barrel)
+    const brake=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.14,0.4,10),this.mat(0x2e2e2a,0.4))
+    brake.rotation.x=Math.PI/2; brake.position.set(0,0.45,-4.95); turret.add(brake)
+    // white cross side markings (historical vehicle marking)
+    for(const sx of[-1.09,1.09]){ const v=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.62,0.16),this.mat(0xd8d2c4,0.7))
+      v.position.set(sx,0.42,0.35); turret.add(v)
+      const h=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.16,0.62),this.mat(0xd8d2c4,0.7))
+      h.position.set(sx,0.42,0.35); turret.add(h) }
+    g.add(turret); this.tankTurret=turret
+    g.traverse(o=>{o.castShadow=true}); this.scene.add(g)
+    this.tank=g; this.tankAlive=true; this.tankHp=TANK.hp
+  }
+  private applyTankModel(){
+    const tpl=this.templates.get('panzeriv')
+    if(!tpl||!this.tank||this.tank.userData.realModel) return
+    this.tank.userData.realModel=true
+    const hull=this.tank.getObjectByName('tankHull'); if(hull) hull.visible=false
+    const model=tpl.clone(true)
+    const b=new THREE.Box3().setFromObject(model); const sz=new THREE.Vector3(); b.getSize(sz)
+    model.scale.setScalar(6.4/Math.max(sz.x,sz.y,sz.z,0.001))
+    model.rotation.y=PANZERIV_MODEL_YAW // barrel +Z in file -> forward -Z
+    model.updateMatrixWorld(true)
+    const b2=new THREE.Box3().setFromObject(model); const c=new THREE.Vector3(); b2.getCenter(c)
+    model.position.set(-c.x,-b2.min.y,-c.z)
+    this.tank.add(model); this.mergeModelMeshes(model)
+  }
+  private updateTank(dt:number){
+    // shells in flight (tank main gun)
+    for(let i=this.shells.length-1;i>=0;i--){ const sh=this.shells[i]
+      sh.life-=dt; sh.vel.y-=3.2*dt; sh.mesh.position.addScaledVector(sh.vel,dt)
+      const p=sh.mesh.position
+      const nearPlayer=p.distanceTo(this.pos)<1.6
+      const nearAlly=this.allies.find(a=>a.hp>0&&p.distanceTo(a.group.position.clone().add(new THREE.Vector3(0,1.2,0)))<1.6)
+      if(nearPlayer||nearAlly||p.y<=0.25||sh.life<=0){
+        this.explosionSprite(p.clone(),4.2); this.burst(p,0xcbb98a,20,4,0.9,0.1); this.audio.explosion()
+        const dp=p.distanceTo(this.pos)
+        if(dp<TANK.splashRadius&&!this.finished){ this.health-=TANK.shellDamagePlayer*(1-dp/(TANK.splashRadius*1.6))
+          this.damageFlash=0.5; this.audio.hurt()
+          if(this.health<=0){ this.finished=true; document.exitPointerLock(); this.cb.onDeath() } }
+        for(const a of this.allies){ if(a.hp<=0) continue
+          if(p.distanceTo(a.group.position.clone().add(new THREE.Vector3(0,1.2,0)))<TANK.splashRadius){
+            a.hp-=TANK.shellDamageAlly; this.burst(a.group.position.clone().add(new THREE.Vector3(0,1.2,0)),0x8a1f1f,8,1.6,0.5)
+            if(a.hp<=0) this.audio.thud() } }
+        this.scene.remove(sh.mesh); sh.mesh.geometry.dispose(); this.shells.splice(i,1) } }
+    if(!this.tank||!this.tankAlive) return
+    const tp=this.tank.position
+    if(!this.inPlane&&this.physicsReady){ const dx=this.pos.x-tp.x, dz=this.pos.z-tp.z, d=Math.hypot(dx,dz)
+      if(d>0.01&&d<2.7&&this.pos.y<3) this.physics.teleport(tp.x+dx/d*2.7,Math.max(0.95,this.pos.y-0.67),tp.z+dz/d*2.7) }
+    const cands=[{kind:'player' as const,dist:tp.distanceTo(this.pos),alive:!this.finished,altitude:this.pos.y},
+      ...this.allies.map(a=>({kind:'ally' as const,dist:tp.distanceTo(a.group.position),alive:a.hp>0,altitude:0}))]
+    const target=pickTankTarget(cands)
+    this.tankAmmoState=stepTankAmmo(this.tankAmmoState,dt,false)
+    if(!target){ this.tankSpeed=damp(this.tankSpeed,0,1.5,dt); tp.y=damp(tp.y,0,6,dt); return }
+    const targetPos=target.kind==='player'?this.pos.clone()
+      :this.allies.reduce((best,a)=>a.hp>0&&tp.distanceTo(a.group.position)<tp.distanceTo(best)?a.group.position.clone().add(new THREE.Vector3(0,1.2,0)):best,
+        new THREE.Vector3(0,1.2,-40))
+    // hull advances on the shooter team, turret tracks the target
+    const toTarget=targetPos.clone().sub(tp); toTarget.y=0
+    const dist=toTarget.length()
+    if(dist>0.1){ const hullYaw=Math.atan2(-toTarget.x,-toTarget.z)
+      const prevYaw=this.tank.rotation.y
+      // damped hull slew (rate-capped) + eased drive speed; the hull
+      // drives along its own forward, never slides sideways to target
+      this.tank.rotation.y=dampAngle(prevYaw,hullYaw,SMOOTH.tankHullYaw,dt,0.5)
+      const dy=wrapAngle(hullYaw-this.tank.rotation.y)
+      const drive=tankSpeedStep(this.tankSpeed,dist,dt,Math.abs(dy)<0.6)
+      this.tankSpeed=drive.speed
+      if(drive.step>0){ const fwd=new THREE.Vector3(-Math.sin(this.tank.rotation.y),0,-Math.cos(this.tank.rotation.y))
+        tp.addScaledVector(fwd,drive.step)
+        tp.x=clamp(tp.x,-12,12); tp.z=clamp(tp.z,-90,13)
+        const [px,pz]=pushOutOfBoxes(tp.x,tp.z,this.colliderBoxes(),1.9,0.35,0); tp.x=px; tp.z=pz }
+      // track/wheel roll + suspension bob/lean from real speed & turn
+      this.tankTrackPhase+=this.tankSpeed*dt/0.34
+      if(this.tankWheels[0]?.parent?.visible)
+        for(const w of this.tankWheels) w.rotation.x=this.tankTrackPhase
+      const speedF=Math.min(1,this.tankSpeed/TANK.speed)
+      const yawRate=dt>0?wrapAngle(this.tank.rotation.y-prevYaw)/dt:0
+      tp.y=Math.sin(this.tankTrackPhase*2)*0.015*speedF
+      this.tank.rotation.z=damp(this.tank.rotation.z,
+        clamp(-yawRate*0.05,-0.04,0.04)+Math.sin(this.tankTrackPhase)*0.006*speedF,6,dt) }
+    if(this.tankTurret){ const local=this.tank.worldToLocal(targetPos.clone())
+      const wantYaw=Math.atan2(-local.x,-(local.z-0.45))
+      this.tankTurret.rotation.y=dampAngle(this.tankTurret.rotation.y,wantYaw,SMOOTH.tankTurretYaw,dt,TANK.turretRate)
+      const horiz=Math.hypot(local.x,local.z-0.45)
+      this.tankTurret.rotation.x=damp(this.tankTurret.rotation.x,
+        clamp(-Math.atan2(targetPos.y-2.4,Math.max(horiz,1)),-0.32,0.18),SMOOTH.tankTurretPitch,dt) }
+    // main gun: shell counter + reload discipline, lead the target a little
+    this.tankFireCd-=dt
+    if(this.tankFireCd<=0&&this.tankAmmoState.shells>0&&dist<78&&dist>7){
+      this.tankFireCd=TANK.fireInterval*rand(0.85,1.2)
+      this.tankAmmoState=stepTankAmmo(this.tankAmmoState,0,true)
+      const muzzle=new THREE.Vector3(0,0.45,-5.1)
+      if(this.tankTurret) this.tankTurret.localToWorld(muzzle)
+      const aim=targetPos.clone(); aim.x+=rand(-1.6,1.6); aim.z+=rand(-1.6,1.6)
+      const vel=aim.sub(muzzle).normalize().multiplyScalar(TANK.shellSpeed)
+      vel.y+=dist*0.028 // slight arc
+      const mesh=new THREE.Mesh(new THREE.SphereGeometry(0.13,8,6),
+        new THREE.MeshBasicMaterial({color:0xffc46b}))
+      mesh.position.copy(muzzle); this.scene.add(mesh)
+      this.shells.push({mesh,vel,life:4})
+      this.tracer(muzzle,muzzle.clone().add(vel.clone().normalize().multiplyScalar(6)),0xffd34d)
+      this.burst(muzzle,0xffc46b,10,2.4,0.3,0.1); this.audio.aaShot() }
+  }
+  private flagTexture(){
+    const c=document.createElement('canvas'); c.width=256; c.height=160
+    const g=c.getContext('2d')!
+    g.fillStyle='#a51f1f'; g.fillRect(0,0,256,160) // historical flag field
+    g.fillStyle='#f2ede2'; g.beginPath(); g.arc(128,80,52,0,Math.PI*2); g.fill()
+    g.strokeStyle='#151515'; g.lineWidth=17; g.lineCap='square'
+    // hooked-cross emblem, drawn as four bent arms (historical detail)
+    for(let i=0;i<4;i++){ const a=i*Math.PI/2+0.42
+      const x1=128+Math.cos(a)*10, y1=80+Math.sin(a)*10
+      const x2=128+Math.cos(a)*34, y2=80+Math.sin(a)*34
+      const x3=x2+Math.cos(a+Math.PI/2)*30, y3=y2+Math.sin(a+Math.PI/2)*30
+      g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.lineTo(x3,y3); g.stroke() }
+    g.fillStyle='rgba(60,40,30,0.25)'
+    for(let i=0;i<40;i++) g.fillRect(Math.random()*256,Math.random()*160,8,3) // weathering
+    const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; return tex
+  }
+  private buildFlags(){
+    if(this.mission.theme==='house') return
+    const tex=this.flagTexture()
+    for(const spot of FLAG_POLES){
+      const g=new THREE.Group(); g.position.set(spot.x,0,spot.z)
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.09,7.6,8),this.mat(0x3a3d40,0.5))
+      pole.position.y=3.8; g.add(pole)
+      const finial=new THREE.Mesh(new THREE.SphereGeometry(0.13,10,8),this.mat(0xc9a44a,0.35))
+      finial.position.y=7.72; g.add(finial)
+      const flag=new THREE.Mesh(new THREE.PlaneGeometry(2.5,1.55,8,4),
+        new THREE.MeshStandardMaterial({map:tex,side:THREE.DoubleSide,roughness:0.9}))
+      flag.position.set(spot.x<0?1.28:-1.28,6.75,0); flag.name='flagCloth'; g.add(flag)
+      const base=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.7,0.5,10),this.mat(0x6d675c,0.9))
+      base.position.y=0.25; g.add(base)
+      g.traverse(o=>{o.castShadow=true}); this.scene.add(g); this.flags.push(g) }
+  }
+  /** Uploaded wehrmacht_soldier (unrigged A-pose) as static flag
+   * sentries — feasible use without breaking combat poses. */
+  private placeFlagSentries(){
+    const tpl=this.templates.get('soldier'); if(!tpl||this.mission.theme==='house') return
+    FLAG_POLES.slice(0,2).forEach((spot,i)=>{
+      const model=tpl.clone(true)
+      const b=new THREE.Box3().setFromObject(model); const h=Math.max(b.max.y-b.min.y,0.001)
+      model.scale.setScalar(1.8/h)
+      model.position.set(spot.x+(spot.x<0?1.1:-1.1),-b.min.y*(1.8/h),spot.z+0.8)
+      model.rotation.y=i?Math.PI*0.85:Math.PI*1.15
+      this.scene.add(model); this.mergeModelMeshes(model) })
+  }
+  private makeFighter():THREE.Group{
+    const g=new THREE.Group()
+    const tpl=this.templates.get('bf109')
+    if(tpl){ const model=tpl.clone(true); model.name='fighterModel'
+      const b=new THREE.Box3().setFromObject(model); const sz=new THREE.Vector3(); b.getSize(sz)
+      model.scale.setScalar(9.9/Math.max(sz.x,sz.y,sz.z,0.001)); model.rotation.y=BF109_MODEL_YAW
+      model.updateMatrixWorld(true)
+      const b2=new THREE.Box3().setFromObject(model); const c=new THREE.Vector3(); b2.getCenter(c)
+      model.position.set(-c.x,-c.y,-c.z)
+      g.add(model); this.mergeModelMeshes(model)
+    } else { // release-safe original procedural fighter, nose -Z
+      const body=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.24,8.8,10),this.mat(0x5a6252,0.55))
+      body.rotation.x=Math.PI/2; g.add(body)
+      const wing=new THREE.Mesh(new THREE.BoxGeometry(9.9,0.14,1.7),this.mat(0x525c4a,0.55)); wing.position.z=-0.6; g.add(wing)
+      const tail=new THREE.Mesh(new THREE.BoxGeometry(3,0.12,1),this.mat(0x525c4a,0.55)); tail.position.z=4; g.add(tail)
+      const fin=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.3,1.1),this.mat(0xc9a44a,0.55)); fin.position.set(0,0.6,4); g.add(fin)
+      const nose=new THREE.Mesh(new THREE.CylinderGeometry(0.44,0.44,0.7,10),this.mat(0xc9a44a,0.5))
+      nose.rotation.x=Math.PI/2; nose.position.z=-4.3; g.add(nose)
+      const canopy=new THREE.Mesh(new THREE.SphereGeometry(0.42,12,8),this.mat(0x2c3844,0.25))
+      canopy.scale.set(0.8,0.7,1.7); canopy.position.set(0,0.48,0.5); g.add(canopy)
+    }
+    const propG=new THREE.Group(); propG.name='prop'; propG.position.z=BF109_PROP_Z
+    for(let i=0;i<3;i++){ const blade=new THREE.Mesh(new THREE.BoxGeometry(0.16,1.55,0.05),this.mat(0x1c1c1c,0.4))
+      blade.position.y=0.78; const pivot=new THREE.Group(); pivot.rotation.z=i*Math.PI*2/3; pivot.add(blade); propG.add(pivot) }
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(1.6,24),new THREE.MeshBasicMaterial({color:0x222222,transparent:true,opacity:0.16,side:THREE.DoubleSide,depthWrite:false}))
+    propG.add(disc); g.add(propG)
+    g.traverse(o=>{o.castShadow=true})
+    return g
+  }
+  private buildPlayerPlane(){
+    const g=this.makeFighter()
+    g.position.set(MISSION08.planeSpawn.x,MISSION08.planeSpawn.y,MISSION08.planeSpawn.z)
+    this.scene.add(g); this.playerPlane=g; this.playerProp=g.getObjectByName('prop')
+    // signpost ring so the plane is findable from spawn
+    const ring=new THREE.Mesh(new THREE.RingGeometry(5.4,5.9,36),
+      new THREE.MeshBasicMaterial({color:0x7ab8d4,transparent:true,opacity:0.75,side:THREE.DoubleSide,depthWrite:false}))
+    ring.rotation.x=-Math.PI/2; ring.position.set(MISSION08.planeSpawn.x,0.09,MISSION08.planeSpawn.z)
+    this.scene.add(ring)
+  }
+  private applyPlayerPlaneModel(){
+    if(!this.playerPlane||this.playerPlane.userData.realModel||!this.templates.has('bf109')) return
+    if(this.playerPlane.getObjectByName('fighterModel')){ this.playerPlane.userData.realModel=true; return }
+    this.playerPlane.userData.realModel=true
+    const pos=this.playerPlane.position.clone(), rot=this.playerPlane.rotation.clone()
+    this.scene.remove(this.playerPlane)
+    const g=this.makeFighter(); g.position.copy(pos); g.rotation.copy(rot)
+    this.scene.add(g); this.playerPlane=g; this.playerProp=g.getObjectByName('prop')
+  }
+  private enterPlane(){
+    if(!this.playerPlane||this.inPlane) return
+    this.inPlane=true; this.ads=false; this.mouseDown=false
+    this.yaw=this.playerPlane.rotation.y; this.pitch=0
+    this.planeVisYaw=this.yaw; this.planeVisPitch=0; this.planeVisBank=this.flight.bank
+    this.planeCamSm=null; this.planeLookSm=null
+    this.notice=PLANE_CONTROLS_HINT; this.noticeT=6
+    if(!this.planeSpawned) this.spawnPlane() // enemy fighter is up
+  }
+  private exitPlane(){
+    if(!this.playerPlane) return
+    this.inPlane=false; this.mouseDown=false
+    const p=this.playerPlane.position
+    const exit=new THREE.Vector3(clamp(p.x+3.4,-12,12),0,clamp(p.z+1,-90,13))
+    if(this.physicsReady) this.physics.teleport(exit.x,0.95,exit.z)
+    this.moveVel={x:0,z:0}; this.bobAmp=0
+    this.pos.set(exit.x,1.62,exit.z); this.pitch=0
+    this.notice='Out of the plane — E by the Bf 109 to fly again'; this.noticeT=3
+  }
+  private firePlaneGuns(dt:number){
+    this.planeFireCd-=dt
+    const firing=this.mouseDown||this.keys.has('Space')
+    if(!firing||this.planeFireCd>0||!this.playerPlane) return
+    if(this.planeAmmo<=0){ this.notice='Plane guns empty — land and use the AT/AA guns'; this.noticeT=3; this.planeFireCd=0.5; return }
+    this.planeFireCd=PLANE.fireInterval; this.planeAmmo--; this.planeWing*=-1
+    this.audio.aaShot(); this.muzzle.intensity=16
+    const dir=new THREE.Vector3(-Math.sin(this.yaw)*Math.cos(this.pitch),Math.sin(this.pitch),-Math.cos(this.yaw)*Math.cos(this.pitch))
+    const right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw))
+    const from=this.playerPlane.position.clone().add(right.multiplyScalar(this.planeWing*2.1)).add(dir.clone().multiplyScalar(2))
+    const to=from.clone().add(dir.clone().multiplyScalar(160))
+    this.tracer(from,to,0xffe27a)
+    // plane guns damage enemy plane, tank and soldiers
+    if(this.plane&&this.planeState.state!=='gone'&&this.planeState.state!=='crashing'){
+      const t=this.raySphere(from,dir,this.plane.position,3.4)
+      if(t!==null){ this.damageEnemyPlane(gunDamage('plane-guns','plane')); return } }
+    if(this.tankAlive&&this.tank){
+      const t=this.raySphere(from,dir,this.tank.position.clone().add(new THREE.Vector3(0,1.4,0)),2.8)
+      if(t!==null){ this.damageTank(gunDamage('plane-guns','tank'),
+        from.clone().add(dir.clone().multiplyScalar(t))); return } }
+    for(const e of this.enemies){ if(e.state==='dead') continue
+      const t=this.raySphere(from,dir,e.group.position.clone().add(new THREE.Vector3(0,1.1,0)),0.85)
+      if(t!==null){ e.hp-=gunDamage('plane-guns','soldier'); e.state='combat'; e.flinch=0.28
+        this.burst(e.group.position.clone().add(new THREE.Vector3(0,1.1,0)),0x8a1f1f,8,1.6,0.5)
+        if(e.hp<=0) this.killEnemy(e); return } }
+  }
+  private updatePlayerPlane(dt:number){
+    if(!this.playerPlane) return
+    const p=this.playerPlane.position
+    if(this.playerProp) this.playerProp.rotation.z+=dt*(6+this.flight.throttle*64)
+    if(!this.inPlane) return
+    const step=stepFlight(this.flight,{
+      throttleUp:this.keys.has('KeyW'), throttleDown:this.keys.has('KeyS'),
+      bankLeft:this.keys.has('KeyA'), bankRight:this.keys.has('KeyD') },dt,p.y)
+    this.flight=step.state; this.yaw+=step.yawDelta
+    this.pitch=clamp(this.pitch,-0.62,0.62)
+    const dir=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw))
+    p.addScaledVector(dir,this.flight.speed*dt)
+    p.y+=flightVerticalSpeed(this.flight.speed,this.pitch,p.y)*dt
+    p.x=clamp(p.x,PLANE.bounds.minX,PLANE.bounds.maxX)
+    p.z=clamp(p.z,PLANE.bounds.minZ,PLANE.bounds.maxZ)
+    if(p.y<PLANE.bounds.minY){ // ground: roll, or a hard arrival hurts
+      if(this.pitch<-0.34&&this.flight.speed>24&&!this.finished){
+        this.health-=22; this.damageFlash=0.6; this.audio.hurt(); this.burst(p,0xcbb98a,22,4,0.9,0.1)
+        this.notice='Hard landing! Pull up (mouse) and slow down (S)'; this.noticeT=3.5
+        if(this.health<=0){ this.finished=true; document.exitPointerLock(); this.cb.onDeath() } }
+      p.y=PLANE.bounds.minY; if(this.pitch<0) this.pitch*=0.6 }
+    p.y=Math.min(p.y,PLANE.bounds.maxY)
+    // visual attitude damped toward sim attitude: mouse steps and bank
+    // changes roll in smoothly instead of snapping the airframe
+    this.planeVisYaw=dampAngle(this.planeVisYaw,this.yaw,SMOOTH.planeVisual,dt)
+    this.planeVisPitch=damp(this.planeVisPitch,this.pitch,SMOOTH.planeVisual,dt)
+    this.planeVisBank=damp(this.planeVisBank,this.flight.bank,7,dt)
+    this.planeRollPhase+=this.flight.speed*dt*1.4
+    const groundRumble=p.y<=PLANE.bounds.minY+0.05
+      ?Math.sin(this.planeRollPhase)*0.012*Math.min(1,this.flight.speed/15):0
+    this.playerPlane.rotation.order='YXZ'
+    this.playerPlane.rotation.y=this.planeVisYaw // nose -Z = heading (-sin,-cos)
+    this.playerPlane.rotation.x=-this.planeVisPitch
+    this.playerPlane.rotation.z=this.planeVisBank+groundRumble
+    this.pos.copy(p).add(new THREE.Vector3(0,0.4,0))
+    if(planeCanTakeOff(this.flight.speed)&&p.y>9&&!this.m8.tookOff){
+      this.m8.tookOff=true; this.notice='Airborne! Shoot down the enemy Bf 109 — Space / left mouse'; this.noticeT=5 }
+    if(this.m8.tankDown&&this.m8.enemyPlaneDown&&!this.m8.landed){
+      const d=Math.hypot(p.x-MISSION08.landingMarker.x,p.z-MISSION08.landingMarker.z)
+      if(planeLanded(this.flight.speed,p.y,d)){ this.m8.landed=true
+        this.notice='Landed on the marker — mission complete!'; this.noticeT=5 } }
+    this.firePlaneGuns(dt)
+    // camera: external chase (default, whole plane) or cockpit (C)
+    this.viewmodel.visible=false
+    if(this.planeCam===1){ this.camera.position.copy(p).add(new THREE.Vector3(0,0.85,0))
+        .add(dir.clone().multiplyScalar(0.6))
+      this.camera.rotation.order='YXZ'; this.camera.rotation.y=this.yaw
+      this.camera.rotation.x=this.pitch; this.camera.rotation.z=this.planeVisBank*0.7 }
+    else { // chase camera damped (position + look target): rigid attach
+      // amplified every mouse step into camera jitter
+      const back=new THREE.Vector3(Math.sin(this.planeVisYaw),0,Math.cos(this.planeVisYaw))
+      const wantCam=p.clone().add(back.multiplyScalar(13.5)).add(new THREE.Vector3(0,4.6,0))
+      const visDir=new THREE.Vector3(-Math.sin(this.planeVisYaw),0,-Math.cos(this.planeVisYaw))
+      const wantLook=p.clone().add(visDir.multiplyScalar(18)).add(new THREE.Vector3(0,0.6,0))
+      if(!this.planeCamSm||this.planeCamSm.distanceTo(wantCam)>40){ this.planeCamSm=wantCam; this.planeLookSm=wantLook }
+      else { this.planeCamSm.lerp(wantCam,1-Math.exp(-SMOOTH.planeCam*dt))
+        this.planeLookSm!.lerp(wantLook,1-Math.exp(-12*dt)) }
+      this.camera.position.copy(this.planeCamSm)
+      this.camera.lookAt(this.planeLookSm!) }
+    this.audio.planeEngine(4+ (1-this.flight.throttle)*10)
   }
   // ---------- Phase 18: AA gun + Bf 109 aircraft encounter ----------
   private buildAA(){
@@ -3257,33 +3846,20 @@ export class Game {
   }
   private spawnPlane(){
     this.planeSpawned=true; this.planeT=0; this.planeState={hp:100,state:'attack'}
-    const g=new THREE.Group()
-    const tpl=this.templates.get('bf109')
-    if(tpl){ const model=tpl.clone(true)
-      const b=new THREE.Box3().setFromObject(model); const sz=new THREE.Vector3(); b.getSize(sz)
-      model.scale.setScalar(9.9/Math.max(sz.x,sz.y,sz.z,0.001)); model.rotation.y=Math.PI
-      g.add(model); this.mergeModelMeshes(model)
-    } else { // release-safe original procedural Bf 109-like fighter
-      const body=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.24,8.8,10),this.mat(0x5a6252,0.55))
-      body.rotation.x=Math.PI/2; g.add(body)
-      const wing=new THREE.Mesh(new THREE.BoxGeometry(9.9,0.14,1.7),this.mat(0x525c4a,0.55)); wing.position.z=-0.6; g.add(wing)
-      const tail=new THREE.Mesh(new THREE.BoxGeometry(3,0.12,1),this.mat(0x525c4a,0.55)); tail.position.z=4; g.add(tail)
-      const fin=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.3,1.1),this.mat(0xc9a44a,0.55)); fin.position.set(0,0.6,4); g.add(fin)
-      const nose=new THREE.Mesh(new THREE.CylinderGeometry(0.44,0.44,0.7,10),this.mat(0xc9a44a,0.5))
-      nose.rotation.x=Math.PI/2; nose.position.z=-4.3; g.add(nose)
-      const prop=new THREE.Mesh(new THREE.BoxGeometry(0.12,3,0.06),this.mat(0x222222,0.4)); prop.position.z=-4.75; prop.name='prop'; g.add(prop)
-    }
-    // Phase42: real Bf109 model has no prop node, so propeller never
-    // spun. Add visible 3-blade prop + translucent blur disc at nose.
-    const propG=new THREE.Group(); propG.name='prop'; propG.position.z=-4.9
-    for(let i=0;i<3;i++){ const blade=new THREE.Mesh(new THREE.BoxGeometry(0.16,1.55,0.05),this.mat(0x1c1c1c,0.4))
-      blade.position.y=0.78; const pivot=new THREE.Group(); pivot.rotation.z=i*Math.PI*2/3; pivot.add(blade); propG.add(pivot) }
-    const disc=new THREE.Mesh(new THREE.CircleGeometry(1.6,24),new THREE.MeshBasicMaterial({color:0x222222,transparent:true,opacity:0.18,side:THREE.DoubleSide,depthWrite:false}))
-    propG.add(disc); g.add(propG)
+    const g=this.makeFighter() // Phase87 nose-forward model + spinning prop
     g.position.set(-70,34,-95); this.scene.add(g); this.plane=g
   }
   private updateAircraft(dt:number){
-    this.aaCd-=dt
+    this.aaCd-=dt; this.atCd-=dt
+    if(this.inAT&&this.atGun){ // Phase87 AT gun seat + ammo/reload
+      this.camera.position.set(this.atGun.position.x,1.8,this.atGun.position.z+1.9)
+      this.camera.rotation.order='YXZ'; this.camera.rotation.y=this.atYaw; this.camera.rotation.x=this.atPitch
+      this.atAmmoState=stepEmplacement(this.atAmmoState,dt,false,AT_GUN.shells,AT_GUN.reloadTime)
+      if(this.mouseDown) this.fireATGun() }
+    if(this.atBarrel){ this.atBarrel.rotation.y=dampAngle(this.atBarrel.rotation.y,this.inAT?this.atYaw:0.25,SMOOTH.barrel,dt)
+      this.atBarrel.rotation.x=damp(this.atBarrel.rotation.x,this.inAT?-this.atPitch:0,SMOOTH.barrel,dt) }
+    if(this.aaBarrel&&this.inAA){ this.aaBarrel.rotation.y=dampAngle(this.aaBarrel.rotation.y,this.aaYaw,SMOOTH.barrel,dt)
+      this.aaBarrel.rotation.x=damp(this.aaBarrel.rotation.x,-this.aaPitch,SMOOTH.barrel,dt) }
     // AA sequence (Phase19): manned -> firing -> overheat/reload -> exit.
     // Player movement + personal weapon are locked while manning (see
     // updatePlayer); heat/ammo discipline via pure aaStep state machine.
@@ -3301,11 +3877,15 @@ export class Game {
         const to=from.clone().add(dir.clone().multiplyScalar(150))
         this.tracer(from,to,0xffe27a); this.burst(from,0xffc46b,6,1.8,0.16,0.07); this.muzzle.intensity=20
         this.recoilVel+=0.5
+        let aaHitSomething=false
         if(this.plane&&this.planeState.state!=='gone'&&this.planeState.state!=='crashing'){
           const hit=aaHit(this.aaYaw,this.aaPitch,this.plane.position.x,this.plane.position.y,this.plane.position.z,from.x,from.y,from.z)
-          if(hit.hit){ this.planeState=aircraftDamage(this.planeState,9)
-            this.burst(this.plane.position,0xffa03c,12,3,0.6,0.09); this.hitmark=hitmarkDuration(false); this.audio.hit()
-            if(this.planeState.state==='crashing') this.explosionSprite(this.plane.position,7) } }
+          if(hit.hit){ aaHitSomething=true; this.damageEnemyPlane(gunDamage('aa','plane')) } }
+        // Phase87 AA gun also damages the tank (owner requirement)
+        if(!aaHitSomething&&this.tankAlive&&this.tank){
+          const tc=this.tank.position.clone().add(new THREE.Vector3(0,1.4,0))
+          const hit=aaHit(this.aaYaw,this.aaPitch,tc.x,tc.y,tc.z,from.x,from.y,from.z)
+          if(hit.hit&&hit.dist<150) this.damageTank(gunDamage('aa','tank'),tc) }
       } else this.aaGunState=step.gun
     }
     // lead marker: where to aim (plane pos + velocity lead)
@@ -3313,13 +3893,13 @@ export class Game {
       if(!this.leadMarker){ this.leadMarker=new THREE.Mesh(new THREE.RingGeometry(1.5,1.9,24),
         new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:0.9,side:THREE.DoubleSide,depthWrite:false}))
         this.scene.add(this.leadMarker) }
-      const lead=this.plane.position.clone().add(this.planeVel.clone().multiplyScalar(14))
+      const lead=this.plane.position.clone().add(this.planeVel.clone().multiplyScalar(0.23)) // ~0.23s of travel, frame-rate independent
       this.leadMarker.position.copy(lead); this.leadMarker.lookAt(this.camera.position)
       this.leadMarker.visible=this.inAA
       this.audio.planeEngine(this.pos.distanceTo(this.plane.position))
     } else { if(this.leadMarker) this.leadMarker.visible=false; this.audio.stopEngine() }
     if(!aircraftInMission(this.mission.id)||this.mission.theme==='house') return
-    if(!this.planeSpawned){ this.planeT+=dt; if(this.planeT>14||this.objectiveIdx>=1) this.spawnPlane(); return }
+    if(!this.planeSpawned){ this.planeT+=dt; if(this.mission.id===8||this.planeT>14||this.objectiveIdx>=1) this.spawnPlane(); return }
     if(!this.plane||this.planeState.state==='gone') return
     const p=this.plane.position
     if(this.planeState.state==='crashing'){
@@ -3335,9 +3915,13 @@ export class Game {
     this.planeT+=dt
     const c=planeCircuit(this.planeT)
     const prev=p.clone(); p.set(c.x,c.y,c.z)
-    this.planeVel.copy(p).sub(prev)
+    this.planeVel.copy(p).sub(prev).divideScalar(Math.max(dt,0.001)) // m/s, not per-frame
     if(this.planeVel.lengthSq()>0){ const look=p.clone().add(this.planeVel)
-      this.plane.lookAt(look); this.plane.rotateZ(c.bank) }
+      // slerp toward the circuit attitude (bank included): no per-frame
+      // lookAt snap if frame time varies
+      const tmp=new THREE.Object3D(); tmp.position.copy(p); tmp.lookAt(look); tmp.rotateZ(c.bank)
+      if(!this.plane.userData.quatInit){ this.plane.quaternion.copy(tmp.quaternion); this.plane.userData.quatInit=true }
+      else this.plane.quaternion.slerp(tmp.quaternion,1-Math.exp(-SMOOTH.enemyPlaneQuat*dt)) }
     const prop=this.plane.getObjectByName('prop'); if(prop) prop.rotation.z+=dt*c.propSpeed
     if(this.planeState.state==='smoking'&&Math.random()<0.55) this.smokeSprite(p.clone(),2.2)
     // strafing: brief tracer bursts toward player area, light damage
@@ -3407,7 +3991,8 @@ export class Game {
     if(this.fpsT>=0.5){ this.fps=Math.round(this.frames/this.fpsT); this.frames=0; this.fpsT=0 }
     if(!this.paused&&this.physicsReady){ const nl=this.adaptive.update(rawDt*1000,rawDt); if(nl!==null) this.applyAdaptive(nl) } // Phase45 hysteresis scaling
     if(!this.paused&&!this.finished&&this.physicsReady){
-      this.updatePlayer(dt); this.updateEnemies(dt); this.updateAllies(dt); this.updateAircraft(dt); this.updateVfx(dt); this.updateObjective()
+      this.updatePlayer(dt); this.updateEnemies(dt); this.updateAllies(dt); this.updateAircraft(dt); this.updateTank(dt); this.updatePlayerPlane(dt); this.updateVfx(dt); this.updateObjective()
+      for(const f of this.flags){ const cloth=f.getObjectByName('flagCloth'); if(cloth){ cloth.rotation.y=Math.sin(performance.now()*0.0016+f.position.z)*0.22; cloth.rotation.z=Math.sin(performance.now()*0.0021+f.position.x)*0.05 } }
       this.marker.rotation.y+=dt*1.4
       for(const pk of this.pickups){ if(pk.taken) continue; pk.mesh.rotation.y+=dt*1.8
         pk.mesh.position.y=pk.baseY+0.08+Math.sin(performance.now()*0.004)*0.05
@@ -3440,7 +4025,12 @@ export class Game {
         notice:this.noticeT>0?this.notice:'',
         loading:this.assetsTotal&&this.assetsLoaded<this.assetsTotal?`Loading assets ${this.assetsLoaded}/${this.assetsTotal}…`:'',
         role:(()=>{ const alive=this.enemies.filter(e=>e.state!=='dead'); return alive.length?`Hostiles: ${alive.map(e=>ENEMY_ROLES[e.role].label).join(', ')}`:'' })(),
-        prompt:this.inAA?(this.aaGunState.state==='overheated'?'AA GUN OVERHEATED — let it cool · E exit':this.aaGunState.state==='reloading'?'AA GUN RELOADING… · E exit':'AA GUN — mouse aim at ◇ lead marker · hold fire · E exit'):(this.aaGun&&this.pos.distanceTo(this.aaGun.position)<3.4?'E — man the AA gun'
+        prompt:this.inPlane?PLANE_CONTROLS_HINT
+          :this.inAT?`AT GUN — shells ${this.atAmmoState.ammo}/${AT_GUN.shells}${this.atAmmoState.reloadT>0?' RELOADING…':''} · mouse aim · click fire (tank + plane) · E exit`
+          :this.inAA?(this.aaGunState.state==='overheated'?'AA GUN OVERHEATED — let it cool · E exit':this.aaGunState.state==='reloading'?'AA GUN RELOADING… · E exit':'AA GUN — mouse aim at ◇ lead marker · hold fire (plane + tank) · E exit')
+          :(this.playerPlane&&this.pos.distanceTo(this.playerPlane.position)<5.5?'E — enter the captured Bf 109 ✈ (W throttle · mouse steer · A/D bank · Space shoot · C camera)'
+          :this.atGun&&this.pos.distanceTo(this.atGun.position)<3.4?'E — man the anti-tank gun'
+          :this.aaGun&&this.pos.distanceTo(this.aaGun.position)<3.4?'E — man the AA gun'
           :(()=>{ const n=this.nearInteractable(); return n?`E — ${n.def.label}${n.readyIn>0?` (ready in ${Math.ceil(n.readyIn)}s)`:''}`:'' })()),
         aircraft:this.planeSpawned&&this.planeState.state!=='gone'?`✈ Bf 109 ${this.planeState.state} HP ${Math.ceil(this.planeState.hp)}`:'',
         weaponIdx:this.weaponIdx,
@@ -3451,7 +4041,13 @@ export class Game {
         planeHp:Math.max(0,Math.ceil(this.planeState.hp)),
         encounter:encounterFor(this.mission.id,Math.min(this.objectiveIdx,this.mission.objectives.length-1)).label,
         checkpoint:checkpointLabel(Math.min(this.objectiveIdx,this.mission.objectives.length-1),this.mission.objectives.length),
-        difficulty:DIFFICULTIES[this.difficulty].label }) }
+        difficulty:DIFFICULTIES[this.difficulty].label,
+        vehicle:this.inPlane?`✈ Bf 109 · throttle ${Math.round(this.flight.throttle*100)}% · speed ${Math.round(this.flight.speed*3.6)} km/h · alt ${Math.max(0,Math.round((this.playerPlane?.position.y??0)-1.7))} m · guns ${this.planeAmmo}/${PLANE.ammo} · ${this.planeCam?'cockpit':'external'} cam (C)`
+          :this.inAT?`AT GUN shells ${this.atAmmoState.ammo}/${AT_GUN.shells}${this.atAmmoState.reloadT>0?' · RELOADING':''}`
+          :this.tankAlive?`⚠ Panzer IV HP ${Math.max(0,Math.ceil(this.tankHp))}/${TANK.hp} · tank shells ${this.tankAmmoState.shells}/${TANK.shells}${this.tankAmmoState.reloadT>0?' (reloading)':''} — AT gun (E, west) / AA gun (E, east) hurt it`
+          :'',
+        tankAmmo:this.tankAmmoState.shells, tankHp:Math.max(0,Math.ceil(this.tankHp)),
+        planeAmmo:this.planeAmmo, atAmmo:this.atAmmoState.ammo }) }
     }
     if(this.dofEl){ const o=dofOpacity(this.ads,this.settings.quality); this.dofEl.style.opacity=String(o); this.dofEl.style.display=o>0?'block':'none' } // Phase83/86
     if(this.mbEl){ const av=dt>0?Math.hypot(this.yaw-this.prevYaw,this.pitch-this.prevPitch)/dt:0 // Phase84

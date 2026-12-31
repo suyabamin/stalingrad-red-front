@@ -4,7 +4,7 @@ import { objectiveReady, nextUnlock } from './qa'
 describe('phase10 mission02 ruined streets',()=>{
   const m=MISSIONS[1]
   it('mission2 streets with 4 stages after mission1, before mission3',()=>{
-    expect(MISSIONS.map(x=>x.id)).toEqual([1,2,3,4,5,6,7])
+    expect(MISSIONS.map(x=>x.id)).toEqual([1,2,3,4,5,6,7,8])
     expect(m.theme).toBe('streets'); expect(m.objectives).toHaveLength(4)
     const zs=m.objectives.map(o=>o.z); expect(zs).toEqual([...zs].sort((a,b)=>b-a)) })
   it('evidence classified, no exact-reconstruction claim',()=>{

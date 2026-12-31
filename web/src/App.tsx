@@ -69,23 +69,24 @@ export default function App(){
       {hud.squad&&<div className="squad">★ {hud.squad}</div>}
       {hud.aircraft&&<div className="aircraft">{hud.aircraft}<span className="plane-bar"><i style={{width:`${hud.planeHp}%`}}/></span></div>}
       {hud.prompt.startsWith('AA GUN')&&<div className="aa-hud">AA ammo {hud.aaAmmo}/60 · heat <span className="heat-bar"><i style={{width:`${hud.aaHeat}%`}}/></span></div>}
+      {hud.vehicle&&<div className="aa-hud" style={{bottom:122}}>{hud.vehicle}</div>}
       {hud.prompt&&<div className="prompt">{hud.prompt}</div>}
-      <div className="hint">[{BUILD_TAG}] WASD move · E interact / AA gun ·  · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · 4 TT-33 · 5 C96 · R reload · F squad hold/follow · G regroup · Right mouse aim · Esc pause</div>
+      <div className="hint">[{BUILD_TAG}] WASD move · E interact / AA gun / AT gun / plane · C plane camera · Shift sprint · Ctrl crouch · Space jump · 1 Mosin · 2 PPSh · 3 MP40 · 4 TT-33 · 5 C96 · R reload · F squad hold/follow · G regroup · Right mouse aim · Esc pause</div>
     </>}
     {screen==='menu'&&<div className="panel menu">
       <div className="kicker">BROWSER FPS · THREE.JS</div><h1>STALINGRAD<br/><span>RED FRONT</span></h1>
-      <p className="sub">Web Edition — six-mission campaign + Pavlov vertical slice in your browser.</p>
-      <p className="campaign-status">🔓 All 7 missions unlocked — play any mission, no progression needed{campaignDone?' · 🏆 Campaign complete — Stalingrad Holds':''} · Squad: Pvt. Volkov ★ Zorynka</p>
+      <p className="sub">Web Edition — six-mission campaign + Pavlov slice + Mission 8 flyable captured Bf 109.</p>
+      <p className="campaign-status">🔓 All 8 missions unlocked — play any mission, no progression needed{campaignDone?' · 🏆 Campaign complete — Stalingrad Holds':''} · Squad: Pvt. Volkov ★ Zorynka</p>
       {unlocked>1&&!campaignDone&&<button className="primary" onClick={()=>{setMissionId(unlocked);setScreen('briefing')}}>▶ Continue — Mission {unlocked}: {MISSIONS[unlocked-1].title}</button>}
       <button className="primary" onClick={()=>{setMissionId(1);setScreen('briefing')}}>▶ New Campaign</button>
-      <button className="primary" onClick={()=>setScreen('missions')}>🔓 Mission Select — All 7 Unlocked</button>
+      <button className="primary" onClick={()=>setScreen('missions')}>🔓 Mission Select — All 8 Unlocked</button>
       <button onClick={()=>setScreen('settings')}>Settings</button>
       <button onClick={()=>setScreen('credits')}>Credits</button>
       <button onClick={()=>{window.location.pathname='/map-reference'}}>🗺 Volgograd Map Reference</button>
       <p className="note">Build: {BUILD_TAG} — if you do not see this tag, an old version is running (stop the old server, git pull, restart).</p><p className="note">Desktop keyboard + mouse recommended. Click a mission, then click the game to capture the mouse.</p></div>}
     {screen==='missions'&&<div className="panel"><h2>🔓 Mission Select — All Unlocked</h2><p className="note">Every mission is open for testing, whatever your save progress. Click any card to play.</p>
       <div className="mission-grid">{MISSIONS.map(m=>{const pr=presentationFor(m.id);return <button key={m.id} className="mission-card" style={{borderTop:`3px solid ${pr.accent}`}} disabled={!isMissionPlayable(m.id,unlocked)} onClick={()=>{setMissionId(m.id);setScreen('briefing')}}>
-        <b>{m.id}. {m.title} 🔓{m.id===7?' ★ slice':(m.id<unlocked||(m.id===6&&campaignDone))?' ✓':''}</b>
+        <b>{m.id}. {m.title} 🔓{m.id===7?' ★ slice':m.id===8?' ✈ flyable plane':(m.id<unlocked||(m.id===6&&campaignDone))?' ✓':''}</b>
         <span>{pr.date} · {pr.location}</span><span>{pr.tagline}</span>
         <span className="note">{m.objectives.length} objectives · {m.objectives.reduce((a,o)=>a+o.enemies,0)} hostiles</span></button>})}</div>
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}
@@ -95,7 +96,7 @@ export default function App(){
       <p>{mission.briefing}</p><h3>Objectives</h3>
       <ol>{mission.objectives.map((o,i)=><li key={o.text}>{o.text} — <em>{encounterFor(mission.id,i).label}</em>; clear all enemies, then reach the ◆ marker (checkpoint saved)</li>)}</ol>
       <p className="note">Difficulty: {DIFFICULTIES[settings.difficulty??'soldier'].label} — {DIFFICULTIES[settings.difficulty??'soldier'].description} Change in Settings. Death respawns at the last checkpoint.</p>
-      <p className="note">Controls: WASD · mouse look · left mouse fire · right mouse aim · 1/2/3/4 weapons · F squad · R reload · Shift sprint · Ctrl crouch · Space jump</p>
+      <p className="note">Controls: WASD · mouse look · left mouse fire · right mouse aim · 1-5 weapons · E interact / AA gun / AT gun / enter plane · F squad · R reload · Shift sprint · Ctrl crouch · Space jump{mission.id===8?' · PLANE: W/S throttle · mouse steer · A/D bank · Space/left mouse shoot · C camera · E exit':''}</p>
       <button className="primary" onClick={()=>setScreen('intro')}>▶ Start Mission</button>
       <button onClick={()=>startMission(mission.id)}>Skip intro ▸</button>
       <button onClick={()=>setScreen('menu')}>← Back</button></div>}
@@ -143,6 +144,7 @@ export default function App(){
     {screen==='complete'&&<div className="panel"><h2>Mission Complete ✓</h2>
       <p>{mission.title} secured. Kills: {kills}</p>
       {missionId<6?<button className="primary" onClick={()=>{setMissionId(missionId+1);setScreen('briefing')}}>Next Mission →</button>
+        :missionId===8?<p>✈ Captured Bf 109 brought home — airfield secured.</p>
         :missionId===7?<p>★ Pavlov vertical slice complete.</p>
         :<><p>🏆 {MISSION06.campaignEnding.title}</p><p>{MISSION06.campaignEnding.text}</p>
           <button onClick={()=>{stopGame();setScreen('credits')}}>Credits</button>

@@ -4,7 +4,7 @@ import { objectiveReady, nextUnlock } from './qa'
 describe('phase9 mission01 across the volga',()=>{
   const m=MISSIONS[0]
   it('campaign order preserved, mission1 is river landing with 4 stages',()=>{
-    expect(MISSIONS.map(x=>x.id)).toEqual([1,2,3,4,5,6,7])
+    expect(MISSIONS.map(x=>x.id)).toEqual([1,2,3,4,5,6,7,8])
     expect(m.theme).toBe('river'); expect(m.objectives).toHaveLength(4)
     const zs=m.objectives.map(o=>o.z); expect(zs).toEqual([...zs].sort((a,b)=>b-a)) })
   it('evidence classified, no exact-reconstruction claim',()=>{

@@ -16,6 +16,7 @@ export const MISSION_LOOKS: Record<string, MissionLook> = {
   encirclement: { skyTop:0x5f9fd4, skyHorizon:0xc9d8dc, fog:0xbccdd2, fogNear:60, fogFar:340, sun:0xfff6e0, sunIntensity:2.05, sunPos:[60,34,10],  hemiSky:0xdceaf4, hemiGround:0x6e7268, hemiIntensity:0.72,  exposure:1.07, shadowExtent:66, dust:90,  clouds:12 },
   final:        { skyTop:0x7a7fb8, skyHorizon:0xe0b490, fog:0xbfa088, fogNear:54, fogFar:320, sun:0xffd9a4, sunIntensity:2.05, sunPos:[-58,26,-45],hemiSky:0xd4c2b2, hemiGround:0x453a2e, hemiIntensity:0.6,  exposure:1.07, shadowExtent:62, dust:200, clouds:9 },
   pavlov:       { skyTop:0x5b95c6, skyHorizon:0xc6cbb8, fog:0xa6aa98, fogNear:52, fogFar:310, sun:0xfff0cc, sunIntensity:2.05,sunPos:[48,50,24],  hemiSky:0xc4d6e2, hemiGround:0x423c30, hemiIntensity:0.6,  exposure:1.07, shadowExtent:58, dust:240, clouds:8 },
+  airfield:     { skyTop:0x4f96cc, skyHorizon:0xc8d8d8, fog:0xa9bcc0, fogNear:64, fogFar:360, sun:0xfff2d4, sunIntensity:2.05, sunPos:[52,44,-18], hemiSky:0xd2e4ee, hemiGround:0x4a463a, hemiIntensity:0.68, exposure:1.07, shadowExtent:62, dust:120, clouds:12 },
 }
 export function lookFor(theme: string): MissionLook {
   return MISSION_LOOKS[theme] ?? MISSION_LOOKS.streets
@@ -90,6 +91,8 @@ export function groundProfile(theme:string):GroundProfile{
       patches:[{kind:'ash',count:40},{kind:'rubble',count:48},{kind:'mud',count:18}]},
     pavlov:{base:'rubble',baseTint:0x59534a,normalScale:1.3,roughness:0.95,relief:0.35,
       patches:[{kind:'concrete',count:58},{kind:'rubble',count:42},{kind:'ash',count:20}]},
+    airfield:{base:'burned_ground_01',baseTint:0x5a5546,normalScale:1.15,roughness:0.94,relief:0.5,
+      patches:[{kind:'mud',count:40},{kind:'ash',count:24},{kind:'rubble',count:26}]},
   }
   return P[theme]??P.streets
 }
@@ -118,6 +121,7 @@ export const ENV_IDENTITY:Record<string,EnvIdentity>={
   encirclement:{signature:'iceshard',accent:0xbcd8e4,secondary:0xe8f0f2,weather:'blowing snow',skyline:0x8fa4ae},
   final:{signature:'banner',accent:0x9a1f1f,secondary:0x6d5a4a,weather:'ash fall',skyline:0x5c4a42},
   pavlov:{signature:'lamp',accent:0x3f6d5a,secondary:0xc8b88a,weather:'square haze',skyline:0x66705e},
+  airfield:{signature:'windsock',accent:0xd47a2e,secondary:0x7ab8d4,weather:'open sky wind',skyline:0x5d6a66},
 }
 export function identityFor(theme:string){ return ENV_IDENTITY[theme]??ENV_IDENTITY.streets }
 

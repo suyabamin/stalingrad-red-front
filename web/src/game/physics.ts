@@ -14,6 +14,7 @@ export class Physics {
   private playerCollider!: RAPIER.Collider
   ready = false
   private acc = 0
+  private prev = { x: 0, y: 0.95, z: 8 } // translation before the last fixed step
   readonly step = 1 / 60
   crouched = false
   private disposed = false
@@ -38,6 +39,7 @@ export class Physics {
     this.playerCollider = this.world.createCollider(
       RAPIER.ColliderDesc.capsule(halfHeightFor(PLAYER.standHeight), PLAYER.radius).setFriction(0), this.player)
     this.world.step() // build query pipeline so castRay works before first frame
+    const t = this.player.translation(); this.prev = { x: t.x, y: t.y, z: t.z }
     this.ready = true
   }
 
@@ -46,15 +48,23 @@ export class Physics {
     if (!this.ready || this.disposed) return 0
     this.acc = Math.min(this.acc + dt, 0.25) // tab-inactivity spike clamp
     let steps = 0
-    while (this.acc >= this.step && steps < 5) { beforeStep(); this.world.step(); this.acc -= this.step; steps++ }
+    while (this.acc >= this.step && steps < 5) {
+      const t = this.player.translation(); this.prev = { x: t.x, y: t.y, z: t.z }
+      beforeStep(); this.world.step(); this.acc -= this.step; steps++ }
     if (steps === 5) this.acc = 0
     return steps
   }
 
   pos() { return this.player.translation() }
+  /** Translation before the most recent fixed step, for render
+   * interpolation: render = lerp(prevPos, pos, interpAlpha). This is
+   * what makes 120Hz/30Hz displays smooth over a 60Hz simulation. */
+  prevPos() { return this.prev }
+  interpAlpha() { return Math.max(0, Math.min(1, this.acc / this.step)) }
   /** Phase21 checkpoint respawn: move capsule, zero velocity. */
   teleport(x:number,y:number,z:number){ if(!this.ready||this.disposed) return
-    this.player.setTranslation({x,y,z},true); this.player.setLinvel({x:0,y:0,z:0},true) }
+    this.player.setTranslation({x,y,z},true); this.player.setLinvel({x:0,y:0,z:0},true)
+    this.prev = { x, y, z }; this.acc = 0 } // no interpolation smear across a teleport
   vel() { return this.player.linvel() }
 
   setMoveVelocity(x: number, z: number) {

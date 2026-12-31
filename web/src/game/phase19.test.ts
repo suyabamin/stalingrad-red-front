@@ -96,8 +96,8 @@ describe('phase19 HUD helpers + mission validation',()=>{
     expect(panForBearing(relativeBearing(0,0,0,10,-2))).toBeGreaterThan(0.5)
     expect(panForBearing(relativeBearing(0,0,0,-10,-2))).toBeLessThan(-0.5)
   })
-  it('all 7 missions: objectives in bounds, enemy counts sane, AA only where designed',()=>{
-    expect(MISSIONS).toHaveLength(7)
+  it('all 8 missions: objectives in bounds, enemy counts sane, AA only where designed',()=>{
+    expect(MISSIONS).toHaveLength(8)
     for(const m of MISSIONS){
       expect(m.objectives.length).toBeGreaterThanOrEqual(3)
       for(const o of m.objectives){ expect(Math.abs(o.x)).toBeLessThanOrEqual(13)

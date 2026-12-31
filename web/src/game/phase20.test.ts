@@ -9,7 +9,7 @@ describe('phase20 presentation',()=>{
     for(const m of MISSIONS){ const p=presentationFor(m.id)
       expect(p.date.length).toBeGreaterThan(3); expect(p.intro.length).toBe(3)
       expect(AMBIENCE[p.ambience]).toBeDefined() }
-    expect(Object.keys(MISSION_PRESENTATION)).toHaveLength(7) })
+    expect(Object.keys(MISSION_PRESENTATION)).toHaveLength(8) })
   it('enemy roles deterministic with distinct stats',()=>{
     expect(enemyRoleFor(0,0,3)).toBe('rifleman'); expect(enemyRoleFor(0,1,3)).toBe('assault')
     expect(enemyRoleFor(1,0,4)).toBe('officer'); expect(enemyRoleFor(2,3,4)).toBe('marksman')

@@ -49,6 +49,20 @@ describe('rapier physics', () => {
     expect(clear === null || clear > 8).toBe(true) // through doorway, no near obstruction
     p.dispose()
   })
+  it('render interpolation: prevPos + alpha between fixed steps', async () => {
+    const p = await make(); run(p, 0.5)
+    p.advance(1 / 120, () => p.setMoveVelocity(0, -SPEEDS.walk)) // half a step: no step yet
+    expect(p.interpAlpha()).toBeCloseTo(0.5, 1)
+    const before = p.pos().z
+    p.advance(1 / 120, () => p.setMoveVelocity(0, -SPEEDS.walk)) // completes the step
+    expect(p.interpAlpha()).toBeCloseTo(0, 1)
+    expect(p.prevPos().z).toBeCloseTo(before, 3) // prev = pre-step position
+    expect(p.pos().z).toBeLessThan(p.prevPos().z) // moved forward in the step
+    p.teleport(2, 0.95, -20)
+    expect(p.prevPos()).toEqual({ x: 2, y: 0.95, z: -20 }) // no smear after teleport
+    expect(p.interpAlpha()).toBe(0)
+    p.dispose()
+  })
   it('cleanup is safe and idempotent', async () => {
     const p = await make(); p.dispose(); p.dispose(); expect(p.ready).toBe(false)
   })

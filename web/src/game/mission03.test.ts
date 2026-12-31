@@ -5,7 +5,7 @@ import { Physics } from './physics'
 describe('phase11 mission03 house of resistance multi-level',()=>{
   const m=MISSIONS[2]
   it('mission3 house, 4 objectives ascending floors ground->level2->level3',()=>{
-    expect(MISSIONS.map(x=>x.id)).toEqual([1,2,3,4,5,6,7])
+    expect(MISSIONS.map(x=>x.id)).toEqual([1,2,3,4,5,6,7,8])
     expect(m.theme).toBe('house'); expect(m.objectives).toHaveLength(4)
     expect(m.objectives.map(o=>o.y)).toEqual([0,3.2,6.4,6.4])
     expect(MISSION03.floors).toEqual([0,3.2,6.4]) })

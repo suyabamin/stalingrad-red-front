@@ -7,7 +7,7 @@ export interface MissionPresentation {
   date: string; location: string; unit: string; accent: string
   tagline: string; intro: string[]; ambience: AmbienceProfile
 }
-export type AmbienceProfile = 'river'|'streets'|'house'|'factory'|'steppe'|'summit'|'pavlov'
+export type AmbienceProfile = 'river'|'streets'|'house'|'factory'|'steppe'|'summit'|'pavlov'|'airfield'
 
 export const MISSION_PRESENTATION: Record<number, MissionPresentation> = {
   1:{date:'September 1942',location:'Volga west bank landing',unit:'62nd Army crossing party',accent:'#7fb2c9',
@@ -31,6 +31,9 @@ export const MISSION_PRESENTATION: Record<number, MissionPresentation> = {
   7:{date:'Sep–Nov 1942',location:"Pavlov's House vicinity (slice)",unit:'House garrison — QA slice',accent:'#8fae7a',
      tagline:'Vertical slice: one house, one square, one garrison.',
      intro:['A four-storey house by the square.','They came for it again and again.','Hold the frontage.'],ambience:'pavlov'},
+  8:{date:'January 1943',location:'Captured airfield strip (inspired)',unit:'62nd Army — captured Bf 109',accent:'#7ab8d4',
+     tagline:'Take their fighter. Own their sky. Land it home.',
+     intro:['A captured Bf 109, fuelled and armed on the strip.','E to climb in — W throttle, mouse steer, A/D bank.','Enemy fighter and a Panzer IV guard the field. Bring her back.'],ambience:'airfield'},
 }
 export const presentationFor=(missionId:number):MissionPresentation=>MISSION_PRESENTATION[missionId]??MISSION_PRESENTATION[1]
 
@@ -109,4 +112,5 @@ export const AMBIENCE:Record<AmbienceProfile,AmbienceDef>={
   steppe:{windGain:0.30,windFreq:700,artilleryEvery:[10,20],artilleryGain:0.09},
   summit:{windGain:0.24,windFreq:620,artilleryEvery:[5,11],artilleryGain:0.16},
   pavlov:{windGain:0.13,windFreq:400,artilleryEvery:[8,15],artilleryGain:0.12},
+  airfield:{windGain:0.26,windFreq:660,artilleryEvery:[10,20],artilleryGain:0.08},
 }
