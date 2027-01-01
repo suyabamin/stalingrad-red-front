@@ -68,8 +68,8 @@ describe('phase87 mission 8 flyable airplane', () => {
     const p = { tookOff: false, enemyPlaneDown: false, tankDown: false, landed: false }
     expect(mission8Stage(p)).toBe(0)
     expect(mission8Stage({ ...p, tookOff: true })).toBe(1)
-    expect(mission8Stage({ ...p, tookOff: true, enemyPlaneDown: true })).toBe(2)
-    expect(mission8Stage({ ...p, tookOff: true, tankDown: true })).toBe(1) // plane first
+    expect(mission8Stage({ ...p, tookOff: true, kills: 2 })).toBe(2) // wave 1 done
+    expect(mission8Stage({ ...p, tookOff: true, tankDown: true })).toBe(1) // dogfight first
     expect(mission8Stage({ tookOff: true, enemyPlaneDown: true, tankDown: true, landed: false })).toBe(3)
     expect(mission8Stage({ tookOff: true, enemyPlaneDown: true, tankDown: true, landed: true })).toBe(4)
   })

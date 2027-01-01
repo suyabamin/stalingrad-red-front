@@ -4,7 +4,14 @@
 // shadow map stays High-only (Phase 86), Medium keeps the decorated
 // city and gains only a handful of low-poly actors.
 
-export const PHASE87_TAG = 'phase87-airplane-tank'
+export const PHASE87_TAG = 'phase88-dogfight'
+export const PHASE88_TAG = PHASE87_TAG
+/** Uploaded Soviet fighter (vintage_fighter_plane, mint.gg CC0):
+ * nose +Z, so PI maps nose to forward -Z. Prop ahead of nose. */
+export const SOVIET_MODEL_YAW = Math.PI
+export const SOVIET_PROP_Z = -4.6
+export const DOGFIGHT = { waves:[2,2], wingmen:2, radio:['Orlov: Bandits ahead — break right!','Petrov: On your wing, covering!','Orlov: Second wave inbound!','Petrov: Airfield clear — bring her home.'] } as const
+export const dogfightWaveTotal = () => DOGFIGHT.waves.reduce((a,b)=>a+b,0)
 
 /** Uploaded bf109.glb geometry (measured from the file): fuselage lies
  * along +X with the nose/prop at +X (tailplane at -X, prop disc at +X),
@@ -139,21 +146,29 @@ export const PLANE_CONTROLS_HINT =
   '✈ PLANE — E enter/exit · W/S throttle · mouse steer · A/D bank · Space / left mouse shoot · C camera'
 
 // ---------- Mission 8 objective chain (achievable in order) ----------
-export interface Mission8Progress { tookOff: boolean; enemyPlaneDown: boolean; tankDown: boolean; landed: boolean }
+export interface Mission8Progress { tookOff: boolean; enemyPlaneDown: boolean; tankDown: boolean; landed: boolean; kills?: number }
 export const MISSION8_OBJECTIVES = [
-  'Enter the captured Bf 109 (E) and take off down the runway',
-  'Shoot down the enemy Bf 109 (Space / left mouse)',
-  'Destroy the Panzer IV on the airfield (plane guns, AT gun or AA gun)',
+  'Enter your Soviet Yak fighter (E) and take off from the airfield',
+  'Dogfight Wave 1 — shoot down 2 Bf 109s (Space / left mouse, aim at ◎)',
+  'Dogfight Wave 2 — shoot down 2 more Bf 109s with your wingmen',
   'Land back on the runway marker and stop',
 ] as const
 /** Current objective index from progress flags; flags are cumulative so
  * killing the tank early (e.g. with the AT gun) still counts. */
 export function mission8Stage(p: Mission8Progress): number {
   if (!p.tookOff) return 0
-  if (!p.enemyPlaneDown) return 1
-  if (!p.tankDown) return 2
+  const k=p.kills??(p.enemyPlaneDown?dogfightWaveTotal():0)
+  if (k<DOGFIGHT.waves[0]) return 1
+  if (k<dogfightWaveTotal()) return 2
   if (!p.landed) return 3
   return 4
+}
+/** Bearing arrow + distance for target marker HUD. */
+export function targetCue(dx:number,dz:number,yaw:number){
+  const dist=Math.round(Math.hypot(dx,dz))
+  let rel=Math.atan2(-dx,-dz)-yaw; while(rel>Math.PI)rel-=Math.PI*2; while(rel<-Math.PI)rel+=Math.PI*2
+  const arrow=Math.abs(rel)<0.35?'▲':rel>2.6||rel<-2.6?'▼':rel>0?'▶':'◀'
+  return {dist,arrow,rel}
 }
 
 // ---------- Enemy tank (uploaded panzer_iv, live) ----------

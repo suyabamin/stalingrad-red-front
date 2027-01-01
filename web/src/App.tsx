@@ -75,7 +75,7 @@ export default function App(){
     </>}
     {screen==='menu'&&<div className="panel menu">
       <div className="kicker">BROWSER FPS · THREE.JS</div><h1>STALINGRAD<br/><span>RED FRONT</span></h1>
-      <p className="sub">Web Edition — six-mission campaign + Pavlov slice + Mission 8 flyable captured Bf 109.</p>
+      <p className="sub">Web Edition — six-mission campaign + Pavlov slice + Mission 8 Soviet Yak airfield dogfight.</p>
       <p className="campaign-status">🔓 All 8 missions unlocked — play any mission, no progression needed{campaignDone?' · 🏆 Campaign complete — Stalingrad Holds':''} · Squad: Pvt. Volkov ★ Zorynka</p>
       {unlocked>1&&!campaignDone&&<button className="primary" onClick={()=>{setMissionId(unlocked);setScreen('briefing')}}>▶ Continue — Mission {unlocked}: {MISSIONS[unlocked-1].title}</button>}
       <button className="primary" onClick={()=>{setMissionId(1);setScreen('briefing')}}>▶ New Campaign</button>

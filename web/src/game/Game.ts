@@ -11,7 +11,7 @@ import { presentationFor, ENEMY_ROLES, officerAuraBonus, interactablesFor, resol
 import { DIFFICULTIES, difficultyFor, scaledEnemyHp, scaledEnemyDamage, encounterFor, roleForEncounter, canUseInteract, capReserve, artilleryDamage, makeCheckpoint, checkpointLabel, regroupPlan, formationSlot, type Difficulty, type Checkpoint } from './gameplay'
 import { canStartReload, reloadTake, shotBlockedByEnv, objectiveReady, EdgeTrigger, pushOutOfBoxes, FrameStats, parseRoute } from './qa'
 import { inputResetOnBlur } from './rc'
-import { BF109_MODEL_YAW, BF109_PROP_Z, PANZERIV_MODEL_YAW, PLANE, PLANE_CONTROLS_HINT, newFlight, stepFlight, flightVerticalSpeed, planeCanTakeOff, planeLanded, mission8Stage, type Mission8Progress, TANK, tankInMission, gunDamage, pickTankTarget, stepTankAmmo, type TankAmmo, AT_GUN, stepEmplacement, type EmplacementAmmo, enemyModelFor, FLAG_POLES, SMOOTH, damp, dampAngle, dampVec2, interpPos, walkPose, strideAdvance, tankSpeedStep, headingYaw, wrapAngle, type DamageSource, type FlightState } from './phase87'
+import { BF109_MODEL_YAW, BF109_PROP_Z, SOVIET_MODEL_YAW, SOVIET_PROP_Z, DOGFIGHT, dogfightWaveTotal, targetCue, PANZERIV_MODEL_YAW, PLANE, PLANE_CONTROLS_HINT, newFlight, stepFlight, flightVerticalSpeed, planeCanTakeOff, planeLanded, mission8Stage, type Mission8Progress, TANK, tankInMission, gunDamage, pickTankTarget, stepTankAmmo, type TankAmmo, AT_GUN, stepEmplacement, type EmplacementAmmo, enemyModelFor, FLAG_POLES, SMOOTH, damp, dampAngle, dampVec2, interpPos, walkPose, strideAdvance, tankSpeedStep, headingYaw, wrapAngle, type DamageSource, type FlightState } from './phase87'
 import { lookFor, lookForMode, qualityProfile, shouldCastShadow, nightLightBoost, detailCounts, shadowMapSize, themeDetail, shadowExtentFor, groundTint, roadTint, WINDOW_GLASS, WINDOW_BROKEN, viewmodelLights, groundProfile, groundDetailCounts, groundedY, identityFor, architectureFor, gradeFilter, dressingProfile, starCount, glowOpacity, materialProfile, anisotropyFor, lightRig, shadowProfile, foregroundCounts, shardColor, rimLight, smokeOpacity, shouldMergeStatic, staticMaterialSig, staticMergeKey, batchCastShadow, craterProfile, mergeValidation, bigVisualProfile, viewmodelScale, markerProfile, handProfile, windowVariant, WINDOW_FRAME, pbrProfile, envProfile, reflectionProfile, fogProfile, weatherProfile, cinematicGrade, AdaptiveController, adaptiveProfile, adaptiveModeLevel, phase49Profile, phase50Profile, facadeTrimFor, phase51Profile, phase52Profile, phase53Profile, phase54Profile, roofTeethFor, phase55Profile, phase56Profile, pbrKindForName, phase57Profile, phase58Profile, phase59Profile, phase60Profile, phase62Profile, phase63Profile, phase64Profile, phase65Profile, phase67Profile, phase68Profile, phase69Profile, phase70Profile, phase71Profile, bevelProfile, bevelEligible, normalMapProfile, roughnessMapProfile, aoProfile, hdriProfile, softShadowProfile, shadowSnap, particleProfile, reflectionPhase81, volumetricProfile, dofProfile, dofOpacity, motionBlurProfile, motionBlurStrength, finalGradeFilter, finalGradeProfile, phase86Profile, type AdaptiveLevel, type DressKind } from './graphics'
 
 export interface HudState { health:number; ammo:number; reserve:number; weapon:string; objective:string; enemiesLeft:number; kills:number; fps:number; hitmark:number; damageFlash:number; reloading:boolean; distance:number; squad:string; prompt:string; aircraft:string; weaponIdx:number; reloadPct:number; spread:number; bearing:number; aaAmmo:number; aaHeat:number; planeHp:number; notice:string; loading:string; role:string; encounter:string; checkpoint:string; difficulty:string; vehicle:string; tankAmmo:number; tankHp:number; planeAmmo:number; atAmmo:number }
@@ -61,7 +61,8 @@ export class Game {
   // Phase87: player plane (Mission 8), live enemy tank, AT gun, flags
   private playerPlane?:THREE.Group; private playerProp?:THREE.Object3D; private inPlane=false
   private flight:FlightState=newFlight(); private planeCam=0; private planeAmmo=PLANE.ammo
-  private planeFireCd=0; private planeWing=1; private m8:Mission8Progress={tookOff:false,enemyPlaneDown:false,tankDown:false,landed:false}
+  private planeFireCd=0; private planeWing=1; private m8:Mission8Progress={tookOff:false,enemyPlaneDown:false,tankDown:false,landed:false,kills:0}
+  private wingmen:THREE.Group[]=[]; private wingT=0; private radioIdx=0
   private tank?:THREE.Group; private tankTurret?:THREE.Group; private tankHp=TANK.hp; private tankAlive=false
   private tankAmmoState:TankAmmo={shells:TANK.shells,reloadT:0}; private tankFireCd=3
   private shells:{mesh:THREE.Mesh;vel:THREE.Vector3;life:number}[]=[]
@@ -2561,7 +2562,7 @@ export class Game {
       ['panzergrenadier','panzergrenadier'],['sentinel','red_star_sentinel'],
       // Phase 18 combat assets (owner uploads; teammate CC0, rest UNKNOWN)
       ['mp40','mp40'],['teammate','soviet_teammate'],['aagun','anti_aircraft_gun'],
-      ['bf109','bf109'],['mosinview','mosin_viewmodel'],
+      ['bf109','bf109'],['sovietfighter','soviet_fighter'],['mosinview','mosin_viewmodel'],
       // Phase 22: WW2 weapons pack extracts, CC-BY-4.0 J.AkioHonda
       ['ppshview','ppsh41'],['tt33view','tt33'],['mauser','mauser_c96']]
     // Phase16 release-safe: UNKNOWN-licence models are not even loaded
@@ -3459,7 +3460,12 @@ export class Game {
     this.planeState=aircraftDamage(this.planeState,amount)
     this.burst(this.plane.position,0xffa03c,12,3,0.6,0.09); this.hitmark=hitmarkDuration(false); this.audio.hit()
     if(this.planeState.state==='crashing'){ this.explosionSprite(this.plane.position,7)
-      this.m8.enemyPlaneDown=true; this.notice='Enemy Bf 109 going down!'; this.noticeT=4 }
+      if(this.mission.id===8){ this.m8.kills=(this.m8.kills??0)+1
+        this.m8.enemyPlaneDown=(this.m8.kills??0)>=dogfightWaveTotal()
+        this.notice=this.m8.enemyPlaneDown?'All bandits down! '+DOGFIGHT.radio[3]
+          :`Bf 109 down (${this.m8.kills}/${dogfightWaveTotal()}) — ${DOGFIGHT.radio[Math.min(this.radioIdx++,2)]}`
+      } else { this.m8.enemyPlaneDown=true; this.notice='Enemy Bf 109 going down!' }
+      this.noticeT=5 }
   }
   private fireATGun(){
     if(!this.atGun||this.atAmmoState.ammo<=0||this.atCd>0) return
@@ -3654,28 +3660,28 @@ export class Game {
       model.rotation.y=i?Math.PI*0.85:Math.PI*1.15
       this.scene.add(model); this.mergeModelMeshes(model) })
   }
-  private makeFighter():THREE.Group{
+  private makeFighter(soviet=false):THREE.Group{
     const g=new THREE.Group()
-    const tpl=this.templates.get('bf109')
+    const tpl=this.templates.get(soviet?'sovietfighter':'bf109')
     if(tpl){ const model=tpl.clone(true); model.name='fighterModel'
       const b=new THREE.Box3().setFromObject(model); const sz=new THREE.Vector3(); b.getSize(sz)
-      model.scale.setScalar(9.9/Math.max(sz.x,sz.y,sz.z,0.001)); model.rotation.y=BF109_MODEL_YAW
+      model.scale.setScalar((soviet?10.2:9.9)/Math.max(sz.x,sz.y,sz.z,0.001)); model.rotation.y=soviet?SOVIET_MODEL_YAW:BF109_MODEL_YAW
       model.updateMatrixWorld(true)
       const b2=new THREE.Box3().setFromObject(model); const c=new THREE.Vector3(); b2.getCenter(c)
       model.position.set(-c.x,-c.y,-c.z)
       g.add(model); this.mergeModelMeshes(model)
     } else { // release-safe original procedural fighter, nose -Z
-      const body=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.24,8.8,10),this.mat(0x5a6252,0.55))
+      const body=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.24,8.8,10),this.mat(soviet?0x4a5d3a:0x5a6252,0.55))
       body.rotation.x=Math.PI/2; g.add(body)
       const wing=new THREE.Mesh(new THREE.BoxGeometry(9.9,0.14,1.7),this.mat(0x525c4a,0.55)); wing.position.z=-0.6; g.add(wing)
       const tail=new THREE.Mesh(new THREE.BoxGeometry(3,0.12,1),this.mat(0x525c4a,0.55)); tail.position.z=4; g.add(tail)
-      const fin=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.3,1.1),this.mat(0xc9a44a,0.55)); fin.position.set(0,0.6,4); g.add(fin)
+      const fin=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.3,1.1),this.mat(soviet?0xb03024:0xc9a44a,0.55)); fin.position.set(0,0.6,4); g.add(fin)
       const nose=new THREE.Mesh(new THREE.CylinderGeometry(0.44,0.44,0.7,10),this.mat(0xc9a44a,0.5))
       nose.rotation.x=Math.PI/2; nose.position.z=-4.3; g.add(nose)
       const canopy=new THREE.Mesh(new THREE.SphereGeometry(0.42,12,8),this.mat(0x2c3844,0.25))
       canopy.scale.set(0.8,0.7,1.7); canopy.position.set(0,0.48,0.5); g.add(canopy)
     }
-    const propG=new THREE.Group(); propG.name='prop'; propG.position.z=BF109_PROP_Z
+    const propG=new THREE.Group(); propG.name='prop'; propG.position.z=soviet?SOVIET_PROP_Z:BF109_PROP_Z
     for(let i=0;i<3;i++){ const blade=new THREE.Mesh(new THREE.BoxGeometry(0.16,1.55,0.05),this.mat(0x1c1c1c,0.4))
       blade.position.y=0.78; const pivot=new THREE.Group(); pivot.rotation.z=i*Math.PI*2/3; pivot.add(blade); propG.add(pivot) }
     const disc=new THREE.Mesh(new THREE.CircleGeometry(1.6,24),new THREE.MeshBasicMaterial({color:0x222222,transparent:true,opacity:0.16,side:THREE.DoubleSide,depthWrite:false}))
@@ -3684,7 +3690,9 @@ export class Game {
     return g
   }
   private buildPlayerPlane(){
-    const g=this.makeFighter()
+    const g=this.makeFighter(true) // Soviet Yak fighter, not captured Bf 109
+    for(let i=0;i<DOGFIGHT.wingmen;i++){ const w=this.makeFighter(true)
+      w.position.set(i?14:-14,26,-70-i*18); this.scene.add(w); this.wingmen.push(w) }
     g.position.set(MISSION08.planeSpawn.x,MISSION08.planeSpawn.y,MISSION08.planeSpawn.z)
     this.scene.add(g); this.playerPlane=g; this.playerProp=g.getObjectByName('prop')
     // signpost ring so the plane is findable from spawn
@@ -3694,12 +3702,13 @@ export class Game {
     this.scene.add(ring)
   }
   private applyPlayerPlaneModel(){
-    if(!this.playerPlane||this.playerPlane.userData.realModel||!this.templates.has('bf109')) return
+    if(!this.playerPlane||this.playerPlane.userData.realModel||!this.templates.has('sovietfighter')) return
     if(this.playerPlane.getObjectByName('fighterModel')){ this.playerPlane.userData.realModel=true; return }
     this.playerPlane.userData.realModel=true
     const pos=this.playerPlane.position.clone(), rot=this.playerPlane.rotation.clone()
     this.scene.remove(this.playerPlane)
-    const g=this.makeFighter(); g.position.copy(pos); g.rotation.copy(rot)
+    const g=this.makeFighter(true); g.position.copy(pos); g.rotation.copy(rot)
+    for(const w of this.wingmen){ const wp=w.position.clone(); const wg=this.makeFighter(true); wg.position.copy(wp); this.scene.remove(w); this.scene.add(wg); this.wingmen[this.wingmen.indexOf(w)]=wg }
     this.scene.add(g); this.playerPlane=g; this.playerProp=g.getObjectByName('prop')
   }
   private enterPlane(){
@@ -3719,7 +3728,7 @@ export class Game {
     if(this.physicsReady) this.physics.teleport(exit.x,0.95,exit.z)
     this.moveVel={x:0,z:0}; this.bobAmp=0
     this.pos.set(exit.x,1.62,exit.z); this.pitch=0
-    this.notice='Out of the plane — E by the Bf 109 to fly again'; this.noticeT=3
+    this.notice='Out of the plane — E by your Soviet Yak to fly again'; this.noticeT=3
   }
   private firePlaneGuns(dt:number){
     this.planeFireCd-=dt
@@ -3783,8 +3792,8 @@ export class Game {
     this.playerPlane.rotation.z=this.planeVisBank+groundRumble
     this.pos.copy(p).add(new THREE.Vector3(0,0.4,0))
     if(planeCanTakeOff(this.flight.speed)&&p.y>9&&!this.m8.tookOff){
-      this.m8.tookOff=true; this.notice='Airborne! Shoot down the enemy Bf 109 — Space / left mouse'; this.noticeT=5 }
-    if(this.m8.tankDown&&this.m8.enemyPlaneDown&&!this.m8.landed){
+      this.m8.tookOff=true; this.notice='Airborne! '+DOGFIGHT.radio[0]+' Shoot: Space / left mouse · aim at ◎'; this.noticeT=6 }
+    if(this.m8.enemyPlaneDown&&!this.m8.landed){
       const d=Math.hypot(p.x-MISSION08.landingMarker.x,p.z-MISSION08.landingMarker.z)
       if(planeLanded(this.flight.speed,p.y,d)){ this.m8.landed=true
         this.notice='Landed on the marker — mission complete!'; this.noticeT=5 } }
@@ -3844,6 +3853,24 @@ export class Game {
       this.aaGunState={...this.aaGunState,state:this.aaGunState.ammo>0?'manned':'reloading'}
       if(this.aaGunState.state==='reloading') this.aaReloadT=2.2 }
   }
+  private updateWingmen(dt:number){
+    if(this.mission.id!==8) return
+    this.wingT+=dt
+    this.wingmen.forEach((w,i)=>{
+      const base=this.inPlane&&this.playerPlane?this.playerPlane.position:new THREE.Vector3(0,26,-60)
+      const a=this.wingT*0.45+i*Math.PI
+      const tx=base.x+Math.sin(a)*(34+i*10), ty=Math.max(16,base.y+4+i*3+Math.sin(this.wingT+i)*2), tz=base.z+Math.cos(a)*(34+i*10)
+      const prev=w.position.clone()
+      w.position.set(damp(w.position.x,tx,0.7,dt),damp(w.position.y,ty,0.9,dt),damp(w.position.z,tz,0.7,dt))
+      const vel=w.position.clone().sub(prev)
+      if(vel.lengthSq()>0.0001){ const tmp=new THREE.Object3D(); tmp.position.copy(w.position)
+        tmp.lookAt(w.position.clone().add(vel)); tmp.rotateZ(0.5)
+        w.quaternion.slerp(tmp.quaternion,1-Math.exp(-4.5*dt)) }
+      const prop=w.getObjectByName('prop'); if(prop) prop.rotation.z+=dt*55
+      if(this.plane&&this.planeState.state==='attack'&&Math.random()<dt*0.7)
+        this.tracer(w.position.clone(),this.plane.position.clone(),0x9fd4ff) // wingman covering fire
+    })
+  }
   private spawnPlane(){
     this.planeSpawned=true; this.planeT=0; this.planeState={hp:100,state:'attack'}
     const g=this.makeFighter() // Phase87 nose-forward model + spinning prop
@@ -3895,7 +3922,7 @@ export class Game {
         this.scene.add(this.leadMarker) }
       const lead=this.plane.position.clone().add(this.planeVel.clone().multiplyScalar(0.23)) // ~0.23s of travel, frame-rate independent
       this.leadMarker.position.copy(lead); this.leadMarker.lookAt(this.camera.position)
-      this.leadMarker.visible=this.inAA
+      this.leadMarker.visible=this.inAA||this.inPlane
       this.audio.planeEngine(this.pos.distanceTo(this.plane.position))
     } else { if(this.leadMarker) this.leadMarker.visible=false; this.audio.stopEngine() }
     if(!aircraftInMission(this.mission.id)||this.mission.theme==='house') return
@@ -3906,6 +3933,8 @@ export class Game {
       p.y-=dt*13; p.x+=dt*16; p.z+=dt*9; this.plane.rotation.z+=dt*2.4; this.plane.rotation.x+=dt*0.7
       if(Math.random()<0.7) this.smokeSprite(p.clone(),2.6)
       if(p.y<=1.2){ p.y=1.2; this.planeState={hp:0,state:'gone'}
+        if(this.mission.id===8&&(this.m8.kills??0)<dogfightWaveTotal()){
+          this.scene.remove(this.plane); this.planeSpawned=false; this.planeT=12 } // next bandit inbound
         this.explosionSprite(p.clone().add(new THREE.Vector3(0,1.5,0)),11)
         this.fireSprite(p.clone().add(new THREE.Vector3(0,1.6,0)),4.5); this.smokeSprite(p.clone().add(new THREE.Vector3(0,3.4,0)),3.4)
         this.audio.explosion(); this.kills++ }
@@ -3914,7 +3943,13 @@ export class Game {
     // banking circuit over the battlefield, strafing passes
     this.planeT+=dt
     const c=planeCircuit(this.planeT)
-    const prev=p.clone(); p.set(c.x,c.y,c.z)
+    const prev=p.clone()
+    if(this.mission.id===8&&this.inPlane&&this.playerPlane){ // dogfight: bandit orbits/attacks player smoothly
+      const pp=this.playerPlane.position, a=this.planeT*0.55
+      const tx=pp.x+Math.sin(a)*55, ty=Math.max(18,pp.y+8+Math.sin(this.planeT*0.8)*6), tz=pp.z+Math.cos(a)*55
+      p.x=damp(p.x,tx,0.55,dt); p.y=damp(p.y,ty,0.8,dt); p.z=damp(p.z,tz,0.55,dt)
+    } else p.set(c.x,c.y,c.z)
+    this.updateWingmen(dt)
     this.planeVel.copy(p).sub(prev).divideScalar(Math.max(dt,0.001)) // m/s, not per-frame
     if(this.planeVel.lengthSq()>0){ const look=p.clone().add(this.planeVel)
       // slerp toward the circuit attitude (bank included): no per-frame
@@ -4028,11 +4063,12 @@ export class Game {
         prompt:this.inPlane?PLANE_CONTROLS_HINT
           :this.inAT?`AT GUN — shells ${this.atAmmoState.ammo}/${AT_GUN.shells}${this.atAmmoState.reloadT>0?' RELOADING…':''} · mouse aim · click fire (tank + plane) · E exit`
           :this.inAA?(this.aaGunState.state==='overheated'?'AA GUN OVERHEATED — let it cool · E exit':this.aaGunState.state==='reloading'?'AA GUN RELOADING… · E exit':'AA GUN — mouse aim at ◇ lead marker · hold fire (plane + tank) · E exit')
-          :(this.playerPlane&&this.pos.distanceTo(this.playerPlane.position)<5.5?'E — enter the captured Bf 109 ✈ (W throttle · mouse steer · A/D bank · Space shoot · C camera)'
+          :(this.playerPlane&&this.pos.distanceTo(this.playerPlane.position)<5.5?'E — enter your Soviet Yak fighter ✈ (W throttle · mouse steer · A/D bank · Space shoot · C camera)'
           :this.atGun&&this.pos.distanceTo(this.atGun.position)<3.4?'E — man the anti-tank gun'
           :this.aaGun&&this.pos.distanceTo(this.aaGun.position)<3.4?'E — man the AA gun'
           :(()=>{ const n=this.nearInteractable(); return n?`E — ${n.def.label}${n.readyIn>0?` (ready in ${Math.ceil(n.readyIn)}s)`:''}`:'' })()),
-        aircraft:this.planeSpawned&&this.planeState.state!=='gone'?`✈ Bf 109 ${this.planeState.state} HP ${Math.ceil(this.planeState.hp)}`:'',
+        aircraft:this.planeSpawned&&this.planeState.state!=='gone'&&this.plane?(()=>{ const cue=targetCue(this.plane.position.x-this.pos.x,this.plane.position.z-this.pos.z,this.yaw)
+          return `▼ Bf 109 ${cue.arrow} ${cue.dist}m · HP ${Math.ceil(this.planeState.hp)}${this.mission.id===8?` · bandits ${this.m8.kills??0}/${dogfightWaveTotal()} · wingmen Orlov+Petrov`:''} · ◎ AIM HERE · Space/left-mouse shoot` })():'',
         weaponIdx:this.weaponIdx,
         reloadPct:this.reloadT>0?Math.round((1-this.reloadT/WEAPONS[this.weaponIdx].reloadTime)*100):0,
         spread:Math.round((this.ads?4:11)+Math.abs(this.recoil)*16+(this.mouseDown?5:0)),
@@ -4042,7 +4078,7 @@ export class Game {
         encounter:encounterFor(this.mission.id,Math.min(this.objectiveIdx,this.mission.objectives.length-1)).label,
         checkpoint:checkpointLabel(Math.min(this.objectiveIdx,this.mission.objectives.length-1),this.mission.objectives.length),
         difficulty:DIFFICULTIES[this.difficulty].label,
-        vehicle:this.inPlane?`✈ Bf 109 · throttle ${Math.round(this.flight.throttle*100)}% · speed ${Math.round(this.flight.speed*3.6)} km/h · alt ${Math.max(0,Math.round((this.playerPlane?.position.y??0)-1.7))} m · guns ${this.planeAmmo}/${PLANE.ammo} · ${this.planeCam?'cockpit':'external'} cam (C)`
+        vehicle:this.inPlane?`✈ Soviet Yak · throttle ${Math.round(this.flight.throttle*100)}% · speed ${Math.round(this.flight.speed*3.6)} km/h · alt ${Math.max(0,Math.round((this.playerPlane?.position.y??0)-1.7))} m · guns ${this.planeAmmo}/${PLANE.ammo} · ${this.planeCam?'cockpit':'external'} cam (C)`
           :this.inAT?`AT GUN shells ${this.atAmmoState.ammo}/${AT_GUN.shells}${this.atAmmoState.reloadT>0?' · RELOADING':''}`
           :this.tankAlive?`⚠ Panzer IV HP ${Math.max(0,Math.ceil(this.tankHp))}/${TANK.hp} · tank shells ${this.tankAmmoState.shells}/${TANK.shells}${this.tankAmmoState.reloadT>0?' (reloading)':''} — AT gun (E, west) / AA gun (E, east) hurt it`
           :'',

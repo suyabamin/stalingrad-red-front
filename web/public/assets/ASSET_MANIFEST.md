@@ -74,6 +74,7 @@ Default build is unchanged (owner instruction, warning above stands).
 
 ## Phase 18 combat assets (owner uploads)
 - `mp40.glb` — MP 40 model (owner upload, derived/integrated) — licence UNKNOWN, excluded from release-safe build.
+- `soviet_fighter.glb` — Soviet Yak fighter (uploaded vintage fighter, mint.gg) — CC0 per Godot asset audit; player + wingmen in Mission 8 dogfight.
 - `bf109.glb` — Bf 109 fighter (owner upload, derived/aircraft) — licence UNKNOWN, excluded from release-safe build (procedural fighter instead).
 - `mosin_viewmodel.glb` — Mosin-Nagant viewmodel (owner upload) — licence UNKNOWN, excluded from release-safe build.
 - `anti_aircraft_gun.glb` — AA gun emplacement (owner upload) — licence UNKNOWN, excluded from release-safe build.
